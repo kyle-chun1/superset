@@ -1,0 +1,33 @@
+/* Semantic design tokens. Components use these names, never raw colors. */
+:root {
+  color-scheme: light;
+  --base: #f5f6f7;
+  --surface: #ffffff;
+  --border: #dddfe3;
+  --text: #17181b;
+  --text-muted: #5b5e66;
+  --accent: #2563eb;
+  --good: #15803d;
+  --bad: #c02626;
+
+  --font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --radius: 10px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --base: #101113;
+  --surface: #1c1e21;
+  --border: #34373c;
+  --text: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --accent: #528bff;
+  --good: #4ade80;
+  --bad: #ff8080;
+}
