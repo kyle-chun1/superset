@@ -178,10 +178,12 @@ garmin_list_activities <- function(client, start, end, page_size = 20L, max_page
   finish(FALSE, "page_limit", max_pages)
 }
 
+is_activity_id <- function(id) !is.na(id) && grepl("^[1-9][0-9]*$", id)
+
 garmin_get_activity <- function(client, activity_id) {
   operation <- "activity_detail"
   id <- garmin_id(activity_id)
-  if (is.na(id) || !grepl("^[1-9]", id)) {
+  if (!is_activity_id(id)) {
     garmin_invalid(operation, "The activity identifier is not a positive whole number.")
   }
   body <- client$get(operation, sprintf(GARMIN_OPERATIONS$activity_detail$path, id))

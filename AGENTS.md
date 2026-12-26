@@ -19,7 +19,7 @@ maintainability, usability, performance, sophistication.
 
 ## Ask the owner first
 
-- Starting a milestone, or anything outside the current one. M1.2 is the latest authorized
+- Starting a milestone, or anything outside the current one. M1.3a is the latest authorized
   scope. See [docs/requirements.md](docs/requirements.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
@@ -60,6 +60,9 @@ Decide routine implementation details yourself. Record material ones in `docs/de
 - Signal failures with `garmin_abort()` and fixed text. Never attach a request, response, path
   or library error.
 - Keep the destination fixed. Tests replace `send` and never the logic above it.
+- The live check prints only documented field names. Never widen that to arbitrary names.
+- The owner's computer has a real key. Run tests only through the test commands, which set
+  `SUPERSET_ENV=test` and ignore `.env`.
 - Mocked tests are not live acceptance. Say "synthetic" or "not verified".
 
 **API**

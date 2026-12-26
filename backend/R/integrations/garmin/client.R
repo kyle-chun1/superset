@@ -18,6 +18,9 @@ garmin_client <- function(config, source_root = "..", send = NULL, clock = Sys.t
     garmin_file_credentials(config$key_file, source_root), transport, clock
   )
 
+  state <- new.env(parent = emptyenv())
+  state$last_status <- NA_integer_
+
   attempt <- function(operation, path, query) {
     authorization <- paste("Bearer", tokens$get())
     tryCatch(
@@ -44,10 +47,15 @@ garmin_client <- function(config, source_root = "..", send = NULL, clock = Sys.t
         stop(response)
       }
     }
+    state$last_status <- response$status
     parse_garmin_json(response, operation)
   }
 
-  structure(class = "garmin_client", list(get = get, clock = clock))
+  structure(class = "garmin_client", list(
+    get = get, clock = clock,
+    # HTTP status of the latest successful read: 200, or 204 for "no data".
+    last_status = function() state$last_status
+  ))
 }
 
 print.garmin_client <- function(x, ...) {

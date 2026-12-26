@@ -1,3 +1,7 @@
+# Tests and the processes they start must not inherit settings from the shell, where
+# the owner may have turned the real Garmin integration on.
+Sys.unsetenv(grep("^SUPERSET_", names(Sys.getenv()), value = TRUE))
+
 backend_root <- normalizePath(testthat::test_path("..", ".."))
 sys.source(file.path(backend_root, "R", "load.R"), envir = globalenv())
 load_backend(backend_root)

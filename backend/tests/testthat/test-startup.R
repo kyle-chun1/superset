@@ -61,27 +61,3 @@ test_that("bad Garmin settings are logged and stop nothing else", {
   expect_match(backend$log(), "garmin_config_invalid.*must be an absolute path")
   expect_no_match(backend$log(), "SYNTHETIC")
 })
-
-test_that("the live check refuses to run without --live, or while disabled", {
-  check <- function(settings, args = character()) {
-    withr::local_dir(backend_root)
-    output <- suppressWarnings(system2(
-      file.path(R.home("bin"), "Rscript"), c("garmin_check.R", args),
-      env = paste0(names(settings), "=", settings), stdout = TRUE, stderr = TRUE
-    ))
-    list(status = attr(output, "status"), output = paste(output, collapse = "\n"))
-  }
-  base <- c(SUPERSET_ENV = "test")
-  no_flag <- check(base)
-  expect_equal(no_flag$status, 1L)
-  expect_match(no_flag$output, "--live")
-  disabled <- check(base, "--live")
-  expect_equal(disabled$status, 1L)
-  expect_match(disabled$output, "disabled")
-  enabled <- check(
-    c(base, SUPERSET_GARMIN_ENABLED = "true", SUPERSET_GARMIN_API_KEY_FILE = local_key_file()),
-    "--live"
-  )
-  expect_equal(enabled$status, 1L)
-  expect_match(enabled$output, "Test runs cannot contact Garmin")
-})

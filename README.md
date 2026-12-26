@@ -6,7 +6,8 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Current milestone: M1.2, official Garmin integration foundation (in review).** M1.1 is complete.
+**Current milestone: M1.3, live Garmin acceptance (in progress).** Its tooling part, M1.3a, is in
+review. M1.1 and M1.2 are complete.
 
 ## What works today
 
@@ -18,7 +19,8 @@ It is a personal project and is unrelated to Apache Superset.
 | Example chart on Overview | Works, **synthetic data only** |
 | Running, Strength, Recovery, Body, Nutrition, Schedule, Analytics | Not built, pages describe the plan |
 | Garmin adapter | Built and tested with **synthetic responses only**, off by default |
-| Garmin live access, import and storage | Not verified, not built |
+| Garmin live access | Reached by the owner, but no real record has been seen |
+| Garmin import and storage | Not built |
 | Google Calendar | Not connected |
 | Login, HTTPS, deployment, backups | Not built |
 
@@ -58,8 +60,15 @@ Settings are optional. To change ports or the database location, copy `.env.exam
 
 ### Garmin
 
-Garmin is off and needs no setup. `.env.example` lists its settings. Real access has never been
-tried and waits for M1.3. See [docs/integrations/garmin.md](docs/integrations/garmin.md).
+Garmin is off and needs no setup. `.env.example` lists its settings. Only the
+owner contacts Garmin, with a check that covers at most 7 days and saves nothing. To see its
+options without contacting anyone, run this from `backend/`:
+
+```bash
+Rscript garmin_check.R --help
+```
+
+See [docs/integrations/garmin.md](docs/integrations/garmin.md).
 
 ## Test it
 
@@ -95,7 +104,7 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
 
 ## Known limitations
 
-- Garmin access, real responses and field availability are unverified.
+- Real Garmin records, history and field availability are unverified.
 - CI does not check R packages for known vulnerabilities, because the available tool needs
   a third-party account.
 - Browser tests cover Chromium only.

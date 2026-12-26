@@ -1,0 +1,11 @@
+{
+  "activityId": 9007199254741999, "activityName": "SYNTHETIC long run",
+  "description": "SYNTHETIC private note", "locationName": "SYNTHETIC PLACE",
+  "activityTypeDTO": {"typeId": 1, "typeKey": "running"},
+  "timeZoneUnitDTO": {"unitId": 1, "timeZone": "Etc/GMT+5"},
+  "summaryDTO": {
+    "startTimeLocal": "2028-02-29T06:30:00.0", "startTimeGMT": "2028-02-29T11:30:00.0",
+    "startLatitude": 3.25, "startLongitude": 4.75,
+    "distance": 31313.0, "duration": 12121.5, "averageHR": 141.5, "calories": null
+  }
+}
