@@ -1,7 +1,8 @@
 # Garmin Personal API
 
-**Status: built and tested with synthetic responses only. It has never contacted Garmin.**
-Live access is M1.3 and needs the owner.
+**Status: tested with synthetic responses. The owner has reported one live run, which was accepted
+by Garmin but returned no records.** Real records are unverified. Live acceptance is M1.3, in
+progress, and only the owner contacts Garmin.
 
 ## Sources
 
@@ -59,7 +60,8 @@ The OpenAPI document does not describe the token endpoint or any security scheme
   means Garmin does not provide.
 - **Not reviewed:** the Supplemental Terms for Personal API Access. The FAQ names them, but no
   public copy was found. Garmin shows terms during key creation, after sign-in. The owner must
-  read them before accepting, and M1.3 must not begin until then.
+  read them. A key has since been created, but the owner's review is **not confirmed yet**. It is
+  needed before the next live request.
 
 ## Routes
 
@@ -194,31 +196,121 @@ folder others can write to, or is inside this repository.
 
 ## Live check (owner only, M1.3)
 
-Not run in M1.2. From `backend/`, in the owner's own terminal:
+An agent, a test or CI must never run this against Garmin. Everything in this section is tested
+with synthetic answers, unless it says otherwise. From `backend/`, in the owner's own terminal:
 
-```bash
-Rscript garmin_check.R --live
-```
+| Command | Covers |
+|---|---|
+| `Rscript garmin_check.R --help` | Nothing. It reads no settings and contacts nobody |
+| `Rscript garmin_check.R --live` | Today and the 6 days before it |
+| `Rscript garmin_check.R --live --from YYYY-MM-DD --to YYYY-MM-DD` | A chosen past range |
 
-It makes at most seven reads covering the last seven days, plus the token exchange and any
-retries. For each operation it prints the outcome, the number of records, and each field's name
-and type. It prints no measurement, date, identifier or name, and saves nothing. For example:
+**Dates** are local calendar dates, and both ends are included. "Today" is the date in the time
+zone of the computer. They are passed to Garmin unchanged and are not UTC times.
 
-```json
-{ "operation": "sleep_daily", "outcome": "ok", "records": 7,
-  "fields": { "sleepTimeSeconds": { "integer": 6, "null": 1 } } }
-```
+- `--from` and `--to` are needed together, each exactly once, as real dates.
+- The range is 1 to 7 days and cannot end in the future. Longer ranges are refused, not split or
+  shortened. **The 7 days are this project's safety limit, not Garmin's.**
+- Anything else on the command line is refused, with a message that does not repeat it.
+- All of this is checked before settings, the key or the network are used.
 
-**Stop and do not repeat it** after `authentication_failed`, `authorization_denied` or
-`rate_limited`, or if anything personal appears in the output. Delete the key on Garmin's site
-if it may have been exposed.
+### Requests
+
+| Limit | Value |
+|---|---|
+| Kinds of data | 6 |
+| Reads | 7 at most: 2 pages of 5 activities, 1 activity, and 1 for each kind of health data |
+| Attempts per read | 3 for temporary failures. A rejected token allows one new token and 3 more |
+| Data requests on the wire | 42 at most, if every read fails in every way that is retried |
+| Token requests | 2 per read at most, so 14. Normally 1. Each is sent once and never retried |
+| Time | 30 s per attempt by default. 90 s for the attempts of a read, and 90 s more after a new token |
+
+There is no limit on the whole run besides these. With default settings the worst case is about
+28 minutes. A normal run needs 1 token request and up to 7 reads.
+
+**Activity detail** is read for one activity: the first, oldest first, that has a usable
+identifier and lies inside the range. It cannot be chosen. More than 5 activities in the range
+always give an incomplete list, because reading ends after two pages.
+
+### Report
+
+A JSON list with one entry for each of the six kinds of data, always in the same order.
+
+| Field | Meaning |
+|---|---|
+| `operation` | The kind of data |
+| `outcome` | `ok`, `skipped`, or the kind of failure |
+| `reason` | Why it was skipped or incomplete, otherwise null |
+| `http_status` | Status of the last answer. 204 means "no data". Null if there was no answer |
+| `complete` | Whether everything in the range was read |
+| `records`, `valid_records`, `invalid_records` | Counts. Invalid records are never counted as valid |
+| `issues` | Which checked field was missing or had the wrong type, and how often |
+| `withheld` | Documented location and identity fields that were removed |
+| `missing` | Checked fields that were absent, and from how many records |
+| `fields` | Each documented field, with its types and counts. `null` counts as a type |
+
+How to read an entry:
+
+| Case | Looks like |
+|---|---|
+| Not attempted | `skipped`, status null, and a `reason` |
+| Attempted, empty | `ok` with 0 records. This says nothing about how real records look |
+| Attempted, with data | `ok` with 1 or more `valid_records` |
+| Attempted, with bad records | `ok` with 1 or more `invalid_records`, explained in `issues` |
+| Attempted, incomplete | `complete` is false, and `reason` is `page_limit`, `no_progress` or `interrupted` |
+| Attempted, failed | The failure, such as `not_found` |
+
+Reasons for skipping: `no_activity_records`, `no_valid_activity_identifier`,
+`activity_list_failed` and `stopped_after_failure`.
+
+**Privacy.** The report has no measurement, date, name, identifier, message from Garmin, key or
+path. A field name is printed only if it is in Garmin's OpenAPI document, because any other name
+could itself be private text. Others are counted as `(undocumented)`, under the name of their
+parent. Their real names cannot be learned from the report. Lists are described by their first
+element, and nesting beyond four levels is not described.
+
+### Exit status
+
+| Status | Meaning |
+|---|---|
+| 0 | The check finished. Records can still be absent or invalid. Also `--help` |
+| 1 | No report: bad arguments, bad settings, integration off, test run, or an unexpected error |
+| 2 | A report was printed, and an operation failed or was incomplete |
+
+A key problem found when the first token is needed gives status 2 and appears in the report.
+
+### Stop conditions
+
+| Problem | Effect |
+|---|---|
+| Key missing, unsafe or refused, or rate limit reached | The run ends. The rest is `skipped` |
+| Permission refused (403), not found, bad answer, timeout, server error | Only that kind of data |
+
+**Do not run it again** after `authentication_failed`, `authorization_denied` or `rate_limited`,
+or if anything personal appears. Delete the key on Garmin's site if it may have been exposed.
+
+### Results so far
+
+**Owner-reported**, December 2026: one run of the default week had no failures and no records.
+See [M1.3 progress](../milestones/m1.3-progress.md). Real records have not been seen yet.
+
+### Historical check
+
+After the tool is approved and merged:
+
+1. Confirm that you have read Garmin's general and supplemental terms, and that your use fits them.
+2. Update `main`, and check that `git status` is clean.
+3. Run the check once, with a week that is known to contain an activity.
+4. Read the output yourself before sharing it. Share only the JSON report, never the key, `.env`,
+   or anything from Garmin's site.
 
 ### M1.3 checklist
 
 - [ ] Owner read the general and supplemental terms
-- [ ] Account can create a key
-- [ ] Key file accepted, and Settings shows "Set up, but never verified"
-- [ ] Token exchange works, and the body is plain text
+- [x] Account can create a key (owner-reported)
+- [x] Key file accepted (owner-reported)
+- [x] Token exchange works, and the body is plain text (follows from the owner's report, because
+      data requests succeeded and any other body is refused)
 - [ ] Activity list and one activity detail work
 - [ ] Sleep, HRV, daily summary and weight work, or their absence is explained
 - [ ] Field names and types compared with the table above, differences recorded
