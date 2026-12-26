@@ -120,3 +120,49 @@ is_temporary_path <- function(path) {
   root <- normalizePath(dirname(tempdir()), mustWork = TRUE)
   startsWith(path, paste0(root, "/"))
 }
+
+GARMIN_TIMEOUT_RANGE_SECONDS <- c(5L, 120L)
+
+# Garmin settings are optional, so a mistake here must not stop the rest of the
+# application. Instead of failing, the result carries a `problem`, and the
+# integration refuses to run while there is one. Messages name the setting and
+# never repeat its value. There is deliberately no setting for Garmin's address:
+# credentials can go to one fixed host only.
+load_garmin_config <- function(env = Sys.getenv()) {
+  read <- function(key) if (key %in% names(env)) trimws(env[[key]]) else ""
+  config <- list(
+    environment = if (nzchar(read("SUPERSET_ENV"))) read("SUPERSET_ENV") else "development",
+    enabled = FALSE, key_file = NULL, timeout_seconds = 30L, problem = NULL
+  )
+
+  enabled <- read("SUPERSET_GARMIN_ENABLED")
+  if (!enabled %in% c("", "true", "false")) {
+    config$problem <- "SUPERSET_GARMIN_ENABLED must be true or false"
+    return(config)
+  }
+  config$enabled <- enabled == "true"
+
+  timeout <- read("SUPERSET_GARMIN_TIMEOUT_SECONDS")
+  if (nzchar(timeout)) {
+    seconds <- if (grepl("^[0-9]{1,3}$", timeout)) as.integer(timeout) else NA_integer_
+    range <- GARMIN_TIMEOUT_RANGE_SECONDS
+    if (is.na(seconds) || seconds < range[1] || seconds > range[2]) {
+      config$problem <- paste(
+        "SUPERSET_GARMIN_TIMEOUT_SECONDS must be a whole number from", range[1], "to", range[2]
+      )
+      return(config)
+    }
+    config$timeout_seconds <- seconds
+  }
+
+  key_file <- read("SUPERSET_GARMIN_API_KEY_FILE")
+  if (nzchar(key_file)) {
+    key_file <- path.expand(key_file)
+    if (!startsWith(key_file, "/")) {
+      config$problem <- "SUPERSET_GARMIN_API_KEY_FILE must be an absolute path"
+      return(config)
+    }
+    config$key_file <- key_file
+  }
+  config
+}

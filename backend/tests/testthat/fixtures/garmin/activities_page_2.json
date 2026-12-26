@@ -1,0 +1,10 @@
+[
+  {
+    "activityId": 1002, "startTimeLocal": "2030-01-02 07:00:00",
+    "startTimeGMT": "2030-01-02 12:00:00", "duration": 1800, "averageHR": null
+  },
+  {
+    "activityId": 1003, "startTimeLocal": "2030-01-03 23:30:00",
+    "startTimeGMT": "2030-01-04 04:30:00", "duration": 600
+  }
+]
