@@ -1,0 +1,77 @@
+# Working on Superset
+
+Instructions for every contributor and coding agent. This repository, not any
+conversation, is the source of technical context.
+
+## Purpose
+
+Superset is one person's fitness analytics application. The owner studies statistics:
+numerical correctness, transparent methods and reproducibility come before features.
+
+Priorities, in order: correctness, data integrity, privacy and security, reproducibility,
+maintainability, usability, performance, sophistication.
+
+## Roles
+
+- **Kyle, project owner:** sets scope, approves architecture, merges and deploys.
+- **Yakul, planning and technical review:** writes specifications and reviews reports.
+- **Implementation agent:** implements the authorized milestone, tests it and reports.
+
+## Ask the owner first
+
+- Starting a milestone, or anything outside the current one. M1.1 is the only authorized
+  scope. See [docs/requirements.md](docs/requirements.md).
+- Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
+- Merging a pull request, deploying, or touching the production server.
+- Making the repository public, or sending data to any outside service.
+
+Decide routine implementation details yourself. Record material ones in `docs/decisions/`.
+
+## Rules
+
+**Data**
+- Use synthetic data only, labeled as synthetic wherever a person can see it.
+- Never commit or print real fitness data, credentials or databases.
+- Missing stays missing. Never turn it into zero or fill it in silently.
+- Never replace a measurement with an estimate. Keep both and say which is which.
+- Store metric units and UTC timestamps. Convert only for display.
+
+**Statistics**
+- Canonical metrics and models belong in R, never in the frontend.
+- Follow [docs/statistical-methodology.md](docs/statistical-methodology.md). Check results
+  against an independent calculation.
+- Do not present association as causation or invent composite scores.
+
+**Honesty in the interface**
+- Show real state only. An unbuilt or unconnected feature must say so.
+
+**Backend**
+- `R/api` handles HTTP, `R/services` holds application logic, `R/database` holds SQL access.
+- Read configuration only in `R/config.R`. Open databases only through `with_database()`.
+- Use query parameters for values. Never build SQL from input.
+- Schema changes are new files in `backend/migrations/`. Never edit an applied one. The
+  rules are at the top of `R/database/migrations.R`.
+
+**API**
+- Change `contracts/openapi.yaml` first, then run `npm run api:types` in `frontend/`.
+
+**Dependencies**
+- Add one only when it is clearly needed, and note why in the pull request.
+- R: list direct packages in `backend/DESCRIPTION`, then run `renv::snapshot()`.
+- npm: exact versions, with npm 11 or newer.
+
+## Workflow
+
+1. Branch from `main`. Keep commits cohesive and messages descriptive.
+2. Write tests with the change. Every bug fix gets a test that failed before it.
+3. Run `make check`.
+4. Review staged files for personal data and secrets.
+5. Update the documentation and `CHANGELOG.md` to match what now exists.
+6. Open a pull request with results and limitations. The owner merges.
+
+Never force-push shared branches or rewrite published history.
+
+## Reporting
+
+Report each acceptance criterion as PASS, FAIL, BLOCKED or NOT RUN, with evidence. PASS
+means you ran it. Never state a CI result, URL or measurement you did not observe.
