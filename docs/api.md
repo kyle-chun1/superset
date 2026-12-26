@@ -33,7 +33,7 @@ Always 200, for example `{"status":"disabled","live_verified":false}`.
 | `disabled` | Turned off, the default |
 | `not_configured` | Turned on without a key file |
 | `configuration_invalid` | A setting is invalid or the key file is unsafe. The log says which setting |
-| `live_unverified` | Set up locally. Garmin has never been contacted |
+| `live_unverified` | Set up locally. The application itself has never contacted Garmin. It does not know about the owner's separate [live check](integrations/garmin.md#live-check-owner-only) |
 
 `live_verified` is always `false` in M1.2. The endpoint looks at settings and file permissions.
 It does not read the key, contact Garmin, or return a path.

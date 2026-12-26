@@ -1,8 +1,8 @@
 # Requirements
 
 The full approved texts are the [M1.1](milestones/m1.1-specification.md),
-[M1.2](milestones/m1.2-specification.md) and [M1.3a](milestones/m1.3a-specification.md)
-specifications. This page is the working summary.
+[M1.2](milestones/m1.2-specification.md), [M1.3a](milestones/m1.3a-specification.md) and
+[M1.3b](milestones/m1.3b-specification.md) specifications. This page is the working summary.
 
 ## Product scope
 
@@ -21,21 +21,7 @@ None of these domains is implemented yet.
 
 ## Milestones
 
-| Milestone | Objective | Status |
-|---|---|---|
-| M0 | Feasibility and architecture | Complete |
-| M1.1 | Repository and engineering foundation | Complete |
-| M1.2 | Official Garmin integration foundation, with mocked tests | Complete |
-| M1.3 | Live Garmin acceptance, by the owner | [In progress](milestones/m1.3-progress.md) |
-| M1.3a | Historical dates for the live check, with synthetic tests | In review |
-| M2 | Database and ingestion | Not authorized |
-| M3 | Core dashboard and visualizations | Not authorized |
-| M4 | Strength, nutrition and body logging | Not authorized |
-| M5 | Statistical engine and forecasting | Not authorized |
-| M6 | Google Calendar and training plans | Not authorized |
-| M7 | Production acceptance, security and deployment | Not authorized |
-
-Mocked Garmin tests never stand in for live acceptance.
+See the [roadmap](roadmap.md).
 
 ## Engineering requirements
 
@@ -49,9 +35,21 @@ Mocked Garmin tests never stand in for live acceptance.
 
 - Use only Garmin's official Personal API, subject to eligibility and its terms:
   <https://developer.garmin.com/gc-developer-program/personal/personal-api/>
-- The account can use the API (owner-reported). Historical access and available fields are
-  **unverified**.
+- The account can use the API, and past activities and daily summaries were read (owner-reported).
+  Sleep, HRV and weight have not been seen with real records. See
+  [Garmin capabilities](integrations/garmin-capabilities.md).
 - No unofficial scraping, guessed endpoints or requested passwords.
+
+## Data policies approved for M2
+
+They do not permit storage before M2 is authorized.
+
+- Keep private activity names and descriptions. Do not keep GPS by default.
+- Exclude the owner's profile, other people's comments and likes, and identity fields that no
+  approved feature needs.
+- No outside analytics or AI processing of private fitness data.
+- Prioritize investigating original activity files and FIT decoding.
+- Data rules, such as provenance and missing values, are in the [data model](data-model.md#rules-for-m2).
 
 ## Non-goals
 

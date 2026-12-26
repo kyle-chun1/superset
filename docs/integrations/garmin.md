@@ -1,8 +1,9 @@
 # Garmin Personal API
 
-**Status: tested with synthetic responses. The owner has reported one live run, which was accepted
-by Garmin but returned no records.** Real records are unverified. Live acceptance is M1.3, in
-progress, and only the owner contacts Garmin.
+**Status: all six operations succeeded in the owner's live check, and real activities, one activity
+detail and daily summaries passed the adapter's checks. Sleep, HRV and weight answered without
+records.** Only the owner contacts Garmin. The evidence, observed fields, units and open questions
+are in [Garmin capabilities](garmin-capabilities.md).
 
 ## Sources
 
@@ -58,14 +59,16 @@ The OpenAPI document does not describe the token endpoint or any security scheme
 - The user is responsible for security and retention. No retention period is imposed (FAQ).
 - The general Terms of Use also forbid commercial use, sharing credentials, and access by
   means Garmin does not provide.
-- **Not reviewed:** the Supplemental Terms for Personal API Access. The FAQ names them, but no
-  public copy was found. Garmin shows terms during key creation, after sign-in. The owner must
-  read them. A key has since been created, but the owner's review is **not confirmed yet**. It is
-  needed before the next live request.
+- **Supplemental Terms for Personal API Access:** the FAQ names them, but no public copy was found,
+  so the implementation agent has not read them. Garmin shows terms during key creation.
+- **Owner's confirmation, December 26, 2026:** the owner has reviewed the general and the
+  supplemental API terms. Still to be stated by the owner: that Superset's private, non-commercial
+  use complies, and whether the terms restrict storage, derived analytics or keeping activity files.
 
 ## Routes
 
-"Built" means implemented and tested with synthetic responses. **Nothing is live-verified.**
+"Built" means implemented and tested with synthetic responses. All six built operations also
+succeeded live. No deferred route has been tried.
 All routes are GET and need a token. Dates are local calendar dates written `YYYY-MM-DD`.
 
 | Operation | Route | Range | Status |
@@ -114,8 +117,9 @@ counts both ends is unknown, so the stricter reading is used.
 
 ## Metrics and fields
 
-"Conditional" depends on the device or activity. Every row is **not live-verified**. Any field
-can be missing. Types are from the OpenAPI document.
+"Conditional" depends on the device or activity. Any field can be missing. Types and units are from
+the OpenAPI document. Which fields real records had is in
+[Garmin capabilities](garmin-capabilities.md#fields-seen-in-real-records).
 
 | Superset metric | Operation | Field | Type, unit | Nature | Availability |
 |---|---|---|---|---|---|
@@ -168,8 +172,9 @@ profile, and other people's comments and likes. The adapter removes these at any
 returning a record, and lists the names of the removed fields.
 
 This is not complete location privacy. Garmin receives the request as usual, activity names can
-contain a town, and descriptions can say anything. **Before M2 stores anything, the owner must
-decide** whether to keep activity names, descriptions and optional GPS.
+contain a town, and descriptions can say anything. The owner decided to keep names and descriptions
+in M2, and not GPS. Device identifiers and fields Garmin has not documented are still in the records
+and must be settled [before storage](garmin-capabilities.md#privacy-findings).
 
 ## Set up a key (owner only, M1.3)
 
@@ -194,10 +199,10 @@ Never paste the key into a chat, an issue, a command line or `.env`.
 A key file is refused if it is a link, is readable by others, belongs to another user, is in a
 folder others can write to, or is inside this repository.
 
-## Live check (owner only, M1.3)
+## Live check (owner only)
 
 An agent, a test or CI must never run this against Garmin. Everything in this section is tested
-with synthetic answers, unless it says otherwise. From `backend/`, in the owner's own terminal:
+with synthetic answers. From `backend/`, in the owner's own terminal:
 
 | Command | Covers |
 |---|---|
@@ -289,33 +294,29 @@ A key problem found when the first token is needed gives status 2 and appears in
 **Do not run it again** after `authentication_failed`, `authorization_denied` or `rate_limited`,
 or if anything personal appears. Delete the key on Garmin's site if it may have been exposed.
 
-### Results so far
+### Results
 
-**Owner-reported**, December 2026: one run of the default week had no failures and no records.
-See [M1.3 progress](../milestones/m1.3-progress.md). Real records have not been seen yet.
+**Owner-reported**, December 2026. The default week had no records. A past week had two activities,
+one activity detail and two daily summaries, all valid, and no sleep, HRV or weight. See
+[M1.3 progress](../milestones/m1.3-progress.md).
 
-### Historical check
+### Before another check
 
-After the tool is approved and merged:
-
-1. Confirm that you have read Garmin's general and supplemental terms, and that your use fits them.
-2. Update `main`, and check that `git status` is clean.
-3. Run the check once, with a week that is known to contain an activity.
-4. Read the output yourself before sharing it. Share only the JSON report, never the key, `.env`,
-   or anything from Garmin's site.
+None is needed for M1.3. If the owner wants one later: update `main`, check that `git status` is
+clean, run it once, and read the output before sharing it. Share only the JSON report, never the
+key, `.env`, or anything from Garmin's site.
 
 ### M1.3 checklist
 
-- [ ] Owner read the general and supplemental terms
-- [x] Account can create a key (owner-reported)
-- [x] Key file accepted (owner-reported)
-- [x] Token exchange works, and the body is plain text (follows from the owner's report, because
-      data requests succeeded and any other body is refused)
-- [ ] Activity list and one activity detail work
-- [ ] Sleep, HRV, daily summary and weight work, or their absence is explained
-- [ ] Field names and types compared with the table above, differences recorded
-- [ ] Days without data are missing and not zero
-- [ ] Sleep time format, HRV and body composition units settled
-- [ ] Paging checked: largest accepted `limit`, and the empty last page
-- [ ] Range ends checked, including whether 31 days counts both
-- [ ] No key, token or measurement in output, logs, Git or the database
+- [x] Owner reviewed the general and supplemental terms (owner's statement, December 26, 2026)
+- [ ] Owner stated that the use complies, and named any restriction on storage or analytics
+- [x] Account can create a key, and the key file is accepted (owner-reported)
+- [x] Token exchange works, and the body is plain text (follows from successful reads, because any
+      other body is refused)
+- [x] Activity list and one activity detail work
+- [x] Daily summary works. Sleep, HRV and weight answer, without records
+- [x] No key, token or measurement in the output (owner-reported summary) or in Git
+
+Deferred by the owner and **not verified**: real sleep, HRV and weight records, sleep time format,
+HRV and body composition units, days without data among real records, the largest `limit`, exact
+range ends, and paging at scale. See the [roadmap](../roadmap.md#accepted-deferrals).
