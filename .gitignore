@@ -1,0 +1,57 @@
+# Dependencies
+node_modules/
+backend/renv/library/
+backend/renv/local/
+backend/renv/staging/
+backend/renv/sandbox/
+backend/renv/cellar/
+
+# Build and test output
+frontend/dist/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+*.tsbuildinfo
+.vite/
+
+# Environment files and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json
+client_secret*.json
+token*.json
+.secrets/
+.httr-oauth
+
+# Databases (including WAL and shared-memory companions)
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-*
+*.sqlite3-*
+*.db-*
+
+# Personal data, exports and backups
+/data/
+/raw/
+/exports/
+/backups/
+*.fit
+*.FIT
+*.gpx
+*.tcx
+*.bak
+
+# R and editor/OS noise
+.Rhistory
+.RData
+.Rproj.user/
+.DS_Store
+.idea/
+.vscode/
+*.log
