@@ -16,6 +16,9 @@ const env = {
   SUPERSET_HOST: '127.0.0.1',
   SUPERSET_PORT: BACKEND_PORT,
   SUPERSET_FRONTEND_PORT: FRONTEND_PORT,
+  // Overrides anything the shell or .env says. Tests never use the real integration.
+  SUPERSET_GARMIN_ENABLED: 'false',
+  SUPERSET_GARMIN_API_KEY_FILE: '',
   SUPERSET_DB_PATH: join(process.env.SUPERSET_E2E_DIR, 'e2e.sqlite'),
 }
 const baseURL = `http://127.0.0.1:${FRONTEND_PORT}`
