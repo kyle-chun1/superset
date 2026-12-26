@@ -1,0 +1,14 @@
+{
+  "userProfilePk": 111,
+  "hrvSummaries": [
+    {
+      "calendarDate": "2030-01-01", "weeklyAvg": 60, "lastNightAvg": 62, "lastNight5MinHigh": 90,
+      "baseline": {"lowUpper": 50, "balancedLow": 55, "balancedUpper": 75, "markerValue": 0.5},
+      "status": "BALANCED", "createTimeStamp": "2030-01-01T12:00:00.0"
+    },
+    {
+      "calendarDate": "2030-01-03", "weeklyAvg": null, "lastNightAvg": 58, "status": "NONE",
+      "createTimeStamp": "2030-01-03T12:00:00.0"
+    }
+  ]
+}

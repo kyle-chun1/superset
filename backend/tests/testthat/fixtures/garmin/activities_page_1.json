@@ -1,0 +1,19 @@
+[
+  {
+    "activityId": 9007199254740993, "activityName": "SYNTHETIC run A", "description": null,
+    "startTimeLocal": "2030-01-01 07:00:00", "startTimeGMT": "2030-01-01 12:00:00",
+    "activityType": {"typeId": 1, "typeKey": "running", "parentTypeId": 17},
+    "distance": 5000.0, "duration": 1500.5, "movingDuration": 1490.0, "elapsedDuration": 1510.0,
+    "elevationGain": 12.0, "averageSpeed": 3.33, "averageHR": 150.0, "maxHR": 170.0,
+    "averageRunningCadenceInStepsPerMinute": 172.0, "calories": 320.0, "vO2MaxValue": 50.0,
+    "lapCount": 5, "startLatitude": 1.5, "startLongitude": 2.5, "endLatitude": 1.5,
+    "endLongitude": 2.5, "locationName": "SYNTHETIC PLACE", "hasPolyline": true,
+    "ownerId": 111, "ownerFullName": "SYNTHETIC PERSON",
+    "comments": [{"authorFullName": "SYNTHETIC COMMENTER"}],
+    "undocumentedFutureField": {"nested": [1, 2]}
+  },
+  {
+    "activityId": 1002, "startTimeLocal": "2030-01-02 07:00:00",
+    "startTimeGMT": "2030-01-02 12:00:00", "duration": 1800, "averageHR": null
+  }
+]
