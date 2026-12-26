@@ -21,10 +21,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/garmin/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report how far the Garmin integration is set up
+         * @description Looks only at local settings. It never contacts Garmin, reads the API key or changes anything.
+         */
+        get: operations["getGarminStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        GarminStatus: {
+            /**
+             * @description disabled: turned off, the default. not_configured: turned on without an API key file. configuration_invalid: a setting is invalid or the key file is unsafe. live_unverified: set up locally, but never checked against Garmin.
+             * @enum {string}
+             */
+            status: "disabled" | "not_configured" | "configuration_invalid" | "live_unverified";
+            /**
+             * @description Always false until live acceptance in M1.3.
+             * @enum {boolean}
+             */
+            live_verified: false;
+        };
         Health: {
             /** @enum {string} */
             status: "ok" | "unavailable";
@@ -76,6 +108,35 @@ export interface operations {
                 };
             };
             /** @description Any other failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getGarminStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current setup state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GarminStatus"];
+                };
+            };
+            /** @description Any failure. */
             default: {
                 headers: {
                     [name: string]: unknown;

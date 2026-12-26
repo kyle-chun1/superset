@@ -84,7 +84,37 @@ test_that("errors share one shape and never leak details", {
 
 test_that("the contract documents exactly the implemented routes", {
   routes <- build_api(function() TRUE)$routes
-  expect_equal(names(contract$paths), "/api/v1/health")
+  expect_setequal(
+    names(contract$paths), c("/api/v1/health", "/api/v1/integrations/garmin/status")
+  )
   expect_equal(names(routes), "api")
-  expect_equal(names(routes$api$v1), "health")
+  expect_setequal(names(routes$api$v1), c("health", "integrations"))
+  expect_equal(names(routes$api$v1$integrations), "garmin")
+  expect_equal(names(routes$api$v1$integrations$garmin), "status")
+})
+
+test_that("Garmin status matches the contract in every state and reveals nothing", {
+  key_file <- local_key_file()
+  unsafe <- local_key_file(mode = "0644")
+  cases <- list(
+    disabled = list(enabled = FALSE),
+    not_configured = list(enabled = TRUE),
+    configuration_invalid = list(enabled = TRUE, key_file = unsafe),
+    configuration_invalid = list(enabled = TRUE, problem = "SUPERSET_GARMIN_X is wrong"),
+    live_unverified = list(enabled = TRUE, key_file = key_file)
+  )
+  states <- contract$components$schemas$GarminStatus$properties$status$enum
+  expect_setequal(names(cases), states)
+  for (i in seq_along(cases)) {
+    api <- build_api(function() TRUE, function() garmin_status(cases[[i]], dirname(backend_root)))
+    response <- send_request(api, "GET", "/api/v1/integrations/garmin/status")
+    expect_equal(response$status, 200)
+    expect_equal(response$json, list(status = names(cases)[i], live_verified = FALSE))
+    expect_matches_schema(response$json, "GarminStatus")
+    expect_no_match(response$body, "SYNTHETIC|garmin-key|SUPERSET_|/")
+  }
+  # The key is not read: a status needs no permission to open the file.
+  Sys.chmod(key_file, "0000")
+  unread <- garmin_status(cases$live_unverified, dirname(backend_root))
+  expect_equal(unread$status, "live_unverified")
 })
