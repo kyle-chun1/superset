@@ -1,0 +1,17 @@
+name: Set up R
+description: Install R and restore the packages pinned in backend/renv.lock
+runs:
+  using: composite
+  steps:
+    # Shared libraries needed by plumber (sodium) and the test tools.
+    - run: |
+        sudo apt-get update
+        sudo apt-get install --yes libsodium-dev libcurl4-openssl-dev libssl-dev libxml2-dev
+      shell: bash
+    - uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2
+      with:
+        r-version: '4.4.1'
+        use-public-rspm: true
+    - uses: r-lib/actions/setup-renv@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2
+      with:
+        working-directory: backend
