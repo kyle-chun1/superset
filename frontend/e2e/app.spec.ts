@@ -1,0 +1,83 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { destinations } from '../src/navigation'
+
+const problems: string[] = []
+
+test.beforeEach(({ page }) => {
+  problems.length = 0
+  page.on('pageerror', (error) => problems.push(error.message))
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type())) problems.push(message.text())
+  })
+  page.on('request', (request) => {
+    if (new URL(request.url()).hostname !== '127.0.0.1') problems.push(`external: ${request.url()}`)
+  })
+})
+
+test.afterEach(() => {
+  expect(problems, 'console problems or external requests').toEqual([])
+})
+
+async function openMenu(page: Page) {
+  const button = page.getByRole('button', { name: 'Menu' })
+  if (await button.isVisible()) await button.click()
+}
+
+const horizontalOverflow = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+test('talks to the real backend and draws the synthetic chart', async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  const health = await request.get('/api/v1/health')
+  expect(health.status()).toBe(200)
+  expect(await health.json()).toEqual({ status: 'ok', database: 'ok' })
+
+  await page.goto('/')
+  await expect(page.getByRole('status')).toHaveText('Backend connected')
+  await expect(page.getByText('Synthetic data', { exact: true })).toBeVisible()
+  // The data line is broken by missing days, so it starts more than one subpath.
+  const line = page.locator('.chart svg path[stroke="#2563eb"][fill="none"]')
+  await expect(line).toBeVisible()
+  expect((await line.getAttribute('d'))?.match(/M/g)?.length).toBe(4)
+})
+
+test('reaches every destination without horizontal overflow', async ({ page }) => {
+  await page.goto('/')
+  for (const { path, title } of destinations) {
+    await openMenu(page)
+    await page.getByRole('link', { name: title, exact: true }).click()
+    await expect(page).toHaveURL(path)
+    await expect(page).toHaveTitle(`${title} · Superset`)
+    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+    expect(await horizontalOverflow(page), title).toBeLessThanOrEqual(0)
+  }
+})
+
+test('works from the keyboard', async ({ page }) => {
+  await page.goto('/running')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+})
+
+test('applies themes and keeps the choice after a reload', async ({ page }) => {
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const dark = 'rgb(16, 17, 19)'
+  const light = 'rgb(245, 246, 247)'
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/')
+  await expect.poll(background).toBe(dark)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect.poll(background).toBe(light)
+
+  await openMenu(page)
+  await page.getByRole('radio', { name: 'Dark' }).check()
+  await expect.poll(background).toBe(dark)
+  await page.reload()
+  await expect.poll(background).toBe(dark)
+  await openMenu(page)
+  await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
+})
