@@ -16,9 +16,11 @@ React dashboard <─ Plumber REST API <─ analytical results <─ R statistics
 ```
 
 *Built:* the dashboard shell, the REST API, the SQLite layer, and the Garmin adapter up to
-validated records. The adapter is tested with synthetic responses and is not used by the
-running application yet.
-*Planned:* everything else in the diagram.
+validated records. The adapter is tested with synthetic responses, the owner has checked it against
+Garmin, and the running application does not use it yet.
+*Planned:* everything else in the diagram. The three data layers and their rules are in the
+[data model](data-model.md#three-layers-approved-not-built). Their database design needs the owner's
+approval in M2.1 before it is built.
 
 ## Stack
 
@@ -45,7 +47,7 @@ running application yet.
 | `R/database/` | Connections, transactions, migrations |
 | `R/analytics/` (*planned, M5*) | Statistical functions that take data and return results, with no HTTP or SQL |
 | `R/integrations/garmin/` | Garmin adapter, below |
-| `garmin_check.R` | Live check for the owner to run in M1.3, with at most 7 days of history |
+| `garmin_check.R` | Live check for the owner to run, with at most 7 days of history |
 
 Requests open their own database connection and always close it.
 

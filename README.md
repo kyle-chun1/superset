@@ -6,8 +6,12 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Current milestone: M1.3, live Garmin acceptance (in progress).** Its tooling part, M1.3a, is in
-review. M1.1 and M1.2 are complete.
+**Current milestone: M1.3, live Garmin acceptance.** The owner has read real activities and daily
+summaries through the adapter. The closeout, M1.3b, is in review. Next is M2, the database, which
+starts with a design for the owner's approval (M2.1). See the [roadmap](docs/roadmap.md).
+
+Before M1.3 closes, the owner still has to state that this use fits Garmin's terms, and accept the
+milestone. See [M1.3 progress](docs/milestones/m1.3-progress.md).
 
 ## What works today
 
@@ -19,7 +23,7 @@ review. M1.1 and M1.2 are complete.
 | Example chart on Overview | Works, **synthetic data only** |
 | Running, Strength, Recovery, Body, Nutrition, Schedule, Analytics | Not built, pages describe the plan |
 | Garmin adapter | Built and tested with **synthetic responses only**, off by default |
-| Garmin live access | Reached by the owner, but no real record has been seen |
+| Garmin live access | All six reads succeeded in the owner's check. Real activities and daily summaries seen. **Sleep, HRV and weight were empty** |
 | Garmin import and storage | Not built |
 | Google Calendar | Not connected |
 | Login, HTTPS, deployment, backups | Not built |
@@ -68,7 +72,8 @@ options without contacting anyone, run this from `backend/`:
 Rscript garmin_check.R --help
 ```
 
-See [docs/integrations/garmin.md](docs/integrations/garmin.md).
+See [docs/integrations/garmin.md](docs/integrations/garmin.md). Settings does not show the result of
+that check, because nothing is saved.
 
 ## Test it
 
@@ -104,7 +109,9 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
 
 ## Known limitations
 
-- Real Garmin records, history and field availability are unverified.
+- Garmin sleep, HRV and weight have not been seen with real records. Several units, update behavior,
+  long history and original files are unverified. See
+  [Garmin capabilities](docs/integrations/garmin-capabilities.md).
 - CI does not check R packages for known vulnerabilities, because the available tool needs
   a third-party account.
 - Browser tests cover Chromium only.
