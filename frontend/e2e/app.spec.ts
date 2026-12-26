@@ -4,6 +4,8 @@ import { destinations } from '../src/navigation'
 
 const problems: string[] = []
 
+test.use({ colorScheme: 'light' })
+
 test.beforeEach(({ page }) => {
   problems.length = 0
   page.on('pageerror', (error) => problems.push(error.message))
@@ -28,7 +30,6 @@ const horizontalOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 test('talks to the real backend and draws the synthetic chart', async ({ page, request }) => {
-  await page.emulateMedia({ colorScheme: 'light' })
   const health = await request.get('/api/v1/health')
   expect(health.status()).toBe(200)
   expect(await health.json()).toEqual({ status: 'ok', database: 'ok' })
@@ -40,6 +41,22 @@ test('talks to the real backend and draws the synthetic chart', async ({ page, r
   const line = page.locator('.chart svg path[stroke="#2563eb"][fill="none"]')
   await expect(line).toBeVisible()
   expect((await line.getAttribute('d'))?.match(/M/g)?.length).toBe(4)
+})
+
+test('shows a value or an explicit gap when hovering the chart', async ({ page }) => {
+  await page.goto('/')
+  const gridline = page.locator('.chart svg path[stroke="#dddfe3"]').first()
+  await gridline.waitFor({ state: 'attached' })
+  await page.locator('.chart').scrollIntoViewIfNeeded()
+  const plot = await gridline.boundingBox()
+  if (!plot) throw new Error('The chart has no plot area')
+
+  const hoverDay = (day: number) =>
+    page.mouse.move(plot.x + (plot.width * day) / 41, plot.y - 60, { steps: 3 })
+  await hoverDay(1)
+  await expect(page.locator('.chart')).toContainText('166.3 lb')
+  await hoverDay(23)
+  await expect(page.locator('.chart')).toContainText('No measurement')
 })
 
 test('reaches every destination without horizontal overflow', async ({ page }) => {
