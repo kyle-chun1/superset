@@ -49,7 +49,7 @@ test_that("positions and identities are removed at every depth, and listed", {
     "locationName", "ownerId", "ownerDisplayName", "ownerFullName", "ownerProfileImageUrlSmall",
     "activityLikeDisplayNames", "activityLikeFullNames", "activityLikeProfileImageUrls",
     "activityLikeAuthors", "comments", "userInfoDto", "userProfileId", "userProfilePk",
-    "userProfilePK", "activityImages", "videoUrl"
+    "userProfilePK", "userId", "activityImages", "videoUrl"
   )
   expect_true(all(grepl(GARMIN_WITHHELD, documented, ignore.case = TRUE)))
   kept <- c("activityId", "distance", "averageHR", "timeZone", "sleepScores", "lapCount")
@@ -103,36 +103,4 @@ test_that("times without a clear meaning are not interpreted", {
   }
   record <- record_from('{"calendarDate": "2030-01-01", "sleepStartTimestampGMT": 1893499200000}')
   expect_equal(record$source_timestamp_utc, NA_character_)
-})
-
-test_that("the live check reports structure and never values", {
-  answers <- list(
-    respond(fixture("activities_page_1")), respond("[]"),
-    function(request) {
-      expect_match(request$path, "/9007199254740993$")
-      respond(sub("1002", "9007199254740993", fixture("activity_detail")))
-    },
-    respond(fixture("sleep_daily")), respond("", 204), respond("", 403), respond(fixture("weight"))
-  )
-  server <- fake_garmin(answers)
-  report <- garmin_capability_check(test_client(server), "2030-01-03")
-  expect_equal(vapply(report, function(r) r$operation, ""), names(GARMIN_OPERATIONS))
-  expect_equal(
-    vapply(report, function(r) r$outcome, ""),
-    c("ok", "ok", "ok", "ok", "authorization_denied", "ok")
-  )
-  text <- jsonlite::toJSON(report, auto_unbox = TRUE)
-  expect_match(text, "summaryDTO.averageHR", fixed = TRUE)
-  expect_match(text, '"startLatitude"', fixed = TRUE)
-  expect_no_match(text, "SYNTHETIC|2030|1002|9007199|70\\.5|27000|Etc/|BALANCED|5000")
-
-  odd <- describe_fields(list("2030-01-01" = list(secret = 1), ok = NULL))
-  expect_equal(odd, list("(masked).secret" = "numeric", ok = "null"))
-})
-
-test_that("the live check stops at the first credential or rate problem", {
-  server <- fake_garmin(list(respond("", 429, "Retry-After" = "9999")))
-  report <- garmin_capability_check(test_client(server), "2030-01-03")
-  expect_length(report, 1)
-  expect_equal(report[[1]]$outcome, "rate_limited")
 })

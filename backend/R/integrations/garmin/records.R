@@ -8,7 +8,8 @@ GARMIN_SCHEMA <- "garmin-personal-api/1.0.0"
 # other people's comments are never needed. The names of removed fields are kept.
 GARMIN_WITHHELD <- paste0(
   "(latitude|longitude)$|polyline|^locationName$|^owner[A-Z]|^activityLike|",
-  "^userProfile(Id|Pk)$|^(displayName|fullName|comments|userInfoDto|activityImages|videoUrl)$"
+  "^userProfile(Id|Pk)$|^userId$|",
+  "^(displayName|fullName|comments|userInfoDto|activityImages|videoUrl)$"
 )
 
 # An invalid record is kept and marked. Dropping it would hide a loss, and
