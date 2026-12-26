@@ -1,7 +1,7 @@
 # Build the HTTP API. Handlers translate between HTTP and services; they never
 # touch the database directly. `check_database` is a function returning
-# TRUE or FALSE.
-build_api <- function(check_database) {
+# TRUE or FALSE. `read_garmin_status` returns the body of the status response.
+build_api <- function(check_database, read_garmin_status = garmin_disabled) {
   api <- plumber::pr()
   api <- plumber::pr_set_serializer(api, plumber::serializer_unboxed_json())
   api <- plumber::pr_set_docs(api, FALSE)
@@ -13,7 +13,8 @@ build_api <- function(check_database) {
     res$setHeader("X-Content-Type-Options", "nosniff")
     plumber::forward()
   })
-  add_get(api, "/api/v1/health", health_handler(check_database))
+  api <- add_get(api, "/api/v1/health", health_handler(check_database))
+  add_get(api, "/api/v1/integrations/garmin/status", function(req, res) read_garmin_status())
 }
 
 # Register a GET endpoint. The other methods are registered too because

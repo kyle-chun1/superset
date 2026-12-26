@@ -43,6 +43,17 @@ test('talks to the real backend and draws the synthetic chart', async ({ page, r
   expect((await line.getAttribute('d'))?.match(/M/g)?.length).toBe(4)
 })
 
+test('shows the real Garmin setup state, which is off', async ({ page, request }) => {
+  const status = await request.get('/api/v1/integrations/garmin/status')
+  expect(status.status()).toBe(200)
+  expect(await status.json()).toEqual({ status: 'disabled', live_verified: false })
+
+  await page.goto('/settings')
+  const garmin = page.getByRole('region', { name: 'Garmin integration' })
+  await expect(garmin).toContainText('Turned off')
+  await expect(garmin).toContainText('Not verified')
+})
+
 test('shows a value or an explicit gap when hovering the chart', async ({ page }) => {
   await page.goto('/')
   const gridline = page.locator('.chart svg path[stroke="#dddfe3"]').first()

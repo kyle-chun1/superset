@@ -1,6 +1,7 @@
 import type { components } from './schema'
 
 type Health = components['schemas']['Health']
+export type GarminState = components['schemas']['GarminStatus']['status']
 
 /**
  * - connected: the API answered and its database is usable
@@ -32,5 +33,26 @@ export async function fetchBackendState(): Promise<BackendState> {
     // Network failure, timeout, or a body that is not JSON (for example the
     // development proxy's own error page when the backend is down).
     return 'unreachable'
+  }
+}
+
+const GARMIN_STATES: readonly GarminState[] = [
+  'disabled',
+  'not_configured',
+  'configuration_invalid',
+  'live_unverified',
+]
+
+/** The local setup state, or null when the API gives no valid answer. */
+export async function fetchGarminState(): Promise<GarminState | null> {
+  try {
+    const response = await fetch('/api/v1/integrations/garmin/status', {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    const body = (await response.json()) as { status?: unknown } | null
+    return GARMIN_STATES.find((state) => response.ok && state === body?.status) ?? null
+  } catch {
+    return null
   }
 }

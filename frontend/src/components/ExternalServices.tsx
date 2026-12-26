@@ -1,5 +1,5 @@
 const services = [
-  { name: 'Garmin', plan: 'Integration starts in M1.2' },
+  { name: 'Garmin', plan: 'Not verified with a real account' },
   { name: 'Google Calendar', plan: 'Integration planned for M6' },
 ]
 

@@ -15,7 +15,7 @@ const unhealthy = () =>
 
 let systemIsDark = false
 let notifySystemTheme = () => {}
-const fetchMock = vi.fn<() => Promise<Response>>()
+const fetchMock = vi.fn<(url: string) => Promise<Response>>()
 
 beforeEach(() => {
   systemIsDark = false
@@ -147,6 +147,42 @@ describe('backend status', () => {
     fetchMock.mockImplementation(() => Promise.resolve(healthy()))
     await userEvent.click(screen.getByRole('button', { name: 'Check again' }))
     expect(await screen.findByText('Backend connected')).toBeInTheDocument()
+  })
+})
+
+describe('Garmin status', () => {
+  const answerWith = (respond: () => Promise<Response>) =>
+    fetchMock.mockImplementation((url) =>
+      url === '/api/v1/integrations/garmin/status' ? respond() : Promise.resolve(healthy()),
+    )
+  const section = () => screen.getByRole('region', { name: 'Garmin integration' })
+
+  it.each([
+    ['disabled', 'Turned off'],
+    ['not_configured', 'Not configured'],
+    ['configuration_invalid', 'Configuration invalid'],
+    ['live_unverified', 'Set up, but never verified'],
+  ])('shows %s and never claims a connection', async (status, label) => {
+    answerWith(() => Promise.resolve(Response.json({ status, live_verified: false })))
+    await renderApp('/settings')
+    expect(await within(section()).findByText(label)).toBeInTheDocument()
+    expect(within(section()).getByText('Not verified')).toBeInTheDocument()
+    expect(within(section()).getByText(/only been tested with synthetic/)).toBeInTheDocument()
+    expect(section()).not.toHaveTextContent(/\bconnected\b/i)
+    expect(within(section()).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(section()).queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['a failed request', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a server error', () => Promise.resolve(Response.json({ status: 'disabled' }, { status: 500 }))],
+    ['an unknown state', () => Promise.resolve(Response.json({ status: 'connected' }))],
+    ['a null body', () => Promise.resolve(Response.json(null))],
+  ])('shows an unknown state after %s', async (_, respond) => {
+    answerWith(respond)
+    await renderApp('/settings')
+    expect(await within(section()).findByText('Unknown')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Backend connected')
   })
 })
 

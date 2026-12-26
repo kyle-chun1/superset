@@ -37,6 +37,10 @@ test('capture milestone screenshots', async ({ page }) => {
   await expect(status).toHaveText('Backend connected')
   await save('planned-module-desktop-dark')
 
+  await page.goto('/settings')
+  await expect(page.getByRole('region', { name: 'Garmin integration' })).toContainText('Turned off')
+  await save('settings-desktop-dark')
+
   const database = join(directory, 'e2e.sqlite')
   renameSync(database, `${database}.hidden`)
   try {
