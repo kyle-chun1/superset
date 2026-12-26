@@ -1,0 +1,13 @@
+Type: Application
+Title: Superset backend
+Description: Declares the direct R dependencies that renv locks.
+Imports:
+    DBI,
+    jsonlite,
+    plumber,
+    RSQLite
+Suggests:
+    lintr,
+    testthat,
+    withr,
+    yaml

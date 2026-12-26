@@ -1,0 +1,63 @@
+# Development commands. Run "make" to list them.
+.DEFAULT_GOAL := help
+.PHONY: help prereqs setup db-init backend frontend dev test test-backend \
+	test-frontend test-e2e typecheck lint lint-backend lint-frontend contract build audit check screenshots
+
+help: ## List commands
+	@awk -F ':.*## ' '/^[a-z0-9-]+:.*## /{printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+prereqs: ## Check that R, Node.js and npm are installed
+	@./scripts/check-prereqs.sh
+
+setup: prereqs ## Restore all pinned dependencies and the test browser
+	cd backend && Rscript -e 'renv::restore(prompt = FALSE)'
+	cd frontend && npm ci && npx playwright install chromium
+
+db-init: ## Create or upgrade the local database
+	cd backend && Rscript plumber.R --init-db
+
+backend: ## Start the API
+	cd backend && Rscript plumber.R
+
+frontend: ## Start the frontend development server
+	cd frontend && npm run dev
+
+dev: prereqs ## Start the API and the frontend together
+	@./scripts/dev.sh
+
+test: test-backend test-frontend test-e2e ## Run every test suite
+
+test-backend: ## Run the R tests
+	cd backend && Rscript tests/testthat.R
+
+test-frontend: ## Run the frontend unit and component tests
+	cd frontend && npm test
+
+test-e2e: ## Run the browser tests against a real, temporary backend
+	cd frontend && npm run test:e2e
+
+typecheck: ## Check TypeScript types
+	cd frontend && npm run typecheck
+
+lint: lint-backend lint-frontend ## Lint R and TypeScript
+
+lint-backend: ## Lint R
+	cd backend && Rscript tests/lint.R
+
+lint-frontend: ## Lint TypeScript
+	cd frontend && npm run lint
+
+contract: ## Validate the OpenAPI document and the types generated from it
+	cd frontend && npm run api:lint && npm run api:check
+
+build: ## Build the frontend for production
+	cd frontend && npm run build
+
+audit: ## Check npm packages for known vulnerabilities
+	cd frontend && npm audit
+
+check: lint typecheck contract test build audit ## Run everything CI runs, except secret scanning
+
+screenshots: ## Capture synthetic-data screenshots into screenshots/
+	cd frontend && SUPERSET_SCREENSHOTS="$(CURDIR)/screenshots" \
+		npx playwright test --project=screenshots
