@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### M1.3b Live Garmin acceptance closeout
+
+Documentation only. No application code, test, dependency or contract changed.
+
+- Recorded the owner's two live checks: all six operations succeeded, and activities, one activity
+  detail and daily summaries had real records. Sleep, HRV and weight were empty.
+- New [Garmin capabilities](docs/integrations/garmin-capabilities.md): evidence levels, observed
+  fields, documented units, open questions and privacy findings.
+- New [roadmap](docs/roadmap.md) with the six parts of M2, accepted deferrals and the backlog.
+- Rules for M2 and the design approval gate. Decision 7 accepted.
+
 ### M1.3a Historical Garmin verification tooling
 
 Tested with synthetic responses only. M1.3 itself is not complete.

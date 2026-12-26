@@ -1,6 +1,6 @@
 # 7. Historical dates in the live check
 
-**Status:** Proposed in M1.3a, for the owner's review
+**Status:** Accepted by the owner, December 26, 2026
 
 **Context.** The first live check covered the latest week, which had no records. The owner needs
 to check a week that has some, without turning the tool into an importer. Real records will be
@@ -21,3 +21,7 @@ seen for the first time, so the report must be safe with content nobody has seen
 
 **Consequences.** The name of an undocumented field stays hidden, so investigating one needs the
 owner. The list of names must be renewed if Garmin publishes a new document.
+
+**Limits accepted provisionally.** More than five activities in a range can give an incomplete
+list. The activity opened for detail may not be the intended one. A whole run has no deadline. Only
+the first element of a nested list is described.

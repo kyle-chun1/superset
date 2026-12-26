@@ -10,18 +10,39 @@
 A database file is stamped with its environment on creation. A process running as another
 environment refuses to use it.
 
-## Three layers (planned)
+## Three layers (approved, not built)
 
-1. **Raw:** original imported observations, source, ingestion time and payload references,
-   kept as provider terms allow.
-2. **Canonical:** normalized, validated and deduplicated relational records.
-3. **Analytical:** derived metrics, model runs, estimates and forecasts with uncertainty.
-   These can always be rebuilt from the layers below.
+| Layer | Answers | Holds |
+|---|---|---|
+| **Raw** | What did the source report? | Privacy-filtered payloads, identifiers, retrieval time, hash, validation status, revisions, batch |
+| **Canonical** | What does Superset understand it to mean? | Normalized, validated and deduplicated records |
+| **Analytical** | What do statistical methods infer? | Derived metrics, model runs, estimates and forecasts with uncertainty and versions. Can always be rebuilt |
+
+Raw does not mean unfiltered: privacy comes before keeping what a provider sent. Results never
+overwrite observations or mix with them.
+
+Tables, keys and constraints are designed in M2.1 and need the owner's approval before any are
+built. See the [roadmap](roadmap.md#m2).
+
+## Rules for M2
+
+Approved by the owner.
+
+1. **Repeatable.** Reading the same record again creates no duplicate.
+2. **Revisions.** A changed record is a new version of the same observation, not a new one.
+3. **Transactions.** A failed or partial import leaves the database consistent.
+4. **Provenance.** Every canonical value can be traced to its source record.
+5. **Reproducible.** Normalization and statistics can be run again with the same result.
+6. **Missing data.** Absent, null, invalid and observed stay different.
+7. **Time.** Historical time zones and local dates are kept where the source gives them.
+8. **Units.** No canonical unit without evidence.
+9. **Privacy.** No GPS by default, and no unnecessary identity fields.
+10. **Isolation.** Invalid or unresolved values never silently enter statistics.
+11. **Uncertainty.** Provider estimates, ambiguity and unverified abilities stay visible.
 
 ## Conceptual tables (planned)
 
-Names only. Each milestone designs its own columns. Garmin tables wait until M1.3 shows
-which fields are really available.
+Names only. Each milestone designs its own columns.
 
 | Domain | Tables |
 |---|---|
@@ -55,8 +76,8 @@ table. Nothing is stored yet.
 A list of records also says whether it is `complete`, why reading stopped, and how many
 duplicates and invalid records it had.
 
-Mapping to canonical tables is deferred until M1.3. The field table in
-[integrations/garmin.md](integrations/garmin.md) comes from documentation only.
+Mapping to canonical tables is designed in M2. Fields seen in real records, and what is still
+unclear about them, are in [Garmin capabilities](integrations/garmin-capabilities.md).
 
 ## Provenance
 
@@ -77,6 +98,9 @@ never overwrite observations.
 | Macronutrients | g | g |
 | Heart rate | bpm | bpm |
 | HRV | ms | ms |
+
+These are targets. Garmin does not state a unit for HRV or body composition, so those values get no
+canonical unit until that is settled.
 
 ## Time
 
