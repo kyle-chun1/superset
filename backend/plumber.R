@@ -26,8 +26,17 @@ main <- function(args) {
     return(invisible())
   }
 
+  garmin <- load_garmin_config()
+  if (!is.null(garmin$problem)) {
+    log_event("warn", "garmin_config_invalid", reason = garmin$problem)
+  }
+
   migrations_dir <- normalizePath("migrations")
-  api <- build_api(function() database_is_healthy(config, migrations_dir))
+  source_root <- normalizePath("..")
+  api <- build_api(
+    function() database_is_healthy(config, migrations_dir),
+    function() garmin_status(garmin, source_root)
+  )
   api <- plumber::pr_hook(api, "exit", function() log_event("info", "server_stopped"))
   log_event(
     "info", "server_starting",

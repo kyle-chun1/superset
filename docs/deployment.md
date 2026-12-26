@@ -29,6 +29,13 @@ With `SUPERSET_ENV=production`, the backend requires an explicit database path a
 migrate at startup. Migrating is a separate step, `Rscript plumber.R --init-db`, to be run
 after a backup.
 
+## Garmin credential (not configured)
+
+Production will need the key in a file such as `/etc/superset/garmin-api-key`, owned by the
+service account with mode 600, in a folder no other account can write to, and outside backups
+that leave the machine. systemd credentials are an alternative to consider in M7. Keys expire
+after a year at most, so renewal needs a reminder. None of this has been set up.
+
 ## Needed before production
 
 Authentication, HTTPS, Host header validation, a content security policy, request limits,

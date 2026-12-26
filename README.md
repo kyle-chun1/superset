@@ -6,7 +6,7 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Current milestone: M1.1, repository and engineering foundation (in review).**
+**Current milestone: M1.2, official Garmin integration foundation (in review).** M1.1 is complete.
 
 ## What works today
 
@@ -17,7 +17,9 @@ It is a personal project and is unrelated to Apache Superset.
 | Dashboard shell, nine pages, light/dark/system themes | Works |
 | Example chart on Overview | Works, **synthetic data only** |
 | Running, Strength, Recovery, Body, Nutrition, Schedule, Analytics | Not built, pages describe the plan |
-| Garmin and Google Calendar | Not connected |
+| Garmin adapter | Built and tested with **synthetic responses only**, off by default |
+| Garmin live access, import and storage | Not verified, not built |
+| Google Calendar | Not connected |
 | Login, HTTPS, deployment, backups | Not built |
 
 ## Stack
@@ -30,13 +32,12 @@ RSQLite) and SQLite. `contracts/openapi.yaml` defines the API between them.
 | Tool | Requirement | Tested locally |
 |---|---|---|
 | R | 4.4.x | 4.4.1 |
-| Node.js | 22.12 or newer, **24 LTS recommended** | 23.11.0 |
-| npm | 10 or newer to install, **11 or newer to change dependencies** | 10.9.2 and 11 |
+| Node.js | 24 LTS or newer | 24.24.0 |
+| npm | 11, included with Node.js 24 | 11.21.3 |
 | make, bash, git | any recent version | macOS |
 
-Node.js 23 works, but it is past end of life and `npm ci` prints engine warnings for it.
-npm 10.9.2 installs from the lockfile but crashes when it has to resolve this dependency
-tree again. To add or update packages with it, use `npx npm@11 install ...`.
+`npm ci` prints notices about install scripts and two deprecated packages. They are known and
+do not block anything. Do not approve install scripts for them.
 
 ## Run it
 
@@ -54,6 +55,11 @@ separately. The API creates and upgrades the development database when it starts
 
 Settings are optional. To change ports or the database location, copy `.env.example` to
 `.env`. By default the database is in R's per-user data directory, outside this repository.
+
+### Garmin
+
+Garmin is off and needs no setup. `.env.example` lists its settings. Real access has never been
+tried and waits for M1.3. See [docs/integrations/garmin.md](docs/integrations/garmin.md).
 
 ## Test it
 
@@ -83,11 +89,13 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
   repository is not a safe place for health data.
 - The API accepts only loopback addresses and has no login. **It is a development server,
   not a production one.**
-- The application makes no requests to outside services at runtime.
+- The running application makes no requests to outside services. Only the separate Garmin check
+  can, and only when the owner starts it.
+- Tests cannot reach Garmin and need no credentials.
 
 ## Known limitations
 
-- Garmin access has not been verified. No Garmin code exists.
+- Garmin access, real responses and field availability are unverified.
 - CI does not check R packages for known vulnerabilities, because the available tool needs
   a third-party account.
 - Browser tests cover Chromium only.

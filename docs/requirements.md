@@ -1,7 +1,7 @@
 # Requirements
 
-The full approved text is the [M1.1 specification](milestones/m1.1-specification.md). This
-page is the working summary.
+The full approved texts are the [M1.1](milestones/m1.1-specification.md) and
+[M1.2](milestones/m1.2-specification.md) specifications. This page is the working summary.
 
 ## Product scope
 
@@ -23,8 +23,8 @@ None of these domains is implemented yet.
 | Milestone | Objective | Status |
 |---|---|---|
 | M0 | Feasibility and architecture | Complete |
-| M1.1 | Repository and engineering foundation | In review |
-| M1.2 | Official Garmin integration foundation, with mocked tests | Not authorized |
+| M1.1 | Repository and engineering foundation | Complete |
+| M1.2 | Official Garmin integration foundation, with mocked tests | In review |
 | M1.3 | Live Garmin acceptance | Not authorized |
 | M2 | Database and ingestion | Not authorized |
 | M3 | Core dashboard and visualizations | Not authorized |

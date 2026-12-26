@@ -19,7 +19,7 @@ maintainability, usability, performance, sophistication.
 
 ## Ask the owner first
 
-- Starting a milestone, or anything outside the current one. M1.1 is the only authorized
+- Starting a milestone, or anything outside the current one. M1.2 is the latest authorized
   scope. See [docs/requirements.md](docs/requirements.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
@@ -51,6 +51,16 @@ Decide routine implementation details yourself. Record material ones in `docs/de
 - Use query parameters for values. Never build SQL from input.
 - Schema changes are new files in `backend/migrations/`. Never edit an applied one. The
   rules are at the top of `R/database/migrations.R`.
+
+**Garmin**
+- Use only behavior found in the official sources listed in
+  [docs/integrations/garmin.md](docs/integrations/garmin.md), and record its basis there.
+- Never ask for, read or use a real key, and never run `backend/garmin_check.R --live`. Only the
+  owner does.
+- Signal failures with `garmin_abort()` and fixed text. Never attach a request, response, path
+  or library error.
+- Keep the destination fixed. Tests replace `send` and never the logic above it.
+- Mocked tests are not live acceptance. Say "synthetic" or "not verified".
 
 **API**
 - Change `contracts/openapi.yaml` first, then run `npm run api:types` in `frontend/`.

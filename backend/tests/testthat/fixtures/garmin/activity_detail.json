@@ -1,0 +1,16 @@
+{
+  "activityId": 1002, "activityName": "SYNTHETIC run B", "userProfileId": 111,
+  "locationName": "SYNTHETIC PLACE",
+  "activityTypeDTO": {"typeId": 1, "typeKey": "running", "parentTypeId": 17},
+  "timeZoneUnitDTO": {"unitId": 1, "unitKey": "Etc/GMT+5", "timeZone": "Etc/GMT+5"},
+  "metadataDTO": {
+    "lastUpdateDate": "2030-01-02T13:00:00.123", "lapCount": 6,
+    "userInfoDto": {"fullname": "SYNTHETIC PERSON"}
+  },
+  "summaryDTO": {
+    "startTimeLocal": "2030-01-02T07:00:00.0", "startTimeGMT": "2030-01-02T12:00:00.0",
+    "startLatitude": 1.5, "startLongitude": 2.5, "distance": 6000.0, "duration": 1800.0,
+    "averageHR": 148.0, "averageRunCadence": 170.0, "calories": 400.0
+  },
+  "splitSummaries": [{"startLatitude": 1.5, "startLongitude": 2.5, "distance": 1000.0}]
+}
