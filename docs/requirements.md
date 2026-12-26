@@ -1,7 +1,8 @@
 # Requirements
 
-The full approved texts are the [M1.1](milestones/m1.1-specification.md) and
-[M1.2](milestones/m1.2-specification.md) specifications. This page is the working summary.
+The full approved texts are the [M1.1](milestones/m1.1-specification.md),
+[M1.2](milestones/m1.2-specification.md) and [M1.3a](milestones/m1.3a-specification.md)
+specifications. This page is the working summary.
 
 ## Product scope
 
@@ -24,8 +25,9 @@ None of these domains is implemented yet.
 |---|---|---|
 | M0 | Feasibility and architecture | Complete |
 | M1.1 | Repository and engineering foundation | Complete |
-| M1.2 | Official Garmin integration foundation, with mocked tests | In review |
-| M1.3 | Live Garmin acceptance | Not authorized |
+| M1.2 | Official Garmin integration foundation, with mocked tests | Complete |
+| M1.3 | Live Garmin acceptance, by the owner | [In progress](milestones/m1.3-progress.md) |
+| M1.3a | Historical dates for the live check, with synthetic tests | In review |
 | M2 | Database and ingestion | Not authorized |
 | M3 | Core dashboard and visualizations | Not authorized |
 | M4 | Strength, nutrition and body logging | Not authorized |
@@ -47,7 +49,8 @@ Mocked Garmin tests never stand in for live acceptance.
 
 - Use only Garmin's official Personal API, subject to eligibility and its terms:
   <https://developer.garmin.com/gc-developer-program/personal/personal-api/>
-- Account eligibility, historical access and available fields are **unverified**.
+- The account can use the API (owner-reported). Historical access and available fields are
+  **unverified**.
 - No unofficial scraping, guessed endpoints or requested passwords.
 
 ## Non-goals

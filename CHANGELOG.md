@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### M1.3a Historical Garmin verification tooling
+
+Tested with synthetic responses only. M1.3 itself is not complete.
+
+- `garmin_check.R` accepts `--from` and `--to`, for at most 7 past days, and `--help`.
+- Its report always lists all six operations, and separates skipped, empty, valid, invalid,
+  incomplete and failed ones. Exit status 2 now also covers an incomplete list.
+- Field names that Garmin does not document are no longer printed.
+- Fixed: a "no data" answer (204) was reported as 200.
+- Fixed: an owner identifier inside sleep records was not removed.
+- Tests no longer inherit Superset settings from the shell.
+
 ### M1.2 Official Garmin integration foundation
 
 Tested with synthetic responses only. No real account has been contacted.

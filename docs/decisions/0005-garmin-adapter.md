@@ -1,6 +1,6 @@
 # 5. Garmin adapter
 
-**Status:** Proposed in M1.2, for the owner's review
+**Status:** Accepted by the owner, December 26, 2026
 
 **Context.** Superset gains its first credential and its first outside requests. The real
 service has not been tried, so its behavior is known only from documentation.
@@ -31,6 +31,11 @@ service has not been tried, so its behavior is known only from documentation.
 **Consequences.** Adding an operation is one entry in a table and a few tests. If a real
 response differs, the live check shows it as an error or issue. The retry and size limits are
 choices made without live evidence and may need tuning.
+
+**Also decided by the owner, for M2.** Keep private activity names and descriptions. Do not keep
+GPS by default. Exclude the owner's profile and other people's comments and likes. Investigate
+original activity files and FIT decoding first. Invalid records must never enter statistics
+silently. None of this allows storage before M2.
 
 **Added packages:** httr2 (approved HTTP client, brings openssl, askpass and sys). callr,
 processx and httpuv were already installed through others and are now declared for tests.

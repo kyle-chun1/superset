@@ -45,7 +45,7 @@ running application yet.
 | `R/database/` | Connections, transactions, migrations |
 | `R/analytics/` (*planned, M5*) | Statistical functions that take data and return results, with no HTTP or SQL |
 | `R/integrations/garmin/` | Garmin adapter, below |
-| `garmin_check.R` | Live check for the owner to run in M1.3 |
+| `garmin_check.R` | Live check for the owner to run in M1.3, with at most 7 days of history |
 
 Requests open their own database connection and always close it.
 
@@ -64,7 +64,9 @@ settings ─> key file ─> token manager ─> transport ─> operations ─> so
 | `operations.R` | The documented routes, date and paging rules |
 | `records.R` | Removes location and identity, validates, records provenance |
 | `errors.R` | The fixed list of failures and their safe messages |
-| `status.R`, `check.R` | What Settings may show, and the live check's report |
+| `status.R` | What Settings may show |
+| `check_arguments.R`, `check.R` | The live check: its command line, reads and report |
+| `documented_fields.R` | The field names the report may print |
 
 It has no database, server or frontend dependency. Reasons are in
 [decision 5](decisions/0005-garmin-adapter.md), and Garmin's own rules are in
