@@ -31,8 +31,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/integrations/garmin/status:
+    get:
+      operationId: getGarminStatus
+      summary: Report how far the Garmin integration is set up
+      description: >
+        Looks only at local settings. It never contacts Garmin, reads the API key
+        or changes anything.
+      responses:
+        '200':
+          description: The current setup state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GarminStatus'
+        default:
+          description: Any failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   schemas:
+    GarminStatus:
+      type: object
+      additionalProperties: false
+      required: [status, live_verified]
+      properties:
+        status:
+          type: string
+          description: >
+            disabled: turned off, the default.
+            not_configured: turned on without an API key file.
+            configuration_invalid: a setting is invalid or the key file is unsafe.
+            live_unverified: set up locally, but never checked against Garmin.
+          enum: [disabled, not_configured, configuration_invalid, live_unverified]
+        live_verified:
+          type: boolean
+          description: Always false until live acceptance in M1.3.
+          enum: [false]
     Health:
       type: object
       additionalProperties: false

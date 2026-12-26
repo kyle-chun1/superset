@@ -1,4 +1,5 @@
 import { ExternalServices } from '../components/ExternalServices'
+import { GarminStatus } from '../components/GarminStatus'
 import { PageHeader } from '../components/PageHeader'
 import { useTheme } from '../hooks/theme'
 
@@ -17,6 +18,7 @@ export function SettingsPage() {
         </p>
       </section>
       <ExternalServices />
+      <GarminStatus />
       <section className="panel" aria-labelledby="later-heading">
         <h2 id="later-heading">Not built yet</h2>
         <p>Display units, synchronization, export and backup management come in later milestones.</p>

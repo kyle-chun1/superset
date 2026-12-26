@@ -35,6 +35,29 @@ which fields are really available.
 | Analytics | model_runs, metric_estimates, forecasts |
 | System | user_settings, goals, data_sources, raw_records, sync_runs, sync_state |
 
+## Garmin source records
+
+The adapter returns these in memory. They are its contract with future ingestion and not a
+table. Nothing is stored yet.
+
+| Field | Meaning |
+|---|---|
+| `source`, `operation`, `schema_reference` | Where it came from and which Garmin schema describes it |
+| `source_record_id` | Garmin's identifier as text, or missing. Never invented. HRV and weight have none |
+| `retrieved_at_utc` | When Superset read it |
+| `source_timestamp_utc` | When it happened, only where Garmin states that clearly |
+| `source_date` | Garmin's local calendar date |
+| `source_updated_at_utc` | Garmin's last change, only in activity details |
+| `payload` | Garmin's fields, unconverted. Null and absent remain different |
+| `validation_status`, `issues` | Invalid records are kept and marked. Issues name fields, not values |
+| `provenance` | Route, requested dates, and names of removed fields |
+
+A list of records also says whether it is `complete`, why reading stopped, and how many
+duplicates and invalid records it had.
+
+Mapping to canonical tables is deferred until M1.3. The field table in
+[integrations/garmin.md](integrations/garmin.md) comes from documentation only.
+
 ## Provenance
 
 Every value is one of: measured, self-reported, device-estimated, deterministically derived,

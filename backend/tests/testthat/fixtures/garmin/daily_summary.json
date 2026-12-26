@@ -1,0 +1,16 @@
+{
+  "data": [
+    {
+      "uuid": "00000000-0000-4000-8000-000000000001", "userProfilePk": 111,
+      "calendarDate": "2030-01-01", "source": "garmin",
+      "heartRate": {"minValue": 48, "maxValue": 171, "restingValue": 50},
+      "movement": {"steps": {"goal": 9000, "value": 10000, "distanceInMeters": 7800.5}},
+      "calories": {"burnedResting": 1700, "burnedActive": 600, "burnedTotal": 2300},
+      "intensityMinutes": {"moderate": 10, "vigorous": 25}, "stress": {"avgLevel": 25}
+    },
+    {
+      "uuid": "00000000-0000-4000-8000-000000000002", "calendarDate": "2030-01-02",
+      "source": "garmin", "heartRate": null, "movement": {"steps": {"value": 0}}
+    }
+  ]
+}

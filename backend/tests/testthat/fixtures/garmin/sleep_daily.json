@@ -1,0 +1,9 @@
+[
+  {
+    "id": 2001, "userProfilePK": 111, "calendarDate": "2030-01-01", "sleepTimeSeconds": 27000,
+    "napTimeSeconds": 0, "deepSleepSeconds": 5400, "lightSleepSeconds": 16200,
+    "remSleepSeconds": 5400, "awakeSleepSeconds": 600, "avgHeartRate": 52.0,
+    "sleepScores": {"overall": {"value": 80, "qualifierKey": "GOOD"}}
+  },
+  {"id": null, "calendarDate": "2030-01-02", "sleepTimeSeconds": null, "remSleepSeconds": null}
+]

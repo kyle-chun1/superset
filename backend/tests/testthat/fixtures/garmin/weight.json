@@ -1,0 +1,7 @@
+[
+  {
+    "date": 1893474000000, "calendarDate": "2030-01-01", "weight": 70.5, "bmi": 22.0,
+    "bodyFat": null, "timestampGMT": 1893499200000
+  },
+  {"calendarDate": "2030-01-01", "weight": 70.2, "timestampGMT": 1893538800000}
+]
