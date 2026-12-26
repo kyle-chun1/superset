@@ -1,0 +1,7 @@
+[
+  {
+    "id": 3003, "calendarDate": "2028-02-28", "sleepTimeSeconds": 25252, "avgHeartRate": null,
+    "sleepAlignment": {"userId": 4004}
+  },
+  {"id": 3004, "calendarDate": "2028-02-29", "sleepTimeSeconds": "SYNTHETIC-26262"}
+]
