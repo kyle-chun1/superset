@@ -23,3 +23,17 @@ backend's responses and routes with it, and the frontend's types are generated f
 | 503 | `{"status":"unavailable","database":"unavailable"}` | The API runs but the database fails one of those checks |
 
 The check opens the database on every call. A missing file is reported and never recreated.
+
+## GET /api/v1/integrations/garmin/status
+
+Always 200, for example `{"status":"disabled","live_verified":false}`.
+
+| `status` | Meaning |
+|---|---|
+| `disabled` | Turned off, the default |
+| `not_configured` | Turned on without a key file |
+| `configuration_invalid` | A setting is invalid or the key file is unsafe. The log says which setting |
+| `live_unverified` | Set up locally. Garmin has never been contacted |
+
+`live_verified` is always `false` in M1.2. The endpoint looks at settings and file permissions.
+It does not read the key, contact Garmin, or return a path.

@@ -15,7 +15,9 @@ Manual logging      ┘                                               │
 React dashboard <─ Plumber REST API <─ analytical results <─ R statistics
 ```
 
-*Built in M1.1:* the dashboard shell, the REST API with one endpoint, and the SQLite layer.
+*Built:* the dashboard shell, the REST API, the SQLite layer, and the Garmin adapter up to
+validated records. The adapter is tested with synthetic responses and is not used by the
+running application yet.
 *Planned:* everything else in the diagram.
 
 ## Stack
@@ -25,7 +27,7 @@ React dashboard <─ Plumber REST API <─ analytical results <─ R statistics
 | Frontend | React, TypeScript, Vite, Apache ECharts |
 | Backend and statistics | R, Plumber |
 | Database | SQLite through DBI and RSQLite |
-| Outgoing HTTP | httr2 (*planned, first needed in M1.2*) |
+| Outgoing HTTP | httr2 |
 | Contract | OpenAPI 3.1 |
 | Dependencies | renv and npm lockfiles |
 | Tests | testthat, Vitest, React Testing Library, Playwright |
@@ -42,9 +44,31 @@ React dashboard <─ Plumber REST API <─ analytical results <─ R statistics
 | `R/services/` | Application logic called by handlers |
 | `R/database/` | Connections, transactions, migrations |
 | `R/analytics/` (*planned, M5*) | Statistical functions that take data and return results, with no HTTP or SQL |
-| `R/integrations/` (*planned, M1.2*) | Source adapters |
+| `R/integrations/garmin/` | Garmin adapter, below |
+| `garmin_check.R` | Live check for the owner to run in M1.3 |
 
 Requests open their own database connection and always close it.
+
+### Garmin adapter
+
+```
+settings ─> key file ─> token manager ─> transport ─> operations ─> source records ─> (M2: storage)
+```
+
+| File | Responsibility |
+|---|---|
+| `credentials.R` | Checks and reads the key file |
+| `tokens.R` | Exchanges the key and keeps the token in memory |
+| `transport.R` | One HTTPS request to one fixed host, time and size limits, retries |
+| `client.R` | Adds the token, replays once after a 401, parses JSON |
+| `operations.R` | The documented routes, date and paging rules |
+| `records.R` | Removes location and identity, validates, records provenance |
+| `errors.R` | The fixed list of failures and their safe messages |
+| `status.R`, `check.R` | What Settings may show, and the live check's report |
+
+It has no database, server or frontend dependency. Reasons are in
+[decision 5](decisions/0005-garmin-adapter.md), and Garmin's own rules are in
+[integrations/garmin.md](integrations/garmin.md). Storage and scheduling are deferred to M2.
 
 ## Frontend
 
