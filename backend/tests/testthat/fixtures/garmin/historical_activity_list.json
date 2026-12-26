@@ -1,0 +1,21 @@
+[
+  {
+    "activityId": "SYNTHETIC-bad-identifier", "activityName": "SYNTHETIC no identifier",
+    "startTimeLocal": "2028-02-26 08:00:00", "duration": 611.0
+  },
+  {
+    "activityId": 9007199254741999, "activityName": "SYNTHETIC long run",
+    "description": "SYNTHETIC private note",
+    "startTimeLocal": "2028-02-29 06:30:00", "startTimeGMT": "2028-02-29 11:30:00",
+    "activityType": {"typeId": 1, "typeKey": "running"},
+    "distance": 31313.0, "duration": 12121.5, "averageHR": 141.5, "maxHR": null,
+    "startLatitude": 3.25, "startLongitude": 4.75, "locationName": "SYNTHETIC PLACE",
+    "ownerFullName": "SYNTHETIC PERSON", "ownerSYNTHETICPerson": 1,
+    "SYNTHETIC_SECRET_TOKEN": "SYNTHETIC", "SYNTHETIC 3.25,4.75 latitude": 3.25,
+    "splitSummaries": [{"SYNTHETICnested": 1, "distance": 1717.0}]
+  },
+  {
+    "activityId": 2002, "activityName": "SYNTHETIC wrong type",
+    "startTimeLocal": "2028-03-02 18:00:00", "distance": "SYNTHETIC-7171"
+  }
+]
