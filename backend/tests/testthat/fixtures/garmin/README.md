@@ -3,8 +3,9 @@
 Every value here is invented. Nothing came from a Garmin account, a device or another
 person's data. Dates are in 2028 or 2030, names say SYNTHETIC, and the coordinates are arbitrary.
 
-Field names and types follow Garmin's OpenAPI document 1.0.0, read on 2026-12-26. No real
-record has been seen, so everything below remains to be confirmed in M1.3.
+Field names and types follow Garmin's OpenAPI document 1.0.0, read on 2026-12-26. They
+are not based on the owner's live check. What that check showed is in
+`docs/integrations/garmin-capabilities.md`.
 
 | File | Garmin schema | What it covers |
 |---|---|---|

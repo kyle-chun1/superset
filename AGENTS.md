@@ -19,8 +19,9 @@ maintainability, usability, performance, sophistication.
 
 ## Ask the owner first
 
-- Starting a milestone, or anything outside the current one. M1.3a is the latest authorized
-  scope. See [docs/requirements.md](docs/requirements.md).
+- Starting a milestone, or anything outside the current one. M1.3b is the latest authorized
+  scope. M2 is not: no table, migration or ingestion code before the owner approves the M2.1
+  architecture. See [docs/roadmap.md](docs/roadmap.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
 - Making the repository public, or sending data to any outside service.
@@ -34,6 +35,9 @@ Decide routine implementation details yourself. Record material ones in `docs/de
 - Never commit or print real fitness data, credentials or databases.
 - Missing stays missing. Never turn it into zero or fill it in silently.
 - Never replace a measurement with an estimate. Keep both and say which is which.
+- Invalid or unresolved values never silently enter statistics. Give no unit without evidence.
+- Follow the [rules for M2](docs/data-model.md#rules-for-m2). Exclude GPS and unneeded
+  identity fields.
 - Store metric units and UTC timestamps. Convert only for display.
 
 **Statistics**
@@ -63,7 +67,9 @@ Decide routine implementation details yourself. Record material ones in `docs/de
 - The live check prints only documented field names. Never widen that to arbitrary names.
 - The owner's computer has a real key. Run tests only through the test commands, which set
   `SUPERSET_ENV=test` and ignore `.env`.
-- Mocked tests are not live acceptance. Say "synthetic" or "not verified".
+- Mocked tests are not live acceptance. Use the evidence levels in
+  [garmin-capabilities.md](docs/integrations/garmin-capabilities.md), and never turn the owner's
+  reports into fixtures.
 
 **API**
 - Change `contracts/openapi.yaml` first, then run `npm run api:types` in `frontend/`.
