@@ -113,27 +113,62 @@ function describeTimes(messages) {
   }
 }
 
-// Laps and sessions carry their own start. Their time is when they were written.
+// Garmin defines the time span of a lap or session as its start plus its elapsed time. The
+// time of the message is only when it was written: about the end in files that write
+// summaries last, and about the start of the recording in files that write them first. It is
+// therefore never used as a boundary, not even when the elapsed time is missing.
 const spans = (messages) => messages
-  .map(({ values, time }) => ({ start: values.start_time, end: time }))
-  .filter(({ start, end }) => has(start) && has(end))
+  .filter(({ values }) => has(values.start_time) && has(values.total_elapsed_time))
+  .map(({ values }) => ({
+    start: values.start_time, end: values.start_time + values.total_elapsed_time,
+  }))
 
-const timesInside = (spans, time) => count(spans, ({ start, end }) => time >= start && time <= end)
+// Starts are whole seconds but elapsed times are not, so a boundary is known to 1 second.
+const near = (a, b) => Math.abs(a - b) <= 1
+
+// Where the samples lie. A span includes its start and not its end, so that a sample on a
+// shared boundary belongs to the later one. `at_an_edge` fits none or several, but is within
+// a second of a start or end, like the last sample of a recording. Rounding explains it.
+function placeSamples(samples, parts) {
+  const found = { in_one: 0, in_several: 0, at_an_edge: 0, outside: 0 }
+  for (const { time } of samples) {
+    if (!has(time)) continue
+    const inside = count(parts, ({ start, end }) => time >= start && time < end)
+    if (inside === 1) found.in_one += 1
+    else if (parts.some(({ start, end }) => near(time, start) || near(time, end))) {
+      found.at_an_edge += 1
+    } else if (inside > 1) found.in_several += 1
+    else found.outside += 1
+  }
+  return found
+}
+
+// What the time of each summary message agrees with. Counts can overlap.
+function describeWriting(summaries, samples) {
+  const first = samples.find(({ time }) => has(time))?.time
+  const agrees = (test) => count(summaries, ({ time, values }) => has(time) && test(time, values))
+  return {
+    calculated_end: agrees((time, v) =>
+      has(v.start_time) && has(v.total_elapsed_time) &&
+      near(time, v.start_time + v.total_elapsed_time)),
+    own_start: agrees((time, v) => has(v.start_time) && near(time, v.start_time)),
+    first_sample: agrees((time) => has(first) && near(time, first)),
+  }
+}
 
 function describeLaps(laps, samples, sessions) {
   const parts = spans(laps)
-  const times = samples.map((sample) => sample.time).filter(has)
-  const pairs = parts.slice(1).map((part, i) => part.start - parts[i].end)
+  const gaps = parts.slice(1).map((part, i) => part.start - parts[i].end)
   return {
     count: laps.length,
-    without_start_or_end: laps.length - parts.length,
-    overlapping_previous: count(pairs, (gap) => gap < 0),
-    starting_when_previous_ends: count(pairs, (gap) => gap === 0),
-    starting_later: count(pairs, (gap) => gap > 0),
-    samples_in_no_lap: count(times, (time) => timesInside(parts, time) === 0),
-    samples_in_several_laps: count(times, (time) => timesInside(parts, time) > 1),
-    crossing_a_session_boundary: count(parts, (lap) =>
-      !sessions.some(({ start, end }) => lap.start >= start && lap.end <= end)),
+    without_start_or_elapsed_time: laps.length - parts.length,
+    overlapping_previous: count(gaps, (gap) => gap < -1),
+    starting_when_previous_ends: count(gaps, (gap) => near(gap, 0)),
+    starting_later: count(gaps, (gap) => gap > 1),
+    message_time_agrees_with: describeWriting(laps, samples),
+    samples: placeSamples(samples, parts),
+    not_inside_one_session: count(parts, (lap) =>
+      !sessions.some(({ start, end }) => lap.start >= start - 1 && lap.end <= end + 1)),
     ...describeFields(laps, LAP),
   }
 }
@@ -168,6 +203,13 @@ function describePauses(samples, events) {
   }
 }
 
+// Whether laps and sessions come before the samples. Null when there is nothing to compare.
+function summariesFirst(messages) {
+  const at = (...kinds) => messages.findIndex(({ number }) => kinds.includes(number))
+  const [summary, sample] = [at(LAP, SESSION), at(RECORD)]
+  return summary < 0 || sample < 0 ? null : summary < sample
+}
+
 function countKinds(messages) {
   const known = {}
   const unknown = {}
@@ -194,15 +236,15 @@ export function describeFit(bytes) {
     profile_version: `${Math.floor(profile / 1000)}.${profile % 1000}`,
     is_activity: only(FILE_ID).some(({ values }) => values.type === 4),
     ...countKinds(messages),
+    summaries_first: summariesFirst(messages),
     samples: { count: samples.length, times: describeTimes(samples), ...describeFields(samples, RECORD) },
     laps: describeLaps(laps, samples, spans(sessions)),
     sessions: {
       count: sessions.length,
       different_sports: new Set(sessions.map(({ values }) => values.sport)).size,
-      samples_in_no_session: count(samples, ({ time }) =>
-        has(time) && timesInside(spans(sessions), time) === 0),
-      samples_in_several_sessions: count(samples, ({ time }) =>
-        has(time) && timesInside(spans(sessions), time) > 1),
+      without_start_or_elapsed_time: sessions.length - spans(sessions).length,
+      message_time_agrees_with: describeWriting(sessions, samples),
+      samples: placeSamples(samples, spans(sessions)),
     },
     pauses: describePauses(samples, only(EVENT)),
     developer_fields: {

@@ -124,6 +124,32 @@ export function ordinaryRun() {
   ])
 }
 
+// The same activity as two kinds of device write it. Both have three laps, two sessions, a
+// pause of 20 seconds inside the second lap, and times relative to START as follows:
+//   samples   0 to 9 and 30 to 39, one for each second
+//   laps      0 to 5.2, 5 to 30, 30 to 39
+//   sessions  0 to 30, 30 to 39
+// Older devices write a summary when it ends, so its message time is about its end. Newer
+// ones write all summaries first, and every one of them has the time of the first sample.
+export function sameRun({ summariesFirst }) {
+  const spans = { laps: [[0, 5200], [5, 25000], [30, 9000]], sessions: [[0, 30000], [30, 9000]] }
+  const written = (start, elapsed) =>
+    START + (summariesFirst ? 0 : start + Math.round(elapsed / 1000))
+  const lapRows = spans.laps.map(([start, elapsed]) =>
+    [written(start, elapsed), START + start, elapsed, 1000, 120])
+  const sessionRows = spans.sessions.map(([start, elapsed], i) =>
+    [written(start, elapsed), START + start, [1, 2][i], elapsed])
+  const seconds = [...Array(10).keys(), ...Array.from({ length: 10 }, (_, i) => 30 + i)]
+  const recorded = [
+    ...events([[START, 0, 0], [START + 10, 0, 4], [START + 29, 0, 0], [START + 39, 0, 4]]),
+    ...samples(seconds.map((s) => [START + s, 120, s * 300, 3000, 200, 2600])),
+  ]
+  const summaries = [...sessions(sessionRows), ...laps(lapRows)]
+  return fitFile([
+    ...FILE_ID, ...(summariesFirst ? [...summaries, ...recorded] : [...recorded, ...summaries]),
+  ])
+}
+
 // Everything that must never leave the decoding process: text, places, devices, people.
 export function privateRun() {
   const text = [...Buffer.from(`${MARKER}\0`)]

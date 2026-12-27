@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { RECORD, SESSION, LAP, decodeFit, splitFit } from '../fit.mjs'
 import { describeFit } from '../inspect.mjs'
 import {
-  FILE_ID, SAMPLE, START, events, fitChecksum, fitFile, laps, layout, ordinaryRun, samples,
+  FILE_ID, SAMPLE, START, events, fitChecksum, fitFile, laps, layout, ordinaryRun, sameRun, samples,
   sessions,
 } from './fixtures.mjs'
 
@@ -36,7 +36,8 @@ test('laps, sessions and pauses are read from their own messages', () => {
     { median: 1, 1: 3, '2-5': 1, '6-60': 1, over_60: 0 })
   assert.equal(laps.count, 2)
   assert.equal(laps.starting_when_previous_ends, 1)
-  assert.equal(laps.samples_in_several_laps, 1)
+  // Zero to 6 and 6 to 67. Only the sample at the very end lies on an edge.
+  assert.deepEqual(laps.samples, { in_one: 5, in_several: 0, at_an_edge: 1, outside: 0 })
   assert.equal(sessions.count, 1)
   assert.deepEqual(pauses,
     { count: 1, timer_events: 4, gaps_over_1_second: 2, gaps_during_a_pause: 1 })
@@ -108,7 +109,7 @@ test('recordings without laps, with several sessions and without samples are val
   assert.equal(report.laps.count, 0)
   assert.equal(report.sessions.count, 2)
   assert.equal(report.sessions.different_sports, 2)
-  assert.equal(report.sessions.samples_in_no_session, 0)
+  assert.deepEqual(report.sessions.samples, { in_one: 2, in_several: 0, at_an_edge: 2, outside: 0 })
   assert.equal(only(bytes, SESSION).length, 2)
   const empty = describeFit(run(events([])))
   assert.equal(empty.samples.count, 0)
@@ -171,13 +172,59 @@ test('a definition with the most fields possible is read', () => {
 })
 
 test('laps that overlap or leave gaps are described', () => {
-  const rows = Array.from({ length: 10 }, (_, s) => [START + s, 100, 0, 0, 0, 0])
+  const rows = Array.from({ length: 31 }, (_, s) => [START + s, 100, 0, 0, 0, 0])
+  // 0 to 10, 5 to 15 and 25 to 30. The message times are wrong on purpose.
   const report = describeFit(run(samples(rows), laps([
-    [START + 3, START, 3000, 0, 1], [START + 5, START + 2, 3000, 0, 1],
-    [START + 9, START + 8, 1000, 0, 1],
+    [START, START, 10000, 0, 1], [START, START + 5, 10000, 0, 1],
+    [START, START + 25, 5000, 0, 1],
   ])))
   assert.equal(report.laps.overlapping_previous, 1)
   assert.equal(report.laps.starting_later, 1)
-  assert.equal(report.laps.samples_in_no_lap, 2)
-  assert.equal(report.laps.samples_in_several_laps, 2)
+  // One lap: 0-4, 10-14, 25-29. Edges: 5, 6, 9 (both laps) and 15, 16, 24, 30 (none). Two
+  // laps: 7, 8. No lap: 17-23. The seconds 4, 10, 11 and 14 are near an edge but in one lap.
+  assert.deepEqual(report.laps.samples, { in_one: 15, in_several: 2, at_an_edge: 7, outside: 7 })
+})
+
+// Found by the owner's check of real files: the message time was used as the end, so all
+// samples but one were reported outside every lap and session.
+test('laps and sessions are placed the same way in both orders of writing', () => {
+  // The FIT clock starts at the end of 1989.
+  assert.equal(new Date((START + 631065600) * 1000).toISOString(), '2030-01-05T00:00:00.000Z')
+  const [first, last] = [true, false].map((summariesFirst) =>
+    describeFit(sameRun({ summariesFirst })))
+  for (const report of [first, last]) {
+    assert.equal(report.samples.count, 20)
+    // 0-4 in the first lap, 6-9 in the second, 30-38 in the third. 5 and 39 on an edge.
+    assert.deepEqual(report.laps.samples, { in_one: 18, in_several: 0, at_an_edge: 2, outside: 0 })
+    assert.deepEqual(report.sessions.samples,
+      { in_one: 19, in_several: 0, at_an_edge: 1, outside: 0 })
+    assert.equal(report.laps.starting_when_previous_ends, 2)
+    assert.equal(report.laps.not_inside_one_session, 0)
+    assert.deepEqual(report.pauses,
+      { count: 1, timer_events: 4, gaps_over_1_second: 1, gaps_during_a_pause: 1 })
+  }
+  assert.deepEqual([first.summaries_first, last.summaries_first], [true, false])
+  assert.deepEqual(first.laps.message_time_agrees_with,
+    { calculated_end: 0, own_start: 1, first_sample: 3 })
+  assert.deepEqual(last.laps.message_time_agrees_with,
+    { calculated_end: 3, own_start: 0, first_sample: 0 })
+  assert.deepEqual(first.sessions.message_time_agrees_with,
+    { calculated_end: 0, own_start: 1, first_sample: 2 })
+})
+
+test('a lap without an elapsed time has no end, and none is guessed', () => {
+  const report = describeFit(run(samples([[START, 100, 0, 0, 0, 0], [START + 5, 100, 0, 0, 0, 0]]),
+    laps([[START + 9, START, 0xffffffff, 0, 1], [START + 9, 0xffffffff, 9000, 0, 1]])))
+  assert.equal(report.laps.count, 2)
+  assert.equal(report.laps.without_start_or_elapsed_time, 2)
+  assert.deepEqual(report.laps.samples, { in_one: 0, in_several: 0, at_an_edge: 0, outside: 2 })
+})
+
+test('a lap that runs across two sessions is noticed', () => {
+  const report = describeFit(run(
+    sessions([[START, START, 1, 10000], [START, START + 10, 2, 10000]]),
+    laps([[START, START, 15000, 0, 1], [START, START + 15, 5000, 0, 1]]),
+  ))
+  assert.equal(report.laps.not_inside_one_session, 1)
+  assert.equal(report.summaries_first, null)
 })
