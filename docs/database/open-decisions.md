@@ -29,11 +29,11 @@ December 2026.
 
 ### OD-03
 
-**The trace that prevents re-import.** Policy. **Before M2.2.**
+**Decided. The trace that prevents re-import.** The owner approved the proposal below in December 2026.
 
 - **Why:** without a trace, deleted items return at the next synchronization.
 - **Proposal:** a [plain identity key](privacy-and-retention.md#preventing-re-import) until the owner removes it.
-- **Alternatives:** a keyed hash, or no trace and a warning.
+- **Alternatives not taken:** a keyed hash, or no trace and a warning.
 - **Risk:** the plain key shows that something was deleted on a date. A lost secret would bring data back.
 
 ### OD-04
@@ -121,11 +121,11 @@ its units and precedence stay `documented`, not `verified`, until the owner auth
 | Rules | Tension | Handling |
 |---|---|---|
 | E3 deletion, F3 backups | A backup outlives a deletion | **OD-02** |
-| E3 deletion, E1 privacy | Preventing re-import needs a trace | **OD-03** |
+| E3 deletion, E1 privacy | Preventing re-import needs a trace | Plain trace, approved in **OD-03** |
 | B3 full history, E1 stricter policy | Old revisions may hold a field no longer allowed | **OD-04** |
 | F3 encryption with separate keys, F3 automatic checks | Checking needs a key | Two keys, **OD-05** |
 | D5 keep the source, E1 allowlist | A value of the wrong type could hold anything | Privacy first: not stored, only the issue |
 | E2 delete files, B3 reprocessing | A better parser needs the file again | Accepted by E2. Stated in the design |
 | A3 raw to canonical, manual entries | No outside source | **OD-08** |
 
-None of them blocks the design. The approved order of priorities decides all but the four owner choices.
+None of them blocks the design. The approved order of priorities and OD-03 decide all but OD-02, OD-04, OD-05 and OD-08.

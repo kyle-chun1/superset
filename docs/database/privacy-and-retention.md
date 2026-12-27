@@ -372,9 +372,9 @@ Without a trace, the next synchronization would bring the item back. `meta_delet
 
 **So deletion does not leave no trace.** The interface must say so.
 
-**Plain key or keyed hash? (Owner)** An HMAC with a secret outside the database would hide the date or
+**Plain key, approved by the owner in December 2026 (OD-03).** The alternative was a keyed hash. An HMAC with a secret outside the database would hide the date or
 number. But the secret must be on the same machine, guards one small table beside much more sensitive data,
-and if it is lost, deleted data returns. The proposal is the plain key.
+and if it is lost, deleted data returns.
 
 Weight has a weak identity, so an edited time at Garmin could bring a deleted measurement back as a new one.
 
