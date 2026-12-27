@@ -19,9 +19,9 @@ maintainability, usability, performance, sophistication.
 
 ## Ask the owner first
 
-- Starting a milestone, or anything outside the current one. M1.3b is the latest authorized
-  scope. M2 is not: no table, migration or ingestion code before the owner approves the M2.1
-  architecture. See [docs/roadmap.md](docs/roadmap.md).
+- Starting a milestone, or anything outside the current one. M2.1, a
+  database design, is the latest authorized scope. Write no table, migration or ingestion code
+  before the owner approves it and authorizes M2.2. See [docs/roadmap.md](docs/roadmap.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
 - Making the repository public, or sending data to any outside service.
@@ -36,8 +36,9 @@ Decide routine implementation details yourself. Record material ones in `docs/de
 - Missing stays missing. Never turn it into zero or fill it in silently.
 - Never replace a measurement with an estimate. Keep both and say which is which.
 - Invalid or unresolved values never silently enter statistics. Give no unit without evidence.
-- Follow the [rules for M2](docs/data-model.md#rules-for-m2). Exclude GPS and unneeded
-  identity fields.
+- Follow the [rules for M2](docs/data-model.md#rules-for-m2) and the approved
+  [database decisions](docs/decisions/0008-database-architecture.md). If one seems impractical,
+  ask. Do not change it.
 - Store metric units and UTC timestamps. Convert only for display.
 
 **Statistics**
