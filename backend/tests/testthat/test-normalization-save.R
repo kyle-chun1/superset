@@ -149,6 +149,12 @@ test_that("a field-level problem costs one field, and the reason is kept", {
       "negative", "not_finite"
     )
   ))
+  # Too large and not whole have the same reason.
+  save_list(store, 2, lapCount = "1.5")
+  normalize(store)
+  expect_equal(statuses(store), data.frame(
+    metric = "activity.lap_count", status = "invalid", reason = "whole"
+  ))
   expect_sound_canonical_layer(store)
 })
 

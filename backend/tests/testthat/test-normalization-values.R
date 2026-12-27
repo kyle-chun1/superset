@@ -45,6 +45,7 @@ test_that("rules accept and refuse the values at their limits", {
   expect_false(passes("positive", 0))
   expect_true(passes("whole", 3))
   expect_false(passes("whole", 3.5))
+  expect_false(passes("whole", 1e19))
   for (value in c(NaN, Inf, -Inf, NA)) expect_false(passes("finite", value))
   expect_true(passes("known_zone", "Europe/Paris"))
   expect_false(passes("known_zone", "Mars/Olympus"))
