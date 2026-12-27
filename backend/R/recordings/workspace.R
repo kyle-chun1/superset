@@ -80,3 +80,20 @@ remove_workspace <- function(path) {
   suppressWarnings(file.remove(path))
   !dir.exists(path)
 }
+
+# Receives a download piece by piece into an existing private file. Without close(TRUE), the
+# file ends up empty.
+file_sink <- function(file) {
+  out <- NULL
+  list(
+    write = function(bytes) {
+      if (is.null(out)) out <<- file(file, "wb") # nolint: assignment_linter.
+      writeBin(bytes, out)
+    },
+    close = function(complete) {
+      if (!is.null(out)) close(out)
+      out <<- NULL # nolint: assignment_linter.
+      if (!complete) close(file(file, "wb"))
+    }
+  )
+}

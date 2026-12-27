@@ -7,14 +7,14 @@ GARMIN_FILE_PATH <- "/download-service/files/activity/%s"
 GARMIN_FILE_ID <- "^[1-9][0-9]{0,18}$"
 GARMIN_FILE_TIMEOUT_SECONDS <- 180
 
-# Save one original file to `file`, which must already exist and be private. The
+# Send one original file to `sink` (see garmin_send). This adapter writes no file itself. The
 # identifier must be text: a number could have lost digits before it arrived here.
-garmin_download_file <- function(client, activity_id, file) {
+garmin_download_file <- function(client, activity_id, sink) {
   if (!is_file_id(activity_id)) {
     garmin_invalid("activity_file", "The activity identifier is not a positive whole number.")
   }
   client$download(
-    "activity_file", sprintf(GARMIN_FILE_PATH, activity_id), file, GARMIN_FILE_TIMEOUT_SECONDS
+    "activity_file", sprintf(GARMIN_FILE_PATH, activity_id), sink, GARMIN_FILE_TIMEOUT_SECONDS
   )
 }
 

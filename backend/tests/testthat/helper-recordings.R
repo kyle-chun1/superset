@@ -12,7 +12,9 @@ recording_files <- local({
 
 recording_answer <- function(name, type = "application/x-zip-compressed") {
   function(request) {
-    file.copy(recording_files(name), request$file, overwrite = TRUE, copy.mode = FALSE)
+    path <- recording_files(name)
+    request$sink$write(readBin(path, "raw", file.size(path)))
+    request$sink$close(TRUE)
     list(status = 200L, headers = list("content-type" = type), body = raw())
   }
 }

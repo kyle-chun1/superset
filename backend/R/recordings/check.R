@@ -128,7 +128,7 @@ inspect_activities <- function(client, ids, with_file, decode, budget) {
 
 inspect_activity <- function(client, id, file, decode, budget) {
   started <- budget$elapsed()
-  download <- tryCatch(garmin_download_file(client, id, file), garmin_error = identity)
+  download <- tryCatch(garmin_download_file(client, id, file_sink(file)), garmin_error = identity)
   seconds <- round(budget$elapsed() - started, 1)
   if (inherits(download, "garmin_error")) {
     return(list(

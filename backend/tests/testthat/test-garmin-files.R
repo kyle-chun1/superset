@@ -27,7 +27,7 @@ download <- function(server, path, max_bytes = 1e6, timeout = 10, env = parent.f
   file.create(file)
   request <- list(
     operation = "activity_file", method = "GET", path = path, query = list(),
-    authorization = "Bearer SYNTHETIC", accept = "*/*", file = file, timeout = timeout
+    authorization = "Bearer SYNTHETIC", accept = "*/*", sink = file_sink(file), timeout = timeout
   )
   result <- tryCatch(
     garmin_send(request, origin = server$origin, max_bytes = max_bytes),

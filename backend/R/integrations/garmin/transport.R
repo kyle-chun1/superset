@@ -14,8 +14,9 @@ GARMIN_BUDGET_SECONDS <- 90
 # destination itself. `origin` and `max_bytes` exist for tests against a local
 # server. No setting reaches them.
 #
-# With `request$file`, a successful body goes to that file instead of memory, as it was
-# sent and without unpacking. It must exist and is emptied again if anything fails.
+# With `request$sink`, a successful body goes there piece by piece instead of to memory, as
+# it was sent and without unpacking. The sink is list(write, close), and close(FALSE)
+# must discard everything after a failure.
 garmin_send <- function(request, origin = GARMIN_ORIGIN, max_bytes = garmin_max_bytes(request)) {
   if (!grepl("^/[a-z]", request$path) || grepl("[^A-Za-z0-9/_-]", request$path)) {
     garmin_abort("internal_integration_error", request$operation)
@@ -35,8 +36,8 @@ garmin_send <- function(request, origin = GARMIN_ORIGIN, max_bytes = garmin_max_
     req,
     followlocation = FALSE, ssl_verifypeer = TRUE, ssl_verifyhost = 2L, netrc = 0L
   )
-  to_file <- !is.null(request$file)
-  if (to_file) {
+  to_sink <- !is.null(request$sink)
+  if (to_sink) {
     # Without this, a small compressed transfer could unpack beyond the limit.
     req <- httr2::req_headers(req, `Accept-Encoding` = "identity")
     req <- httr2::req_options(req, http_content_decoding = 0L)
@@ -53,21 +54,14 @@ garmin_send <- function(request, origin = GARMIN_ORIGIN, max_bytes = garmin_max_
         headers = as.list(httr2::resp_headers(connection)),
         body = raw()
       )
-      if (to_file) {
+      if (to_sink) {
         # The body of a failure is never read.
         if (response$status != 200L) {
           return(response)
         }
         declared <- check_file_headers(response, request$operation, max_bytes)
-        out <- file(request$file, "wb")
         complete <- FALSE
-        on.exit(
-          {
-            close(out)
-            if (!complete) close(file(request$file, "wb"))
-          },
-          add = TRUE
-        )
+        on.exit(request$sink$close(complete), add = TRUE)
       }
       size <- 0
       while (!httr2::resp_stream_is_complete(connection)) {
@@ -75,9 +69,13 @@ garmin_send <- function(request, origin = GARMIN_ORIGIN, max_bytes = garmin_max_
         size <- size + length(chunk)
         if (size > max_bytes) garmin_abort("response_too_large", request$operation)
         if (expired()) garmin_abort("timeout", request$operation)
-        if (to_file) writeBin(chunk, out) else response$body <- c(response$body, chunk)
+        if (to_sink) {
+          request$sink$write(chunk)
+        } else {
+          response$body <- c(response$body, chunk)
+        }
       }
-      if (to_file) {
+      if (to_sink) {
         if (size == 0 || !declared %in% c(NA, size)) {
           garmin_abort(
             "invalid_response", request$operation, 200L, detail = "The file is incomplete."
@@ -99,7 +97,7 @@ garmin_send <- function(request, origin = GARMIN_ORIGIN, max_bytes = garmin_max_
 }
 
 garmin_max_bytes <- function(request) {
-  if (is.null(request$file)) GARMIN_MAX_BYTES else GARMIN_FILE_MAX_BYTES
+  if (is.null(request$sink)) GARMIN_MAX_BYTES else GARMIN_FILE_MAX_BYTES
 }
 
 # Garmin documents the first type. The others are the usual ones for the same content.

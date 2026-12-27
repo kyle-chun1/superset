@@ -269,7 +269,8 @@ interrupted_run <- function(base, list_file, key_file) {
           body = charToRaw("SYNTHETIC")
         ))
       }
-      file.copy(archive, request$file, overwrite = TRUE)
+      request$sink$write(readBin(archive, "raw", 1e5))
+      request$sink$close(TRUE)
       list(status = 200L, headers = list("content-type" = "application/zip"), body = raw())
     }
     open <- function(limit) garmin_client(settings, send = send, limit = limit)

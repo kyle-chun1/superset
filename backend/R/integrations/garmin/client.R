@@ -55,11 +55,11 @@ garmin_client <- function(config, source_root = "..", send = NULL, clock = Sys.t
 
   # One attempt, without the retries and the replay that JSON requests get, because each
   # request for an original file is counted against an approved number.
-  download <- function(operation, path, file, timeout_seconds) {
+  download <- function(operation, path, sink, timeout_seconds) {
     response <- send(list(
       operation = operation, method = "GET", path = path, query = list(),
       authorization = paste("Bearer", tokens$get()), accept = "*/*",
-      file = file, timeout = timeout_seconds
+      sink = sink, timeout = timeout_seconds
     ))
     if (response$status != 200L) stop(garmin_status_error(response, operation, clock()))
     response
