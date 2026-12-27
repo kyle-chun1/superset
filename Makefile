@@ -1,7 +1,7 @@
 # Development commands. Run "make" to list them.
 .DEFAULT_GOAL := help
 .PHONY: help prereqs setup db-init backend frontend dev test test-backend \
-	test-frontend test-e2e typecheck lint lint-backend lint-frontend contract measurements build audit check screenshots
+	test-decoder test-frontend test-e2e typecheck lint lint-backend lint-decoder lint-frontend contract measurements build audit check screenshots
 
 help: ## List commands
 	@awk -F ':.*## ' '/^[a-z0-9-]+:.*## /{printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -11,6 +11,7 @@ prereqs: ## Check that R, Node.js and npm are installed
 
 setup: prereqs ## Restore all pinned dependencies and the test browser
 	cd backend && Rscript -e 'renv::restore(prompt = FALSE)'
+	cd backend/decoder && npm ci --ignore-scripts
 	cd frontend && npm ci && npx playwright install chromium
 
 db-init: ## Create or upgrade the local database
@@ -25,10 +26,13 @@ frontend: ## Start the frontend development server
 dev: prereqs ## Start the API and the frontend together
 	@./scripts/dev.sh
 
-test: test-backend test-frontend test-e2e ## Run every test suite
+test: test-backend test-decoder test-frontend test-e2e ## Run every test suite
 
 test-backend: ## Run the R tests
 	cd backend && Rscript tests/testthat.R
+
+test-decoder: ## Run the tests of the activity file decoder
+	cd backend/decoder && node --test 'tests/*.test.mjs'
 
 test-frontend: ## Run the frontend unit and component tests
 	cd frontend && npm test
@@ -39,10 +43,15 @@ test-e2e: ## Run the browser tests against a real, temporary backend
 typecheck: ## Check TypeScript types
 	cd frontend && npm run typecheck
 
-lint: lint-backend lint-frontend ## Lint R and TypeScript
+lint: lint-backend lint-decoder lint-frontend ## Lint R, JavaScript and TypeScript
 
 lint-backend: ## Lint R
 	cd backend && Rscript tests/lint.R
+
+# Uses the frontend's copy and rules, so that the decoder needs no tools of its own.
+lint-decoder: ## Lint the activity file decoder
+	cd backend/decoder && ../../frontend/node_modules/.bin/eslint \
+		--config ../../frontend/eslint.config.js --max-warnings 0 .
 
 lint-frontend: ## Lint TypeScript
 	cd frontend && npm run lint
@@ -58,6 +67,7 @@ build: ## Build the frontend for production
 
 audit: ## Check npm packages for known vulnerabilities
 	cd frontend && npm audit
+	cd backend/decoder && npm audit
 
 check: lint typecheck contract test build audit ## Run everything CI runs, except secret scanning
 

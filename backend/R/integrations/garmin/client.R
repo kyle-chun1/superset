@@ -1,8 +1,9 @@
 # The authenticated client. It turns one documented read into parsed JSON.
 
-# Creating a client contacts nobody. `send` is the injection point for tests.
+# Creating a client contacts nobody. `send` is the injection point for tests. `limit`
+# wraps it, so that a caller can restrict every request, including those for tokens.
 garmin_client <- function(config, source_root = "..", send = NULL, clock = Sys.time,
-                          sleep = Sys.sleep, jitter = stats::runif) {
+                          sleep = Sys.sleep, jitter = stats::runif, limit = identity) {
   if (!is.null(config$problem)) garmin_abort("configuration_invalid")
   if (!config$enabled) garmin_abort("integration_disabled")
   if (is.null(send)) {
@@ -12,6 +13,7 @@ garmin_client <- function(config, source_root = "..", send = NULL, clock = Sys.t
     }
     send <- garmin_send
   }
+  send <- limit(send)
 
   transport <- garmin_transport(send, config$timeout_seconds, clock, sleep, jitter)
   tokens <- garmin_token_manager(
@@ -51,8 +53,20 @@ garmin_client <- function(config, source_root = "..", send = NULL, clock = Sys.t
     parse_garmin_json(response, operation)
   }
 
+  # One attempt, without the retries and the replay that JSON requests get, because each
+  # request for an original file is counted against an approved number.
+  download <- function(operation, path, file, timeout_seconds) {
+    response <- send(list(
+      operation = operation, method = "GET", path = path, query = list(),
+      authorization = paste("Bearer", tokens$get()), accept = "*/*",
+      file = file, timeout = timeout_seconds
+    ))
+    if (response$status != 200L) stop(garmin_status_error(response, operation, clock()))
+    response
+  }
+
   structure(class = "garmin_client", list(
-    get = get, clock = clock,
+    get = get, download = download, clock = clock,
     # HTTP status of the latest successful read: 200, or 204 for "no data".
     last_status = function() state$last_status
   ))

@@ -1,0 +1,12 @@
+{
+  "name": "superset-decoder",
+  "description": "Reads original activity files in a separate, restricted process",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "fit-file-parser": "7.2.0"
+  }
+}

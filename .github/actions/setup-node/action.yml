@@ -1,5 +1,5 @@
 name: Set up Node.js
-description: Install Node.js and the packages pinned in frontend/package-lock.json
+description: Install Node.js and the packages pinned for the frontend and the decoder
 runs:
   using: composite
   steps:
@@ -7,7 +7,12 @@ runs:
       with:
         node-version: 24
         cache: npm
-        cache-dependency-path: frontend/package-lock.json
+        cache-dependency-path: |
+          frontend/package-lock.json
+          backend/decoder/package-lock.json
     - run: npm ci
       shell: bash
       working-directory: frontend
+    - run: npm ci --ignore-scripts
+      shell: bash
+      working-directory: backend/decoder
