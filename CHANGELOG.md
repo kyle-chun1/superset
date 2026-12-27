@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### M2.1 Database architecture and schema design
+
+Documentation only. No table, migration, code, test or dependency changed.
+
+- Recorded the owner's final acceptance of M1.3.
+- [Decision 8](docs/decisions/0008-database-architecture.md) lists the 27 approved database decisions.
+- Proposed design in the [data model](docs/data-model.md) and `docs/database/`: tables, identity and revisions,
+  measurement dictionary, privacy and deletion, operations and recovery, acceptance plan, open decisions.
+- Backup targets replaced by the approved ones: 90 days, and provisionally 30 minutes to restore.
+
 ### M1.3b Live Garmin acceptance closeout
 
 Documentation only. No application code, test, dependency or contract changed.

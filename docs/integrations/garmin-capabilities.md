@@ -168,7 +168,7 @@ For M2.1. No value was inspected, so formats below are Garmin's documentation.
 | HRV and weight | No identifier exists, so a rule is needed |
 | List and detail of one activity | Must become one canonical activity |
 
-No canonical key has been chosen.
+Proposed keys are in [identity and revisions](../database/identity-and-revisions.md#identity).
 
 ## Paging and history
 
@@ -219,6 +219,9 @@ never their values.
 No approved feature needs a device identifier, and nothing uses one for record identity. One
 reason to keep something: a change of device can shift a trend. The manufacturer and product
 describe that without a serial number.
+
+The proposed storage list, which leaves these out, is in
+[privacy and retention](../database/privacy-and-retention.md#storage-allowlist).
 
 **Two requirements before storage (M2.1 decides, M2.2 builds):**
 

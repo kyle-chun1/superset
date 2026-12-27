@@ -19,8 +19,8 @@ React dashboard <─ Plumber REST API <─ analytical results <─ R statistics
 validated records. The adapter is tested with synthetic responses, the owner has checked it against
 Garmin, and the running application does not use it yet.
 *Planned:* everything else in the diagram. The three data layers and their rules are in the
-[data model](data-model.md#three-layers-approved-not-built). Their database design needs the owner's
-approval in M2.1 before it is built.
+[data model](data-model.md#three-layers). Their database design needs the owner's
+approval before it is built. It is proposed and in review.
 
 ## Stack
 
@@ -103,6 +103,7 @@ These are goals for the finished application, not measurements.
 |---|---|
 | Dashboard load, warm / cold | 1 s / 2.5 s |
 | Ordinary API query, p95 | 200 ms |
+| Ordinary indexed database query, 20 million samples stored | [100 ms](database/acceptance.md#performance) |
 | Logging confirmation | 500 ms |
 | Standard / expensive analysis | 1 s / 10 s |
 | Incremental synchronization | 60 s, excluding external delays |

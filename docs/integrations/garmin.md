@@ -61,9 +61,10 @@ The OpenAPI document does not describe the token endpoint or any security scheme
   means Garmin does not provide.
 - **Supplemental Terms for Personal API Access:** the FAQ names them, but no public copy was found,
   so the implementation agent has not read them. Garmin shows terms during key creation.
-- **Owner's confirmation, December 26, 2026:** the owner has reviewed the general and the
-  supplemental API terms. Still to be stated by the owner: that Superset's private, non-commercial
-  use complies, and whether the terms restrict storage, derived analytics or keeping activity files.
+- **Owner's confirmation, December 2026:** the owner has reviewed the general and the supplemental API
+  terms, states that Superset's intended use complies, and found no additional relevant restriction. This is the
+  owner's statement and not an independent review. See
+  [M1.3 progress](../milestones/m1.3-progress.md#final-acceptance).
 
 ## Routes
 
@@ -309,7 +310,7 @@ key, `.env`, or anything from Garmin's site.
 ### M1.3 checklist
 
 - [x] Owner reviewed the general and supplemental terms (owner's statement, December 26, 2026)
-- [ ] Owner stated that the use complies, and named any restriction on storage or analytics
+- [x] Owner stated that the use complies, and found no additional relevant restriction
 - [x] Account can create a key, and the key file is accepted (owner-reported)
 - [x] Token exchange works, and the body is plain text (follows from successful reads, because any
       other body is refused)
