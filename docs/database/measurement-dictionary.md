@@ -1,6 +1,6 @@
 # Measurement dictionary, missing values and quarantine
 
-Part of the [proposed database design](../data-model.md).
+Part of the [database design](../data-model.md).
 
 ## Files
 
@@ -14,8 +14,10 @@ backend/definitions/
   dependency and can turn words such as `no` into values. Notes have a field of their own.
 - A folder is one version. **A version that has processed real data is never edited.** A test compares its hash,
   as with applied migrations. A change is a new folder.
-- `docs/database/measurements.md` will be generated from the files, and CI will fail if it is outdated. It does not
-  exist yet.
+- [Measurements](measurements.md) is generated from the files by `make measurements`, and a test fails if it is outdated.
+- `raw_only` in each file lists the approved paths without a metric, with the reason. A test checks that each of the
+  195 paths appears exactly once.
+- `activity_types.json` maps Garmin's type keys. Only keys that Garmin's documents name are mapped. Others become `unknown`.
 
 ## One entry
 
@@ -35,7 +37,7 @@ An illustration, not a file:
     { "operation": "activity_detail", "path": "summaryDTO.strideLength",
       "type": "number", "unit": "cm", "conversion": "cm_to_m" },
     { "operation": "activity_list", "path": "avgStrideLength",
-      "type": "number", "unit": "cm", "conversion": "cm_to_m", "same_as_first": "unverified" }
+      "type": "number", "unit": "cm", "conversion": "cm_to_m", "same_as_first": "documented" }
   ],
   "validation": ["finite", "not_negative"],
   "expected": false,
@@ -92,7 +94,8 @@ Canonical units are in the [data model](../data-model.md#units). Rules:
 | Resting heart rate and the day's minimum | The first can silently be the second |
 
 **Unresolved units:** daily energy, respiration, HRV, VO₂ max, training load and effect, vertical ratio, body
-fat, body water, muscle and bone mass. **M2.3 must settle or defer each one, and none blocks M2.2.**
+fat, body water, muscle and bone mass, and the start and end of sleep. M2.3 deferred each one: the
+[list](measurements.md) says what evidence is needed.
 
 ## Missing values
 
@@ -124,6 +127,9 @@ or a calculation error would look like a field Garmin did not send.
 
 Samples have no status table yet. M2.4 decides after real files are seen. A missing value in a
 sample is `NULL` and never zero.
+
+**As built:** no rule produces `not_applicable` or `unknown` yet. A running measurement of another sport has no row,
+because that activity has no running extension.
 
 ## Quarantine
 

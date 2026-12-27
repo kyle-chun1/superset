@@ -1,6 +1,6 @@
 # Privacy, retention and deletion
 
-Part of the [proposed database design](../data-model.md). Items marked **Owner** need a decision, listed in
+Part of the [database design](../data-model.md). Items marked **Owner** need a decision, listed in
 [open decisions](open-decisions.md).
 
 ## Order of processing

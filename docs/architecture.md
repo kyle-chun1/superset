@@ -46,6 +46,7 @@ approval before it is built. It is proposed and in review.
 | `R/services/` | Application logic called by handlers |
 | `R/database/` | Connections, transactions, migrations |
 | `R/persistence/` | From a provider's answer to stored raw revisions: parsing, storage allowlist, serialization, identity, validation, batches |
+| `R/normalization/` | From stored revisions to canonical observations: dictionary, conversions, comparison of sources, versions |
 | `definitions/` | Versioned rules as data. A version that was used is never edited |
 | `R/analytics/` (*planned, M5*) | Statistical functions that take data and return results, with no HTTP or SQL |
 | `R/integrations/garmin/` | Garmin adapter, below |

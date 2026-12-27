@@ -10,10 +10,13 @@
 A database file is stamped with its environment on creation. A process running as another
 environment refuses to use it.
 
-## Proposed design (M2.1, not built)
+Migrations `0002` and `0003` add 20 tables, listed under [tables](#tables) as built. **They hold no real data.** Nothing
+in the running application writes to them yet: synchronization is M2.5 and the first authorized import is M2.6.
 
-This page is the entry point. **The principles are approved. The tables are a proposal that waits for the
-owner's review, and building them needs a separate authorization.**
+## Database design
+
+This page is the entry point. The design was approved in M2.1. Each milestone builds its own part, and needs its own
+authorization.
 
 | Document | Answers |
 |---|---|
@@ -22,7 +25,7 @@ owner's review, and building them needs a separate authorization.**
 | [Measurement dictionary](database/measurement-dictionary.md) | What does a value mean? What if it is missing or invalid? |
 | [Privacy and retention](database/privacy-and-retention.md) | What may be stored? How is it deleted? |
 | [Operations and recovery](database/operations-and-recovery.md) | How is it written, migrated, backed up and restored? |
-| [Acceptance](database/acceptance.md) | How will it be tested? What would M2.2 build? |
+| [Acceptance](database/acceptance.md) | How will it be tested? Which milestone builds what? |
 | [Open decisions](database/open-decisions.md) | What still needs the owner, or evidence? |
 | [Decision 8](decisions/0008-database-architecture.md) | What are the 27 approved decisions? |
 
@@ -52,7 +55,7 @@ observations or mix with them.
 
 ## Tables
 
-39 proposed, besides the two that exist. Each milestone creates only its own.
+39 in the design, besides the two above. **Built: M2.2 and M2.3**, except `core_hrv_daily`. The rest is design only.
 
 | Group | Tables | Milestone |
 |---|---|---|
@@ -63,7 +66,8 @@ observations or mix with them.
 | Shared canonical | `core_observations`, `core_observation_versions`, `core_observation_lineage`, `core_measurement_status` | M2.3 |
 | Activities | `core_activities`, `core_running_activities` | M2.3 |
 | | `core_activity_recordings`, `core_activity_samples`, `core_activity_laps` | M2.4 |
-| Health | `core_daily_health`, `core_sleep_sessions`, `core_hrv_daily`, `core_body_measurements` | M2.3 |
+| Health | `core_daily_health`, `core_sleep_sessions`, `core_body_measurements` | M2.3 |
+| | `core_hrv_daily` | [Waits for a stated unit](database/schema.md#differences-from-the-built-tables) |
 | Strength | `core_exercise_library`, `core_strength_sessions`, `core_strength_exercises`, `core_strength_sets` | M4 |
 | Nutrition | `core_food_library`, `core_nutrition_entries` | M4 |
 | Planning | `core_training_plans`, `core_planned_workouts`, `core_workout_links` | M6 |
@@ -119,7 +123,7 @@ Approved by the owner.
 ## Garmin source records
 
 The adapter returns these in memory. They are its contract with future ingestion and not a
-table. Nothing is stored yet.
+table. Nothing real is stored yet.
 
 | Field | Meaning |
 |---|---|

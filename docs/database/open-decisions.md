@@ -1,7 +1,7 @@
 # Open decisions
 
 What the 27 approved decisions leave open. None of them is reopened here. Part of the
-[proposed database design](../data-model.md).
+[database design](../data-model.md).
 
 **"Policy"** needs the owner. **"Technical"** is an implementation choice that comes with the design's
 approval. **"Evidence"** waits for real data.
@@ -56,12 +56,17 @@ December 2026.
 
 ### OD-06
 
-**When Garmin's two forms of one activity disagree.** Policy, because it affects statistics. Before M2.3.
+**Decided. When Garmin's two forms of one activity disagree.** The owner approved this policy in December 2026, with the
+authorization of M2.3.
 
 - **Why:** taking the latest or the detail silently could be wrong.
-- **Proposal:** read again. If they still disagree, the value is `NULL`, marked `unresolved`, and both stay in the raw layer.
-- **Alternative:** use the detail and mark it. Fewer gaps, but a doubtful value could enter statistics.
-- **Needs:** how often it happens in real records.
+- **Policy:** only measurements with the same meaning are compared, after conversion. If they agree, the value is stored. If one is
+  absent, null or invalid, the valid one is used. If two valid values differ, the value is `NULL`, marked `unresolved`, and both
+  stay in the raw layer. A later revision that resolves it makes a new version, and the unresolved one stays in history.
+- **Never:** a silent preference for the detail or the latest, an average, or a tolerance chosen for a provider.
+- **As built:** values must be exactly equal after conversion. Both forms use the same units and conversions, so no tolerance was needed.
+- **Later:** reading again from Garmin belongs to M2.5. How often real records disagree is still open (OD-26).
+- **Alternative not taken:** use the detail and mark it. Fewer gaps, but a doubtful value could enter statistics.
 
 ### OD-07
 
@@ -105,15 +110,15 @@ December 2026.
 | OD-23 | Is `activityId` stable after an edit? | Otherwise duplicates | Owner edits an activity and reads it before and after | M2.5 |
 | OD-24 | Does the daily `uuid` change on recalculation? | Could become a better key | Two reads of a recent day | M2.5 |
 | OD-25 | Does every change move `lastUpdateDate`? | Finding changes cheaply | Same as OD-23 | M2.5 |
-| OD-26 | Do list and detail agree, and how closely? | Precedence and tolerance | Real pairs | M2.3 |
-| OD-27 | Units: daily energy, respiration, HRV, VO₂ max, training load, vertical ratio, body composition | No canonical column until settled | Comparison with Garmin's display by the owner, or official text | M2.3 |
+| OD-26 | Do list and detail agree, and how closely? | Precedence and tolerance | Real pairs. The rule is built (OD-06), and only synthetic pairs were tested | M2.6 |
+| OD-27 | Units: daily energy, respiration, HRV, VO₂ max, training load, vertical ratio, body composition | No canonical column until settled | Comparison with Garmin's display by the owner, or official text. M2.3 left all of them without a column | M2.6 |
 | OD-28 | Sleep: time format, dates, naps, whether stages add up | Table may change | One real record | When available |
 | OD-29 | HRV and weight: identity, method, measured or typed | Same | One real record of each | When available |
 | OD-30 | Original file: format, size, units, laps, sample times | All of M2.4 | Authorized download | M2.4 |
 | OD-31 | FIT parser: options, license, safety, profile version | Trust in samples | Trial with synthetic and authorized files | M2.4 |
 | OD-32 | Largest page, retention at Garmin, rate limits | Backfill and budget | Official text first, then careful authorized reads | M2.5 |
 
-**Real data is needed to settle most of these.** M2.3 can be built and tested with synthetic records, but
+**Real data is needed to settle most of these.** M2.3 was built and tested with synthetic records, and
 its units and precedence stay `documented`, not `verified`, until the owner authorizes a comparison.
 
 ## Tensions between approved rules

@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### M2.3 Canonical normalization
+
+Tested with synthetic records only.
+
+- Migration 0003: ten tables for observations, their versions, lineage, missing-value statuses and measurements.
+- Measurement dictionary, version 1, with a generated [list of measurements](docs/database/measurements.md).
+- The list and the detail of an activity become one observation. Where they disagree, the value is empty and marked
+  (owner decision OD-06).
+- Every change keeps the earlier interpretation and the source revisions behind it.
+- HRV, and all measurements without a stated unit, stay in the raw layer.
+
+### M2.2 Raw source persistence
+
+Tested with synthetic records only.
+
+- Migration 0002: ten tables for sources, batches, records, revisions, retrievals, validation and deletion traces.
+- Only the 195 fields approved by the owner can be stored. Everything else is dropped before it is hashed or saved.
+- A verified copy is made before an existing database is upgraded, and connection settings are read back.
+- `openssl` is now a direct dependency. It was installed already.
+
 ### M2.1 Database architecture and schema design
 
 Documentation only. No table, migration, code, test or dependency changed.

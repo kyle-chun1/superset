@@ -1,6 +1,6 @@
 # Operations and recovery
 
-Part of the [proposed database design](../data-model.md). Nothing here is built, except where noted as existing.
+Part of the [database design](../data-model.md). Built parts are marked. The rest is design.
 
 ## Connection settings
 

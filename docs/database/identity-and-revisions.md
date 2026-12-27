@@ -1,6 +1,6 @@
 # Identity, revisions and provenance
 
-Part of the [proposed database design](../data-model.md). Tables are in the [schema](schema.md).
+Part of the [database design](../data-model.md). Tables are in the [schema](schema.md).
 
 ## Identity
 
@@ -200,10 +200,22 @@ and says which paths mean the same.
 
 1. Only one has the value: use it.
 2. Both have it and agree within the dictionary's tolerance: use the first.
-3. They disagree, and one form was read before the other changed: keep the present interpretation, and read
-   the older form again.
-4. They still disagree: `NULL`, `unresolved`, reason `source_disagreement`. Both values stay in the raw layer.
-5. The dictionary has not confirmed that both mean the same: treat only the first path as the source.
+3. They disagree: `NULL`, `unresolved`, reason `source_disagreement`. Both values stay in the raw layer. This is the
+   owner's decision [OD-06](open-decisions.md#od-06). Reading the older form again belongs to M2.5.
+4. The dictionary has not confirmed that both mean the same: treat only the first path as the source.
+
+**As built in M2.3**, in `backend/R/normalization/`:
+
+- For each form, the newest revision that arrived in order and is not quarantined is used. A bad new revision
+  leaves the last good one in use.
+- An observation is interpreted first and then saved in one transaction, which checks that the revisions used are still the
+  newest. If not, it starts again, at most three times.
+- A new version appears only if the values or statuses differ. The versions and their lineage therefore name the
+  revisions that **made** a value, and not every later revision that confirmed it. Those are in `raw_retrievals`.
+- An activity whose two forms disagree on the local start time is not normalized, because the date would be a guess.
+  An earlier interpretation stays, and the result reports `source_disagreement` at every run.
+- If a new revision and new rules arrive together, the cause is `source_revision`.
+- A failure concerns one observation. It is reported, not queued, and running again repeats it safely.
 
 ## When canonical data changes
 
