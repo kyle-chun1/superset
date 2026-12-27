@@ -19,12 +19,12 @@ maintainability, usability, performance, sophistication.
 
 ## Ask the owner first
 
-- Starting a milestone, or anything outside the current one. M2.1, a
-  database design, is the latest authorized scope. Write no table, migration or ingestion code
-  before the owner approves it and authorizes M2.2. See [docs/roadmap.md](docs/roadmap.md).
+- Starting a milestone, or anything outside the current one. M2.2 and
+  M2.3, storage and normalization of synthetic records, are the latest authorized scope. No real
+  import and no work on M2.4 without the owner. See [docs/roadmap.md](docs/roadmap.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
-- Making the repository public, or sending data to any outside service.
+- Sending data to any outside service.
 
 Decide routine implementation details yourself. Record material ones in `docs/decisions/`.
 
@@ -56,6 +56,8 @@ Decide routine implementation details yourself. Record material ones in `docs/de
 - Use query parameters for values. Never build SQL from input.
 - Schema changes are new files in `backend/migrations/`. Never edit an applied one. The
   rules are at the top of `R/database/migrations.R`.
+- Never edit a version folder in `backend/definitions/` that has processed data. Add a new one.
+  Rules written in R have a version constant that changes with them.
 
 **Garmin**
 - Use only behavior found in the official sources listed in

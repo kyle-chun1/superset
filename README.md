@@ -6,23 +6,22 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Current milestone: M2.1, database design.** A [proposal](docs/data-model.md#proposed-design-m21-not-built) is
-in review. No table has been built from it. M1.3, live Garmin acceptance, is
-[complete](docs/milestones/m1.3-progress.md): the owner has read real activities and daily summaries through
-the adapter. See the [roadmap](docs/roadmap.md).
+**Current milestone: M2.2 and M2.3, storing and normalizing source records.** Built and tested with synthetic data, and
+in [review](docs/milestones/m2.3-report.md). No real record is stored. See the [roadmap](docs/roadmap.md).
 
 ## What works today
 
 | Area | Status |
 |---|---|
 | R API with a health endpoint | Works |
-| SQLite database with versioned migrations | Works, holds no domain tables |
+| SQLite database with versioned migrations | Works |
+| [Raw and canonical storage](docs/data-model.md) | Built and tested with **synthetic data only**. Nothing in the application fills it yet |
 | Dashboard shell, nine pages, light/dark/system themes | Works |
 | Example chart on Overview | Works, **synthetic data only** |
 | Running, Strength, Recovery, Body, Nutrition, Schedule, Analytics | Not built, pages describe the plan |
 | Garmin adapter | Built and tested with **synthetic responses only**, off by default |
 | Garmin live access | All six reads succeeded in the owner's check. Real activities and daily summaries seen. **Sleep, HRV and weight were empty** |
-| Garmin import and storage | Not built. Design in review |
+| Garmin import | Not built |
 | Google Calendar | Not connected |
 | Login, HTTPS, deployment, backups | Not built |
 

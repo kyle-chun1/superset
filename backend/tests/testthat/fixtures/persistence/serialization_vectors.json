@@ -1,0 +1,134 @@
+[
+ {
+  "name": "keys are sorted by bytes",
+  "input": "{\"b\":1,\"a\":2,\"B\":3,\"_\":4,\"a1\":5}",
+  "expected": "{\"B\":3,\"_\":4,\"a\":2,\"a1\":5,\"b\":1}",
+  "sha256": "edf0b5ee12256a94ba81c8a64c916e99bfa39e43b83956b1b41e884e0dde750e"
+ },
+ {
+  "name": "another key order gives the same bytes",
+  "input": "{\"a1\":5,\"_\":4,\"B\":3,\"a\":2,\"b\":1}",
+  "expected": "{\"B\":3,\"_\":4,\"a\":2,\"a1\":5,\"b\":1}",
+  "sha256": "edf0b5ee12256a94ba81c8a64c916e99bfa39e43b83956b1b41e884e0dde750e"
+ },
+ {
+  "name": "array order is kept",
+  "input": "[3,1,2]",
+  "expected": "[3,1,2]",
+  "sha256": "51bda7ab4e44726cde71fcb6e4b515357059bb6b6dd5146d1fc50f73f11678c6"
+ },
+ {
+  "name": "empty array",
+  "input": "[]",
+  "expected": "[]",
+  "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+ },
+ {
+  "name": "empty object",
+  "input": "{}",
+  "expected": "{}",
+  "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+ },
+ {
+  "name": "null is written",
+  "input": "{\"a\":null}",
+  "expected": "{\"a\":null}",
+  "sha256": "d091f9c83c091f79652fe8786375b3fe4ce0861a56f5bfbafedbe431877ff0e8"
+ },
+ {
+  "name": "absent is not",
+  "input": "{}",
+  "expected": "{}",
+  "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+ },
+ {
+  "name": "integer",
+  "input": "5",
+  "expected": "5",
+  "sha256": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+ },
+ {
+  "name": "same number with a fraction",
+  "input": "5.0",
+  "expected": "5",
+  "sha256": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+ },
+ {
+  "name": "same number with an exponent",
+  "input": "0.5e1",
+  "expected": "5",
+  "sha256": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"
+ },
+ {
+  "name": "negative zero",
+  "input": "-0.0",
+  "expected": "0",
+  "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+ },
+ {
+  "name": "zero",
+  "input": "0",
+  "expected": "0",
+  "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+ },
+ {
+  "name": "scientific notation",
+  "input": "[1e2,1.5E-7,2.5e+20]",
+  "expected": "[100,1.5e-07,2.5e+20]",
+  "sha256": "3f53b5a83106025b1b9f058069feccb1c8fcee0d75a9c6e9a483a7a21a9b74b5"
+ },
+ {
+  "name": "smallest and largest",
+  "input": "[5e-324,2.2250738585072014e-308,1.7976931348623157e308]",
+  "expected": "[4.94065645841247e-324,2.2250738585072014e-308,1.7976931348623157e+308]",
+  "sha256": "b8541c9f5aaad68c4fb7ab4e5dfb25c993c37864e1765624742e25b844fdb3f2"
+ },
+ {
+  "name": "neighbors with 17 digits",
+  "input": "[0.1,0.10000000000000002,0.30000000000000004]",
+  "expected": "[0.1,0.10000000000000002,0.30000000000000004]",
+  "sha256": "9bc3da4939b1a8dcd8b2ac989c69ac1be958dbdd951edf0f4f8f3639fdb8bc33"
+ },
+ {
+  "name": "float written as double",
+  "input": "2400.931884765625",
+  "expected": "2400.931884765625",
+  "sha256": "003eca03275298ce851b349611b9771d7b88820bc59f5bb2e93ead0feaf19e23"
+ },
+ {
+  "name": "milliseconds since 1970",
+  "input": "1893499200000",
+  "expected": "1893499200000",
+  "sha256": "1ebd2e23ee73299b75ab41347172a470945f51491713a3da30020054bab0d1b6"
+ },
+ {
+  "name": "largest exact integers",
+  "input": "[9007199254740991,-9007199254740991]",
+  "expected": "[9007199254740991,-9007199254740991]",
+  "sha256": "84bad60c1793654a7cdca854230af90af531ecc8f7656e2c7b2bd91890017b37"
+ },
+ {
+  "name": "integers above 2^53 become text",
+  "input": "[9007199254740993,-9007199254740993,9223372036854775807]",
+  "expected": "[\"9007199254740993\",\"-9007199254740993\",\"9223372036854775807\"]",
+  "sha256": "dd32c2316c200e4bbefdd415a92c54a613e020ce10fd4a2eae7b8d0bbf938d0a"
+ },
+ {
+  "name": "nested",
+  "input": "{\"z\":{\"y\":[{\"b\":1,\"a\":null}],\"x\":true},\"a\":false}",
+  "expected": "{\"a\":false,\"z\":{\"x\":true,\"y\":[{\"a\":null,\"b\":1}]}}",
+  "sha256": "7bd28ed700b82994e37c9cf6138bf1fd6283c1c80e945681fd4ef1113ee00c1e"
+ },
+ {
+  "name": "unicode is written as it is",
+  "input": "\"\\u00e9 e\\u0301 \\u65e5\\u672c \\ud83d\\ude00 \\u2028 \\u007f\"",
+  "expected": "\"\u00e9 e\u0301 \u65e5\u672c \ud83d\ude00 \u2028 \u007f\"",
+  "sha256": "eb2ab86e998716ee48972cec9d15c3991edf1b6233c40622f66c29a59e98712d"
+ },
+ {
+  "name": "escapes",
+  "input": "\"\\\" \\\\ \\/ \\b \\f \\n \\r \\t \\u0001 \\u001f\"",
+  "expected": "\"\\\" \\\\ / \\b \\f \\n \\r \\t \\u0001 \\u001f\"",
+  "sha256": "640ec2aa54fc3ee7a9774d43e6a7cd31da7f4967cfd40cb01dad4bb3cac33b1c"
+ }
+]

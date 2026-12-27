@@ -1,10 +1,19 @@
-# Proposed schema
+# Schema
 
-**A proposal for the owner's review. Nothing here exists in the application.** The entry point is the
+The design approved in M2.1. **Tables marked M2.2 and M2.3 [below](#table-properties) are built**, and the migrations in
+`backend/migrations/` are the authority for them. The others are design only. The entry point is the
 [data model](../data-model.md), and the reasons are in [decision 8](../decisions/0008-database-architecture.md).
 
-The SQL is illustrative. It was run once in an in-memory database to check that it is valid, and it is
-not a migration. Each milestone writes its own migration and may adjust provisional columns.
+The SQL is illustrative. It was run once in an in-memory database to check that it is valid. Each milestone writes its own migration and may adjust provisional columns.
+
+### Differences from the built tables
+
+| Design | Built | Reason |
+|---|---|---|
+| `core_hrv_daily` | Not created | Garmin states no unit for any HRV value, and no real record was seen. An empty table would claim more than is known. The records are kept in the raw layer |
+| `core_sleep_sessions.provider_score` | Left out | The approved allowlist does not store the score |
+| `core_body_measurements`: `time_zone`, `waist_m`, `method`, `notes` | Left out | Garmin gives none of them. Manual entry is M4 |
+| `core_activities.start_local`, `local_date` | May be `NULL` | The design required them. Under the owner's later decision [OD-06](open-decisions.md#od-06), two forms that disagree on the start give no value |
 
 ## Conventions
 

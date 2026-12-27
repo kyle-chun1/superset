@@ -1,6 +1,6 @@
 # Identity, revisions and provenance
 
-Part of the [proposed database design](../data-model.md). Tables are in the [schema](schema.md).
+Part of the [database design](../data-model.md). Tables are in the [schema](schema.md).
 
 ## Identity
 
@@ -19,7 +19,7 @@ source, such as `garmin-2`.
 | `date:` | The local calendar date | `date:2026-01-31` |
 | `time:` | The measurement time as the provider sent it, in ms | `time:1769840000000` |
 | `new:` | A random UUID made by Superset | `new:…` |
-| `unresolved:` | Nothing reliable. Quarantine only | `unresolved:` and the payload's hash |
+| `unresolved:` | Nothing reliable. Quarantine only | `unresolved:` and a hash of the payload and its problems |
 
 | Operation | Domain | Key | Status |
 |---|---|---|---|
@@ -117,6 +117,11 @@ get the same hash.
 | Repeated names | The whole record is quarantined. The parser keeps both, so the check must look for them. The payload saved keeps only identity |
 | Depth and size | Limited. A record beyond the limit is refused |
 
+Built in `R/persistence/json.R`. The parser of `jsonlite` would silently cut text at a null character, replace half of a
+surrogate pair, and accept comments. Such an answer is refused before parsing. An identifier written as the number
+2^53 is refused too, because the parser returns the same value for a rounded neighbor. From 2^53 + 1 on it returns
+exact text.
+
 Limit: a number is kept as a double, as the adapter receives it. Digits beyond that precision in Garmin's
 text are already lost.
 
@@ -125,8 +130,7 @@ A new version of the serializer never rewrites old rows. Hashes are compared onl
 ## Hashing
 
 SHA-256 of the serialized bytes, **after** privacy filtering. The stored text gives the same bytes, so the hash
-can be checked at any time. `openssl` provides it. That package is already locked as part of httr2, and M2.2
-would declare it as a direct dependency. R 4.4 has no SHA-256 of its own.
+can be checked at any time. `openssl` provides it, declared as a direct dependency. R 4.4 has no SHA-256 of its own.
 
 A hash detects change and damage. It is not encryption and gives no privacy: someone can guess a value and
 compare. Nothing unfiltered is ever hashed for storage.
@@ -195,11 +199,24 @@ erDiagram
 and says which paths mean the same.
 
 1. Only one has the value: use it.
-2. Both have it and agree within the dictionary's tolerance: use the first.
-3. They disagree, and one form was read before the other changed: keep the present interpretation, and read
-   the older form again.
-4. They still disagree: `NULL`, `unresolved`, reason `source_disagreement`. Both values stay in the raw layer.
-5. The dictionary has not confirmed that both mean the same: treat only the first path as the source.
+2. Both have it, and they are equal after conversion: use it.
+3. They disagree: `NULL`, `unresolved`, reason `source_disagreement`. Both values stay in the raw layer. This is the
+   owner's decision [OD-06](open-decisions.md#od-06). Reading the older form again belongs to M2.5.
+4. The dictionary has not confirmed that both mean the same: treat only the first path as the source.
+
+**As built in M2.3**, in `backend/R/normalization/`:
+
+- For each form, the newest revision that arrived in order and is not quarantined is used. A bad new revision
+  leaves the last good one in use.
+- An observation is interpreted first and then saved in one transaction, which checks that the revisions used are still the
+  newest. If not, it starts again, at most three times.
+- A new version appears only if the values or statuses differ. The versions and their lineage therefore name the
+  revisions that **made** a value, and not every later revision that confirmed it. Those are in `raw_retrievals`.
+- If the two forms disagree on the local start time, the start and the date are `NULL` and `unresolved`, like any other
+  value. The activity stays, but is not found by date until a later revision resolves it.
+- The cause is `rules_changed` only if the new rules give the new result from the old revisions alone. Otherwise it is
+  `source_revision`.
+- A failure concerns one observation. It is reported, not queued, and running again repeats it safely.
 
 ## When canonical data changes
 

@@ -1,0 +1,488 @@
+{
+  "domain": "sleep",
+  "unit_of_observation": "one main sleep, by the date Garmin assigns",
+  "metrics": [
+    {
+      "metric": "sleep.sleep",
+      "label": "Sleep",
+      "definition": "Measured sleep without naps.",
+      "column": "core_sleep_sessions.sleep_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "sleepTimeSeconds",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Stages are estimates of the device."
+    },
+    {
+      "metric": "sleep.deep",
+      "label": "Deep sleep",
+      "definition": "Time in deep sleep.",
+      "column": "core_sleep_sessions.deep_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "deepSleepSeconds",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Stages are estimates of the device."
+    },
+    {
+      "metric": "sleep.light",
+      "label": "Light sleep",
+      "definition": "Time in light sleep.",
+      "column": "core_sleep_sessions.light_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "lightSleepSeconds",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Stages are estimates of the device."
+    },
+    {
+      "metric": "sleep.rem",
+      "label": "REM sleep",
+      "definition": "Time in REM sleep.",
+      "column": "core_sleep_sessions.rem_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "remSleepSeconds",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Stages are estimates of the device."
+    },
+    {
+      "metric": "sleep.awake",
+      "label": "Awake",
+      "definition": "Time awake during the sleep window.",
+      "column": "core_sleep_sessions.awake_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "awakeSleepSeconds",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Stages are estimates of the device."
+    },
+    {
+      "metric": "sleep.unmeasurable",
+      "label": "Unmeasurable",
+      "definition": "Sleep that could not be classified.",
+      "column": "core_sleep_sessions.unmeasurable_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "unmeasurableSleepSeconds",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Stages are estimates of the device."
+    },
+    {
+      "metric": "sleep.naps",
+      "label": "Naps",
+      "definition": "Sum of all naps of the date.",
+      "column": "core_sleep_sessions.nap_total_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "napTimeSeconds",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Stages are estimates of the device."
+    },
+    {
+      "metric": "sleep.rem_capable",
+      "label": "REM capable",
+      "definition": "Whether the device can detect REM sleep.",
+      "column": "core_sleep_sessions.rem_capable",
+      "origin": "direct",
+      "canonical": {
+        "type": "boolean",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "deviceRemCapable",
+          "type": "boolean",
+          "unit": null,
+          "conversion": "boolean"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Without it, a REM time of zero is not a measurement and becomes not_applicable."
+    },
+    {
+      "metric": "sleep.window_basis",
+      "label": "Sleep window basis",
+      "definition": "Garmin's word for how the sleep window was confirmed.",
+      "column": "core_sleep_sessions.window_basis",
+      "origin": "direct",
+      "canonical": {
+        "type": "text",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "sleepWindowConfirmationType",
+          "type": "text",
+          "unit": null,
+          "conversion": "text"
+        }
+      ],
+      "validation": [
+        "not_empty"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen."
+    },
+    {
+      "metric": "sleep.start_utc",
+      "label": "Start",
+      "definition": "Start of the sleep window in UTC.",
+      "column": null,
+      "origin": "direct",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "sleepStartTimestampGMT",
+          "type": "text-or-number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "unresolved",
+      "needed": "A real record. Garmin types it as a date-time and describes it as milliseconds",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "sleep.end_utc",
+      "label": "End",
+      "definition": "End of the sleep window in UTC.",
+      "column": null,
+      "origin": "direct",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "sleepEndTimestampGMT",
+          "type": "text-or-number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "unresolved",
+      "needed": "A real record. Garmin types it as a date-time and describes it as milliseconds",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "sleep.start_local",
+      "label": "Local start",
+      "definition": "Local start of the sleep window.",
+      "column": null,
+      "origin": "direct",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "sleepStartTimestampLocal",
+          "type": "text-or-number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "unresolved",
+      "needed": "A real record. Garmin types it as a date-time and describes it as milliseconds",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "sleep.end_local",
+      "label": "Local end",
+      "definition": "Local end of the sleep window.",
+      "column": null,
+      "origin": "direct",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "sleepEndTimestampLocal",
+          "type": "text-or-number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "unresolved",
+      "needed": "A real record. Garmin types it as a date-time and describes it as milliseconds",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "sleep.avg_hr",
+      "label": "Average heart rate",
+      "definition": "Not described by Garmin.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "avgHeartRate",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "unresolved",
+      "needed": "A description and unit from Garmin",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "sleep.avg_respiration",
+      "label": "Average respiration",
+      "definition": "Not described by Garmin.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "averageRespirationValue",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "unresolved",
+      "needed": "A description and unit from Garmin",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "sleep.avg_spo2",
+      "label": "Average blood oxygen",
+      "definition": "Not described by Garmin.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "sleep_daily",
+          "path": "averageSpO2Value",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
+      },
+      "status": "unresolved",
+      "needed": "A description and unit from Garmin",
+      "milestone": "M2.6"
+    }
+  ],
+  "raw_only": [
+    {
+      "reason": "Identity. The date of the observation",
+      "operation": "sleep_daily",
+      "paths": [
+        "calendarDate"
+      ]
+    },
+    {
+      "reason": "Provenance. Stays with the source record",
+      "operation": "sleep_daily",
+      "paths": [
+        "id",
+        "sleepVersion",
+        "sleepFromDevice"
+      ]
+    },
+    {
+      "reason": "Documented, but the approved schema has no column",
+      "operation": "sleep_daily",
+      "paths": [
+        "awakeCount"
+      ]
+    }
+  ]
+}

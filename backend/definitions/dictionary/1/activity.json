@@ -1,0 +1,1587 @@
+{
+  "domain": "activity",
+  "unit_of_observation": "one activity",
+  "metrics": [
+    {
+      "metric": "activity.source_type",
+      "label": "Activity type at the source",
+      "definition": "Garmin's key for the type of activity. Superset's own type is mapped from it by activity_types.json.",
+      "column": "core_activities.source_type_key",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "text",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "activityTypeDTO.typeKey",
+          "type": "text",
+          "unit": null,
+          "conversion": "text"
+        },
+        {
+          "operation": "activity_list",
+          "path": "activityType.typeKey",
+          "type": "text",
+          "unit": null,
+          "conversion": "text",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "not_empty"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Whether the device, Garmin or the owner chose it is not stated."
+    },
+    {
+      "metric": "activity.name",
+      "label": "Name",
+      "definition": "Name of the activity. Private.",
+      "column": "core_activities.name",
+      "origin": "manual",
+      "canonical": {
+        "type": "text",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "activityName",
+          "type": "text",
+          "unit": null,
+          "conversion": "text"
+        },
+        {
+          "operation": "activity_list",
+          "path": "activityName",
+          "type": "text",
+          "unit": null,
+          "conversion": "text",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Whether the owner or Garmin wrote it is not stated."
+    },
+    {
+      "metric": "activity.description",
+      "label": "Description",
+      "definition": "The owner's description of the activity. Private.",
+      "column": "core_activities.description",
+      "origin": "manual",
+      "canonical": {
+        "type": "text",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "description",
+          "type": "text",
+          "unit": null,
+          "conversion": "text"
+        },
+        {
+          "operation": "activity_list",
+          "path": "description",
+          "type": "text",
+          "unit": null,
+          "conversion": "text",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.start_local",
+      "label": "Local start",
+      "definition": "Local date and time at which the activity began, as the source gave it.",
+      "column": "core_activities.start_local",
+      "origin": "direct",
+      "canonical": {
+        "type": "text",
+        "unit": "local time"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.startTimeLocal",
+          "type": "text",
+          "unit": "local time",
+          "conversion": "local_time"
+        },
+        {
+          "operation": "activity_list",
+          "path": "startTimeLocal",
+          "type": "text",
+          "unit": "local time",
+          "conversion": "local_time",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [],
+      "expected": true,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Cut to the second. The fraction stays in the raw layer. An activity without it is not normalized. If the two forms disagree, it is empty."
+    },
+    {
+      "metric": "activity.start_utc",
+      "label": "Start",
+      "definition": "Instant at which the activity began.",
+      "column": "core_activities.start_utc",
+      "origin": "direct",
+      "canonical": {
+        "type": "text",
+        "unit": "UTC"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.startTimeGMT",
+          "type": "text",
+          "unit": "UTC",
+          "conversion": "utc_time"
+        },
+        {
+          "operation": "activity_list",
+          "path": "startTimeGMT",
+          "type": "text",
+          "unit": "UTC",
+          "conversion": "utc_time",
+          "same_as_first": "documented"
+        },
+        {
+          "operation": "activity_list",
+          "path": "beginTimestamp",
+          "type": "number",
+          "unit": "ms since 1970",
+          "conversion": "epoch_ms_to_utc",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [],
+      "expected": true,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Cut to the second. The fraction stays in the raw layer."
+    },
+    {
+      "metric": "activity.end_utc",
+      "label": "End",
+      "definition": "Instant at which the activity ended.",
+      "column": "core_activities.end_utc",
+      "origin": "direct",
+      "canonical": {
+        "type": "text",
+        "unit": "UTC"
+      },
+      "sources": [
+        {
+          "operation": "activity_list",
+          "path": "endTimeGMT",
+          "type": "text",
+          "unit": "UTC",
+          "conversion": "utc_time"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Only the list has it. It is never calculated from a duration."
+    },
+    {
+      "metric": "activity.time_zone",
+      "label": "Time zone",
+      "definition": "IANA time zone of the activity.",
+      "column": "core_activities.time_zone",
+      "origin": "direct",
+      "canonical": {
+        "type": "text",
+        "unit": "IANA zone"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "timeZoneUnitDTO.timeZone",
+          "type": "text",
+          "unit": "IANA zone",
+          "conversion": "text"
+        }
+      ],
+      "validation": [
+        "known_zone"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO"
+      },
+      "status": "documented",
+      "limitations": "Only the detail has it. Checked against the difference between local and UTC start."
+    },
+    {
+      "metric": "activity.duration",
+      "label": "Duration",
+      "definition": "Duration of the activity.",
+      "column": "core_activities.duration_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.duration",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "duration",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": true,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "How pauses are treated is not stated. Not the moving or elapsed duration."
+    },
+    {
+      "metric": "activity.moving_duration",
+      "label": "Moving duration",
+      "definition": "Time in motion.",
+      "column": "core_activities.moving_duration_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.movingDuration",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "movingDuration",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "How Garmin decides that someone moves is not stated."
+    },
+    {
+      "metric": "activity.elapsed_duration",
+      "label": "Elapsed duration",
+      "definition": "Elapsed duration of the activity.",
+      "column": "core_activities.elapsed_duration_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.elapsedDuration",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "elapsedDuration",
+          "type": "number",
+          "unit": "s",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.distance",
+      "label": "Distance",
+      "definition": "Distance of the activity.",
+      "column": "core_activities.distance_m",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.distance",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "distance",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Whether it comes from GPS, a foot sensor or an edit is not stated."
+    },
+    {
+      "metric": "activity.elevation_gain",
+      "label": "Elevation gain",
+      "definition": "Total ascent.",
+      "column": "core_activities.elevation_gain_m",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.elevationGain",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "elevationGain",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.elevation_loss",
+      "label": "Elevation loss",
+      "definition": "Total descent, as a positive number.",
+      "column": "core_activities.elevation_loss_m",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.elevationLoss",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "elevationLoss",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.avg_elevation",
+      "label": "Average elevation",
+      "definition": "Average elevation.",
+      "column": "core_activities.avg_elevation_m",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.avgElevation",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "avgElevation",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.min_elevation",
+      "label": "Lowest elevation",
+      "definition": "Lowest elevation. Can be negative.",
+      "column": "core_activities.min_elevation_m",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.minElevation",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "minElevation",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.max_elevation",
+      "label": "Highest elevation",
+      "definition": "Highest elevation. Can be negative.",
+      "column": "core_activities.max_elevation_m",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.maxElevation",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "maxElevation",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.avg_speed",
+      "label": "Average speed",
+      "definition": "Garmin's average speed.",
+      "column": "core_activities.avg_speed_mps",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m/s"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.averageSpeed",
+          "type": "number",
+          "unit": "m/s",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "averageSpeed",
+          "type": "number",
+          "unit": "m/s",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Which duration it uses is not stated. Not the moving or grade-adjusted speed."
+    },
+    {
+      "metric": "activity.max_speed",
+      "label": "Highest speed",
+      "definition": "Garmin's highest speed.",
+      "column": "core_activities.max_speed_mps",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m/s"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.maxSpeed",
+          "type": "number",
+          "unit": "m/s",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "maxSpeed",
+          "type": "number",
+          "unit": "m/s",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.avg_hr",
+      "label": "Average heart rate",
+      "definition": "Average heart rate during the activity.",
+      "column": "core_activities.avg_hr_bpm",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "bpm"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.averageHR",
+          "type": "number",
+          "unit": "bpm",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "averageHR",
+          "type": "number",
+          "unit": "bpm",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "positive"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.min_hr",
+      "label": "Lowest heart rate",
+      "definition": "Lowest heart rate during the activity.",
+      "column": "core_activities.min_hr_bpm",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "bpm"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.minHR",
+          "type": "number",
+          "unit": "bpm",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "positive"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO"
+      },
+      "status": "documented",
+      "limitations": "Only the detail has it."
+    },
+    {
+      "metric": "activity.max_hr",
+      "label": "Highest heart rate",
+      "definition": "Highest heart rate during the activity.",
+      "column": "core_activities.max_hr_bpm",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "bpm"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.maxHR",
+          "type": "number",
+          "unit": "bpm",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "maxHR",
+          "type": "number",
+          "unit": "bpm",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "positive"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.energy",
+      "label": "Energy",
+      "definition": "Energy used during the activity, in kilocalories.",
+      "column": "core_activities.energy_kcal",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "kcal"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.calories",
+          "type": "number",
+          "unit": "kcal",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "calories",
+          "type": "number",
+          "unit": "kcal",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Whether it includes the basal energy is not stated. Never add the two."
+    },
+    {
+      "metric": "activity.basal_energy",
+      "label": "Basal energy",
+      "definition": "Basal metabolic energy during the activity.",
+      "column": "core_activities.basal_energy_kcal",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "kcal"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.bmrCalories",
+          "type": "number",
+          "unit": "kcal",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "bmrCalories",
+          "type": "number",
+          "unit": "kcal",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Overlaps with daily resting energy."
+    },
+    {
+      "metric": "activity.lap_count",
+      "label": "Laps",
+      "definition": "Number of laps.",
+      "column": "core_activities.lap_count",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "integer",
+        "unit": "count"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "metadataDTO.lapCount",
+          "type": "number",
+          "unit": "count",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "lapCount",
+          "type": "number",
+          "unit": "count",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative",
+        "whole"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "In some dive activities the detail counts dives."
+    },
+    {
+      "metric": "activity.is_manual",
+      "label": "Entered by hand",
+      "definition": "The activity was entered by hand and not recorded.",
+      "column": "core_activities.is_manual",
+      "origin": "direct",
+      "canonical": {
+        "type": "boolean",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "metadataDTO.manualActivity",
+          "type": "boolean",
+          "unit": null,
+          "conversion": "boolean"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO"
+      },
+      "status": "documented",
+      "limitations": "Only the detail has it."
+    },
+    {
+      "metric": "activity.is_trimmed",
+      "label": "Trimmed",
+      "definition": "Part of the recording was removed.",
+      "column": "core_activities.is_trimmed",
+      "origin": "direct",
+      "canonical": {
+        "type": "boolean",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "metadataDTO.trimmed",
+          "type": "boolean",
+          "unit": null,
+          "conversion": "boolean"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO"
+      },
+      "status": "documented",
+      "limitations": "Only the detail has it."
+    },
+    {
+      "metric": "activity.elevation_corrected",
+      "label": "Corrected elevation",
+      "definition": "Garmin uses corrected elevation data.",
+      "column": "core_activities.elevation_corrected",
+      "origin": "direct",
+      "canonical": {
+        "type": "boolean",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "metadataDTO.elevationCorrected",
+          "type": "boolean",
+          "unit": null,
+          "conversion": "boolean"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO"
+      },
+      "status": "documented",
+      "limitations": "Only the detail has it."
+    },
+    {
+      "metric": "activity.avg_cadence",
+      "label": "Average running cadence",
+      "definition": "Steps per minute with both feet.",
+      "column": "core_running_activities.avg_cadence_spm",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "steps/min"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.averageRunCadence",
+          "type": "number",
+          "unit": "steps/min",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "averageRunningCadenceInStepsPerMinute",
+          "type": "number",
+          "unit": "steps/min",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Running only. Not cycling cadence, which counts turns."
+    },
+    {
+      "metric": "activity.max_cadence",
+      "label": "Highest running cadence",
+      "definition": "Highest number of steps per minute.",
+      "column": "core_running_activities.max_cadence_spm",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "steps/min"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.maxRunCadence",
+          "type": "number",
+          "unit": "steps/min",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "maxRunningCadenceInStepsPerMinute",
+          "type": "number",
+          "unit": "steps/min",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.avg_stride_length",
+      "label": "Average stride length",
+      "definition": "Garmin's stride length for the activity.",
+      "column": "core_running_activities.avg_stride_length_m",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.strideLength",
+          "type": "number",
+          "unit": "cm",
+          "conversion": "cm_to_m"
+        },
+        {
+          "operation": "activity_list",
+          "path": "avgStrideLength",
+          "type": "number",
+          "unit": "cm",
+          "conversion": "cm_to_m",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Not a step length. How it is averaged is not stated."
+    },
+    {
+      "metric": "activity.avg_ground_contact",
+      "label": "Average ground contact time",
+      "definition": "Time a foot is on the ground.",
+      "column": "core_running_activities.avg_ground_contact_s",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "s"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.groundContactTime",
+          "type": "number",
+          "unit": "ms",
+          "conversion": "ms_to_s"
+        },
+        {
+          "operation": "activity_list",
+          "path": "avgGroundContactTime",
+          "type": "number",
+          "unit": "ms",
+          "conversion": "ms_to_s",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "activity.avg_vertical_oscillation",
+      "label": "Average vertical oscillation",
+      "definition": "Up and down movement of the body.",
+      "column": "core_running_activities.avg_vertical_oscillation_m",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.verticalOscillation",
+          "type": "number",
+          "unit": "cm",
+          "conversion": "cm_to_m"
+        },
+        {
+          "operation": "activity_list",
+          "path": "avgVerticalOscillation",
+          "type": "number",
+          "unit": "cm",
+          "conversion": "cm_to_m",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Not the vertical ratio."
+    },
+    {
+      "metric": "activity.avg_grade_adjusted_speed",
+      "label": "Average grade-adjusted speed",
+      "definition": "Garmin's speed corrected for slope.",
+      "column": "core_running_activities.avg_grade_adjusted_speed_mps",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "m/s"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.avgGradeAdjustedSpeed",
+          "type": "number",
+          "unit": "m/s",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "avgGradeAdjustedSpeed",
+          "type": "number",
+          "unit": "m/s",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "The method is not stated."
+    },
+    {
+      "metric": "activity.avg_power",
+      "label": "Average power",
+      "definition": "Average running power.",
+      "column": "core_running_activities.avg_power_w",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "W"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.averagePower",
+          "type": "number",
+          "unit": "W",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "avgPower",
+          "type": "number",
+          "unit": "W",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "The method is not stated."
+    },
+    {
+      "metric": "activity.max_power",
+      "label": "Highest power",
+      "definition": "Highest running power.",
+      "column": "core_running_activities.max_power_w",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "W"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.maxPower",
+          "type": "number",
+          "unit": "W",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "maxPower",
+          "type": "number",
+          "unit": "W",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "The method is not stated."
+    },
+    {
+      "metric": "activity.normalized_power",
+      "label": "Normalized power",
+      "definition": "Garmin's normalized power. The list calls it norm power.",
+      "column": "core_running_activities.normalized_power_w",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "W"
+      },
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.normalizedPower",
+          "type": "number",
+          "unit": "W",
+          "conversion": "identity"
+        },
+        {
+          "operation": "activity_list",
+          "path": "normPower",
+          "type": "number",
+          "unit": "W",
+          "conversion": "identity",
+          "same_as_first": "documented"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "documented",
+      "limitations": "Not an average. The method is not stated."
+    },
+    {
+      "metric": "activity.training_load",
+      "label": "Training load",
+      "definition": "Garmin's activity training load.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.activityTrainingLoad",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        },
+        {
+          "operation": "activity_list",
+          "path": "activityTrainingLoad",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "unresolved",
+      "needed": "Garmin's definition of the scale",
+      "milestone": "M5"
+    },
+    {
+      "metric": "activity.aerobic_effect",
+      "label": "Aerobic training effect",
+      "definition": "Garmin's aerobic training effect.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.trainingEffect",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        },
+        {
+          "operation": "activity_list",
+          "path": "aerobicTrainingEffect",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "unresolved",
+      "needed": "Garmin's definition of the scale, and whether the detail's plain training effect is the aerobic one",
+      "milestone": "M5"
+    },
+    {
+      "metric": "activity.anaerobic_effect",
+      "label": "Anaerobic training effect",
+      "definition": "Garmin's anaerobic training effect.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.anaerobicTrainingEffect",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        },
+        {
+          "operation": "activity_list",
+          "path": "anaerobicTrainingEffect",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "unresolved",
+      "needed": "Garmin's definition of the scale",
+      "milestone": "M5"
+    },
+    {
+      "metric": "activity.vo2max_estimate",
+      "label": "VO2 max estimate",
+      "definition": "Garmin's VO2 max value.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "activity_list",
+          "path": "vO2MaxValue",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, SummarizedActivityDTO"
+      },
+      "status": "unresolved",
+      "needed": "The unit in a Garmin document, or a comparison with Garmin's display",
+      "milestone": "M5"
+    },
+    {
+      "metric": "activity.vertical_ratio",
+      "label": "Vertical ratio",
+      "definition": "Garmin's vertical ratio.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "activity_detail",
+          "path": "summaryDTO.verticalRatio",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        },
+        {
+          "operation": "activity_list",
+          "path": "avgVerticalRatio",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
+      },
+      "status": "unresolved",
+      "needed": "Whether it is a percentage or a fraction. A comparison with Garmin's display would show it",
+      "milestone": "M2.6"
+    }
+  ],
+  "raw_only": [
+    {
+      "reason": "Identity. Used for the observation, not a measurement",
+      "operation": "activity_detail",
+      "paths": [
+        "activityId"
+      ]
+    },
+    {
+      "reason": "Identity. Used for the observation, not a measurement",
+      "operation": "activity_list",
+      "paths": [
+        "activityId"
+      ]
+    },
+    {
+      "reason": "Only the type key is used",
+      "operation": "activity_detail",
+      "paths": [
+        "activityTypeDTO.typeId",
+        "activityTypeDTO.parentTypeId"
+      ]
+    },
+    {
+      "reason": "Only the type key is used",
+      "operation": "activity_list",
+      "paths": [
+        "activityType.typeId",
+        "activityType.parentTypeId"
+      ]
+    },
+    {
+      "reason": "Time in zones needs the zone limits, which are not known. M5",
+      "operation": "activity_list",
+      "paths": [
+        "hrTimeInZone_1",
+        "hrTimeInZone_2",
+        "hrTimeInZone_3",
+        "hrTimeInZone_4",
+        "hrTimeInZone_5",
+        "powerTimeInZone_1",
+        "powerTimeInZone_2",
+        "powerTimeInZone_3",
+        "powerTimeInZone_4",
+        "powerTimeInZone_5"
+      ]
+    },
+    {
+      "reason": "Whether Garmin's or Superset's fastest splits are used is decided in M5",
+      "operation": "activity_list",
+      "paths": [
+        "fastestSplit_1000",
+        "fastestSplit_1609",
+        "fastestSplit_5000",
+        "fastestSplit_10000",
+        "fastestSplit_21098"
+      ]
+    },
+    {
+      "reason": "Documented, but the approved schema has no column",
+      "operation": "activity_detail",
+      "paths": [
+        "summaryDTO.averageMovingSpeed",
+        "summaryDTO.minPower",
+        "summaryDTO.steps",
+        "summaryDTO.moderateIntensityMinutes",
+        "summaryDTO.vigorousIntensityMinutes",
+        "eventTypeDTO.typeKey"
+      ]
+    },
+    {
+      "reason": "Documented, but the approved schema has no column",
+      "operation": "activity_list",
+      "paths": [
+        "steps",
+        "moderateIntensityMinutes",
+        "vigorousIntensityMinutes"
+      ]
+    },
+    {
+      "reason": "Provenance. Stays with the source record",
+      "operation": "activity_detail",
+      "paths": [
+        "metadataDTO.lastUpdateDate",
+        "metadataDTO.uploadedDate",
+        "metadataDTO.isOriginal",
+        "metadataDTO.autoCalcCalories",
+        "metadataDTO.manufacturer",
+        "metadataDTO.fileFormat.formatKey"
+      ]
+    },
+    {
+      "reason": "Provenance. Stays with the source record",
+      "operation": "activity_list",
+      "paths": [
+        "manufacturer"
+      ]
+    }
+  ]
+}

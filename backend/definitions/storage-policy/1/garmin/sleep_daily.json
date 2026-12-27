@@ -1,0 +1,48 @@
+{
+  "operation": "sleep_daily",
+  "schema": "DailySleepDTO",
+  "fields": [
+    {
+      "reason": "Identity at the source",
+      "paths": {
+        "id": "id"
+      }
+    },
+    {
+      "reason": "When it happened",
+      "paths": {
+        "calendarDate": "text",
+        "sleepStartTimestampGMT": "text-or-number",
+        "sleepEndTimestampGMT": "text-or-number",
+        "sleepStartTimestampLocal": "text-or-number",
+        "sleepEndTimestampLocal": "text-or-number"
+      }
+    },
+    {
+      "reason": "Measurements and provider estimates",
+      "paths": {
+        "sleepTimeSeconds": "number",
+        "napTimeSeconds": "number",
+        "deepSleepSeconds": "number",
+        "lightSleepSeconds": "number",
+        "remSleepSeconds": "number",
+        "awakeSleepSeconds": "number",
+        "unmeasurableSleepSeconds": "number",
+        "awakeCount": "number",
+        "avgHeartRate": "number",
+        "averageRespirationValue": "number",
+        "averageSpO2Value": "number"
+      }
+    },
+    {
+      "reason": "How it was recorded or changed",
+      "paths": {
+        "sleepWindowConfirmationType": "text",
+        "deviceRemCapable": "boolean",
+        "sleepFromDevice": "boolean",
+        "sleepVersion": "number"
+      }
+    }
+  ],
+  "provisional": "No real record has been seen"
+}

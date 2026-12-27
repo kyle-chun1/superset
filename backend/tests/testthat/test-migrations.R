@@ -1,14 +1,28 @@
+M2_2_TABLES <- c(
+  "meta_sources", "meta_pipeline_versions", "meta_ingestion_batches", "meta_deletions",
+  "meta_deletion_suppressions", "raw_records", "raw_record_revisions", "raw_retrievals",
+  "raw_validations", "raw_validation_issues"
+)
+M2_3_TABLES <- c(
+  "meta_metrics", "core_observations", "core_observation_versions", "core_observation_lineage",
+  "core_measurement_status", "core_activities", "core_running_activities", "core_daily_health",
+  "core_sleep_sessions", "core_body_measurements"
+)
+
 test_that("a clean database initializes and records its migrations", {
   config <- test_config(local_dir())
   applied <- initialize_database(config, migrations_dir)
   expect_equal(applied, read_migrations(migrations_dir)$name)
 
   with_database(config$db_path, function(con) {
-    expect_equal(table_names(con), c("app_metadata", "schema_migrations"))
+    expected <- c("app_metadata", "schema_migrations", M2_2_TABLES, M2_3_TABLES)
+    expect_equal(table_names(con), sort(expected))
     recorded <- DBI::dbGetQuery(con, "SELECT * FROM schema_migrations")
-    expect_equal(recorded$version, 1)
+    expect_equal(recorded$version, seq_along(applied))
     expect_match(recorded$applied_at, "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")
   })
+  # Nothing existed before, so there was nothing to copy.
+  expect_false(dir.exists(file.path(dirname(config$db_path), MIGRATION_COPIES)))
 })
 
 test_that("repeated initialization changes nothing and keeps data", {
@@ -112,10 +126,124 @@ test_that("a database is refused by any other environment, unchanged", {
   initialize_database(test_config(dir, "production"), migrations_dir)
   newer <- local_dir()
   file.copy(list.files(migrations_dir, full.names = TRUE), newer)
-  write_migration(newer, "0002_more.sql", "CREATE TABLE more (x INTEGER)")
+  known <- nrow(read_migrations(newer))
+  write_migration(newer, sprintf("%04d_more.sql", known + 1), "CREATE TABLE more (x INTEGER)")
 
   expect_error(initialize_database(test_config(dir), newer), "belongs to the 'production'")
   with_database(test_config(dir)$db_path, function(con) {
-    expect_equal(applied_migrations(con)$version, 1)
+    expect_equal(applied_migrations(con)$version, seq_len(known))
   })
+})
+
+# ---- Upgrading a database that already exists -----------------------------------
+
+# A database as an earlier version of Superset left it, with its first migrations.
+older_database <- function(count, env = parent.frame()) {
+  config <- test_config(local_dir(env))
+  dir <- local_dir(env)
+  file.copy(read_migrations(migrations_dir)$path[seq_len(count)], dir)
+  initialize_database(config, dir)
+  with_database(config$db_path, function(con) set_metadata_once(con, "note", "SYNTHETIC kept"))
+  config
+}
+schema_of <- function(path) {
+  with_database(path, function(con) {
+    DBI::dbGetQuery(con, "SELECT type, name, sql FROM sqlite_schema ORDER BY name")
+  })
+}
+copies_of <- function(config) {
+  list.files(file.path(dirname(config$db_path), MIGRATION_COPIES), full.names = TRUE)
+}
+
+test_that("applied migrations are never edited", {
+  # Recorded when each migration was accepted.
+  accepted <- c("0001_app_metadata" = "704f4ce64f9b25b8de787149afa352d1")
+  migrations <- read_migrations(migrations_dir)
+  expect_equal(stats::setNames(migrations$checksum, migrations$name)[names(accepted)], accepted)
+})
+
+test_that("an upgrade keeps data, equals a new database and leaves a verified copy", {
+  config <- older_database(1)
+  expect_equal(
+    initialize_database(config, migrations_dir), read_migrations(migrations_dir)$name[-1]
+  )
+  fresh <- test_config(local_dir())
+  initialize_database(fresh, migrations_dir)
+  expect_equal(schema_of(config$db_path), schema_of(fresh$db_path))
+
+  with_database(config$db_path, function(con) {
+    expect_equal(get_metadata(con, "note"), "SYNTHETIC kept")
+    expect_no_error(check_integrity(con))
+  })
+  copy <- copies_of(config)
+  expect_length(copy, 1)
+  expect_equal(format(file.mode(copy)), "600")
+  expect_equal(format(file.mode(dirname(copy))), "700")
+  con <- DBI::dbConnect(RSQLite::SQLite(), copy)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  expect_equal(table_names(con), c("app_metadata", "schema_migrations"))
+  expect_equal(get_metadata(con, "note"), "SYNTHETIC kept")
+  expect_equal(applied_migrations(con)$version, 1)
+
+  # Nothing pending, so no other copy.
+  initialize_database(config, migrations_dir)
+  expect_length(copies_of(config), 1)
+})
+
+test_that("no migration runs unless its copy was made and checked", {
+  replace_function <- function(name, value, env = parent.frame()) {
+    withr::defer(assign(name, original, envir = globalenv()), envir = env)
+    original <- get(name, envir = globalenv())
+    assign(name, value, envir = globalenv())
+  }
+  expect_untouched <- function(config, pattern) {
+    expect_error(initialize_database(config, migrations_dir), pattern)
+    with_database(config$db_path, function(con) expect_equal(applied_migrations(con)$version, 1))
+    expect_length(copies_of(config), 0)
+  }
+  local({
+    replace_function("free_bytes", function(dir) 10)
+    expect_untouched(older_database(1), "not enough free disk space")
+  })
+  local({
+    counts <- table_row_counts
+    replace_function("table_row_counts", function(con, schema = "main") {
+      counts(con, schema) + (schema != "main")
+    })
+    expect_untouched(older_database(1), "differs from the database")
+  })
+  blocked <- older_database(1)
+  writeLines("SYNTHETIC", file.path(dirname(blocked$db_path), MIGRATION_COPIES))
+  expect_error(initialize_database(blocked, migrations_dir))
+  with_database(blocked$db_path, function(con) expect_equal(applied_migrations(con)$version, 1))
+})
+
+test_that("a failed upgrade rolls back, keeps the copy and can be repeated", {
+  config <- older_database(1)
+  dir <- local_dir()
+  file.copy(read_migrations(migrations_dir)$path[1], dir)
+  write_migration(
+    dir, "0002_bad.sql", "CREATE TABLE half (x INTEGER)", "DELETE FROM app_metadata"
+  )
+  expect_error(initialize_database(config, dir), "number of rows")
+  with_database(config$db_path, function(con) {
+    expect_equal(table_names(con), c("app_metadata", "schema_migrations"))
+    expect_equal(get_metadata(con, "note"), "SYNTHETIC kept")
+  })
+  expect_length(copies_of(config), 1)
+  expect_length(
+    initialize_database(config, migrations_dir), nrow(read_migrations(migrations_dir)) - 1
+  )
+  expect_length(copies_of(config), 2)
+})
+
+test_that("a damaged database is not migrated", {
+  config <- older_database(1)
+  size <- file.size(config$db_path)
+  file <- file(config$db_path, "r+b")
+  seek(file, size - 4096, rw = "write")
+  writeBin(as.raw(rep(255, 4096)), file)
+  close(file)
+  expect_error(initialize_database(config, migrations_dir))
+  expect_length(copies_of(config), 0)
 })

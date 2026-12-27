@@ -6,6 +6,30 @@ test_that("connections use the required settings", {
     expect_equal(pragma("foreign_keys"), 1)
     expect_equal(pragma("journal_mode"), "wal")
     expect_equal(pragma("synchronous"), 2)
+    expect_equal(pragma("busy_timeout"), 5000)
+  })
+  expect_equal(format(file.mode(path)), "600")
+})
+
+test_that("a database that is not in WAL mode is refused", {
+  path <- file.path(local_dir(), "x.sqlite")
+  with_database(
+    path, create = TRUE, function(con) DBI::dbGetQuery(con, "PRAGMA journal_mode = DELETE")
+  )
+  expect_error(with_database(path, function(con) NULL), "required setting journal_mode")
+})
+
+test_that("values that SQLite would store wrongly never reach it", {
+  with_database(file.path(local_dir(), "x.sqlite"), create = TRUE, function(con) {
+    DBI::dbExecute(con, "CREATE TABLE t (x REAL) STRICT")
+    for (value in list(NaN, Inf, -Inf, c(1, 2), numeric(), list(1), NULL)) {
+      expect_error(db_execute(con, "INSERT INTO t VALUES (?)", value), "single finite value")
+    }
+    db_execute(con, "INSERT INTO t VALUES (?)", NA_real_)
+    db_execute(con, "INSERT INTO t VALUES (?)", 0)
+    # 17 digits survive.
+    db_execute(con, "INSERT INTO t VALUES (?)", 0.10000000000000002)
+    expect_identical(db_query(con, "SELECT x FROM t")$x, c(NA, 0, 0.10000000000000002))
   })
 })
 
@@ -56,6 +80,30 @@ test_that("a second writer waits for the lock instead of failing at once", {
         )[["elapsed"]]
         expect_gte(waited, 0.2)
       })
+    })
+  })
+})
+
+test_that("a busy transaction is tried again as a whole, a limited number of times", {
+  path <- file.path(local_dir(), "x.sqlite")
+  with_database(path, create = TRUE, function(first) {
+    with_database(path, function(second) {
+      RSQLite::sqliteSetBusyHandler(second, 100L)
+      runs <- new.env()
+      runs$n <- 0
+      with_transaction(first, function() {
+        waited <- system.time(expect_error(
+          with_transaction(second, function() runs$n <- runs$n + 1, attempts = 3L), "locked"
+        ))[["elapsed"]]
+        expect_gte(waited, 0.28)
+        expect_equal(runs$n, 0)
+      })
+      # Any other error is not repeated.
+      expect_error(with_transaction(second, function() {
+        runs$n <- runs$n + 1
+        stop("boom")
+      }, attempts = 3L), "boom")
+      expect_equal(runs$n, 1)
     })
   })
 })

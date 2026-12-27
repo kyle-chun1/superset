@@ -11,7 +11,7 @@ permission to start.
 | M1.3 | Live Garmin acceptance, by the owner | [Complete](milestones/m1.3-progress.md) |
 | M1.3a | Historical dates for the live check | Complete |
 | M1.3b | Evidence review and closeout | Complete |
-| M2 | Database and ingestion, in six parts below | **M2.1 in review.** The rest is not authorized |
+| M2 | Database and ingestion, in six parts below | **M2.2 and M2.3 in review.** M2.4 to M2.6 are not authorized |
 | M3 | Core dashboard and visualizations | Not authorized. Substantial work waits for M2 acceptance |
 | M4 | Strength, nutrition and body logging | Not authorized |
 | M5 | Statistical engine and forecasting | Not authorized |
@@ -22,16 +22,14 @@ Mocked Garmin tests never stand in for live acceptance.
 
 ## M2
 
-**Gate: M2.1 is design only. No table, migration or ingestion code is written until the owner,
-with Yakul's review, has approved the M2.1 architecture.** The rules every part must follow are in
-the [data model](data-model.md#rules-for-m2). A proposed boundary for M2.2 is in the
-[acceptance plan](database/acceptance.md#ready-for-m22).
+**Gate: no real data is stored before M2.6**, which first needs deletion and tested encrypted backups. The rules
+every part must follow are in the [data model](data-model.md#rules-for-m2).
 
 | Part | Scope |
 |---|---|
-| **M2.1** Database architecture and schema design | Three layers, source identity and revisions, canonical units of observation, time and historical time zones, provenance, missing and invalid data, units, privacy and retention, deduplication and updates, migrations, queries, storage of activity samples. Delivers a proposal, relationships, table specifications, data dictionaries, constraints, decisions and acceptance criteria. **[Proposed](data-model.md#proposed-design-m21-not-built), in review** |
-| **M2.2** Raw source persistence | Privacy-filtered records, batches, source identity and revision history, retrieval times, payload hashes, transactions, repeatable ingestion, quarantine of invalid records, reprocessing |
-| **M2.3** Canonical normalization | Documented units, time rules, matching of source forms, absent, null, invalid and observed kept apart, lineage, repeatable reprocessing |
+| **M2.1** Database architecture and schema design | Three layers, source identity and revisions, canonical units of observation, time and historical time zones, provenance, missing and invalid data, units, privacy and retention, deduplication and updates, migrations, queries, storage of activity samples. Delivers a proposal, relationships, table specifications, data dictionaries, constraints, decisions and acceptance criteria. **Complete** |
+| **M2.2** Raw source persistence | Privacy-filtered records, batches, source identity and revision history, retrieval times, payload hashes, transactions, repeatable ingestion, quarantine of invalid records, reprocessing. **[Built](milestones/m2.2-report.md) with synthetic data, in review** |
+| **M2.3** Canonical normalization | Documented units, time rules, matching of source forms, absent, null, invalid and observed kept apart, lineage, repeatable reprocessing. **[Built](milestones/m2.3-report.md) with synthetic data, in review** |
 | **M2.4** Original files and FIT | [Investigation](integrations/garmin-capabilities.md#original-files-and-fit) of the download, safe bounded retrieval, archive checks, parser choice, samples and laps, GPS and identity controls, retention |
 | **M2.5** Synchronization and backfill | Bounded history, incremental and overlapping reads, paging, update detection, retries, deadlines, rate limits, checkpoints, partial and failed batches. An empty answer never deletes stored history |
 | **M2.6** Integrity and acceptance | Owner-authorized live ingestion, integrity, duplicates, updates, provenance, backup and restore, query benchmarks, failure recovery, privacy, data quality, inputs for analysis |
@@ -43,7 +41,7 @@ The owner agreed to continue without these. **None of them is verified.**
 | Open item | Goes to |
 |---|---|
 | Real sleep, HRV and weight records, and which fields the devices supply | When suitable data exists |
-| Units, time rules, identity, missing values, revisions, retention, filtering for storage | M2.1 to M2.3 |
+| Comparison of units, times and both activity forms with real values | M2.6 |
 | Original files, FIT, samples and laps | M2.4 |
 | Paging at scale, backfill, incremental reads, update detection | M2.5 |
 
@@ -53,8 +51,9 @@ Details are in [Garmin capabilities](integrations/garmin-capabilities.md).
 
 | Item | Kind | Handle |
 |---|---|---|
-| Unknown personal fields pass the filter, which removes known names only | Security limitation. Nothing is stored today | M2.2: [storage allowlist](database/privacy-and-retention.md#storage-allowlist) |
-| Device identifiers and a few personal text fields stay in records | Policy question | Excluded in the proposed allowlist, M2.2 |
+| Unknown personal fields pass the filter, which removes known names only | Closed for storage in M2.2 by the [allowlist](database/privacy-and-retention.md#storage-allowlist). Still true in memory | - |
+| Device identifiers and a few personal text fields stay in records | Closed for storage in M2.2: the allowlist excludes device identifiers | - |
+| Copies made before a migration are not encrypted and never deleted | Nothing real is stored today | M2.6, before the first import |
 | No deadline for a whole run. One check could take about 28 minutes at worst | Future requirement | Before M2.5 |
 | Up to 42 data requests in one check if everything fails | Known bound | With M2.5's request budget |
 | A client object saved to disk would hold the key and token. Confirmed with invented credentials. Nothing saves one | Security limitation | M2.5, the first background worker |

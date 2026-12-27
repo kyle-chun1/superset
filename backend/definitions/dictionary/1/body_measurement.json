@@ -1,0 +1,224 @@
+{
+  "domain": "body_measurement",
+  "unit_of_observation": "one measurement",
+  "metrics": [
+    {
+      "metric": "body.measured_at",
+      "label": "Time of measurement",
+      "definition": "Instant of the measurement.",
+      "column": "core_body_measurements.measured_at_utc",
+      "origin": "direct",
+      "canonical": {
+        "type": "text",
+        "unit": "UTC"
+      },
+      "sources": [
+        {
+          "operation": "weight",
+          "path": "timestampGMT",
+          "type": "number",
+          "unit": "ms since 1970",
+          "conversion": "epoch_ms_to_utc"
+        }
+      ],
+      "validation": [],
+      "expected": true,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DateWeightDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Also the identity."
+    },
+    {
+      "metric": "body.local_date",
+      "label": "Local date",
+      "definition": "The owner's local date of the measurement.",
+      "column": "core_body_measurements.local_date",
+      "origin": "direct",
+      "canonical": {
+        "type": "text",
+        "unit": "local date"
+      },
+      "sources": [
+        {
+          "operation": "weight",
+          "path": "calendarDate",
+          "type": "text",
+          "unit": "local date",
+          "conversion": "local_date"
+        }
+      ],
+      "validation": [],
+      "expected": true,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DateWeightDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. As Garmin gives it, never calculated from UTC."
+    },
+    {
+      "metric": "body.mass",
+      "label": "Body mass",
+      "definition": "Body weight.",
+      "column": "core_body_measurements.body_mass_kg",
+      "origin": "direct",
+      "canonical": {
+        "type": "real",
+        "unit": "kg"
+      },
+      "sources": [
+        {
+          "operation": "weight",
+          "path": "weight",
+          "type": "number",
+          "unit": "kg",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "positive"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DateWeightDTO"
+      },
+      "status": "documented",
+      "limitations": "No real record has been seen. Garmin documents kilograms. Whether a scale measured it or a person typed it is not stated."
+    },
+    {
+      "metric": "body.fat",
+      "label": "Body fat",
+      "definition": "Body fat measurement.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "weight",
+          "path": "bodyFat",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DateWeightDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "body.water",
+      "label": "Body water",
+      "definition": "Body water measurement.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "weight",
+          "path": "bodyWater",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DateWeightDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "body.bone_mass",
+      "label": "Bone mass",
+      "definition": "Bone mass measurement.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "weight",
+          "path": "boneMass",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DateWeightDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "body.muscle_mass",
+      "label": "Muscle mass",
+      "definition": "Muscle mass measurement.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "weight",
+          "path": "muscleMass",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DateWeightDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "body.bmi",
+      "label": "Body mass index",
+      "definition": "Body mass index measurement.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "weight",
+          "path": "bmi",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, DateWeightDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    }
+  ],
+  "raw_only": []
+}

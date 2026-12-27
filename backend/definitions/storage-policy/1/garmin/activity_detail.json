@@ -1,0 +1,90 @@
+{
+  "operation": "activity_detail",
+  "schema": "ActivitySummaryDTO",
+  "fields": [
+    {
+      "reason": "Identity at the source",
+      "paths": {
+        "activityId": "id"
+      }
+    },
+    {
+      "reason": "Private text the owner approved",
+      "paths": {
+        "activityName": "text",
+        "description": "text"
+      }
+    },
+    {
+      "reason": "Kind of activity",
+      "paths": {
+        "activityTypeDTO.typeKey": "text",
+        "activityTypeDTO.typeId": "id",
+        "activityTypeDTO.parentTypeId": "id",
+        "eventTypeDTO.typeKey": "text"
+      }
+    },
+    {
+      "reason": "When it happened",
+      "paths": {
+        "timeZoneUnitDTO.timeZone": "text",
+        "summaryDTO.startTimeGMT": "text",
+        "summaryDTO.startTimeLocal": "text"
+      }
+    },
+    {
+      "reason": "Measurements and provider estimates",
+      "paths": {
+        "summaryDTO.distance": "number",
+        "summaryDTO.duration": "number",
+        "summaryDTO.movingDuration": "number",
+        "summaryDTO.elapsedDuration": "number",
+        "summaryDTO.elevationGain": "number",
+        "summaryDTO.elevationLoss": "number",
+        "summaryDTO.avgElevation": "number",
+        "summaryDTO.minElevation": "number",
+        "summaryDTO.maxElevation": "number",
+        "summaryDTO.averageSpeed": "number",
+        "summaryDTO.averageMovingSpeed": "number",
+        "summaryDTO.maxSpeed": "number",
+        "summaryDTO.avgGradeAdjustedSpeed": "number",
+        "summaryDTO.averageHR": "number",
+        "summaryDTO.minHR": "number",
+        "summaryDTO.maxHR": "number",
+        "summaryDTO.averageRunCadence": "number",
+        "summaryDTO.maxRunCadence": "number",
+        "summaryDTO.strideLength": "number",
+        "summaryDTO.groundContactTime": "number",
+        "summaryDTO.verticalOscillation": "number",
+        "summaryDTO.verticalRatio": "number",
+        "summaryDTO.averagePower": "number",
+        "summaryDTO.minPower": "number",
+        "summaryDTO.maxPower": "number",
+        "summaryDTO.normalizedPower": "number",
+        "summaryDTO.calories": "number",
+        "summaryDTO.bmrCalories": "number",
+        "summaryDTO.activityTrainingLoad": "number",
+        "summaryDTO.trainingEffect": "number",
+        "summaryDTO.anaerobicTrainingEffect": "number",
+        "summaryDTO.moderateIntensityMinutes": "number",
+        "summaryDTO.vigorousIntensityMinutes": "number",
+        "summaryDTO.steps": "number",
+        "metadataDTO.lapCount": "number"
+      }
+    },
+    {
+      "reason": "How it was recorded or changed",
+      "paths": {
+        "metadataDTO.lastUpdateDate": "text",
+        "metadataDTO.uploadedDate": "text",
+        "metadataDTO.isOriginal": "boolean",
+        "metadataDTO.trimmed": "boolean",
+        "metadataDTO.manualActivity": "boolean",
+        "metadataDTO.elevationCorrected": "boolean",
+        "metadataDTO.autoCalcCalories": "boolean",
+        "metadataDTO.manufacturer": "text",
+        "metadataDTO.fileFormat.formatKey": "text"
+      }
+    }
+  ]
+}

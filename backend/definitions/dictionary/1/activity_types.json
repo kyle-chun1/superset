@@ -1,0 +1,9 @@
+{
+  "note": "Superset's activity type for each Garmin type key. Only keys that Garmin's OpenAPI 1.0.0 names, and their parent types. Any other key becomes 'unknown' and keeps its source key.",
+  "types": {
+    "running": "running",
+    "trail_running": "running",
+    "cycling": "cycling",
+    "road_cycling": "cycling"
+  }
+}

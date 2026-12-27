@@ -1,0 +1,179 @@
+{
+  "domain": "hrv_daily",
+  "unit_of_observation": "one night, by the date Garmin assigns",
+  "metrics": [
+    {
+      "metric": "hrv.nightly_avg",
+      "label": "Nightly HRV",
+      "definition": "Average overnight HRV value.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "hrv_daily",
+          "path": "lastNightAvg",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, HrvSummaryDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "hrv.nightly_5min_high",
+      "label": "Highest 5-minute HRV",
+      "definition": "Highest 5-minute average of the night.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "hrv_daily",
+          "path": "lastNight5MinHigh",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, HrvSummaryDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "hrv.weekly_avg",
+      "label": "Weekly HRV",
+      "definition": "Average of the last 7 days. Not an observation of this night.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "hrv_daily",
+          "path": "weeklyAvg",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, HrvSummaryDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "hrv.baseline_low_upper",
+      "label": "Low range, upper limit",
+      "definition": "Upper limit of Garmin's low range.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "hrv_daily",
+          "path": "baseline.lowUpper",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, HrvSummaryDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "hrv.baseline_balanced_low",
+      "label": "Balanced range, lower limit",
+      "definition": "Lower limit of Garmin's balanced range.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "hrv_daily",
+          "path": "baseline.balancedLow",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, HrvSummaryDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "hrv.baseline_balanced_upper",
+      "label": "Balanced range, upper limit",
+      "definition": "Upper limit of Garmin's balanced range.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "hrv_daily",
+          "path": "baseline.balancedUpper",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, HrvSummaryDTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit and a real record",
+      "milestone": "M2.6"
+    }
+  ],
+  "raw_only": [
+    {
+      "reason": "Identity. The date of the observation",
+      "operation": "hrv_daily",
+      "paths": [
+        "calendarDate"
+      ]
+    },
+    {
+      "reason": "Without a usable HRV value there is no canonical table yet",
+      "operation": "hrv_daily",
+      "paths": [
+        "status",
+        "createTimeStamp"
+      ]
+    }
+  ]
+}

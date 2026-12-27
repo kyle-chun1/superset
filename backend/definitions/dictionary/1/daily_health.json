@@ -1,0 +1,791 @@
+{
+  "domain": "daily_health",
+  "unit_of_observation": "one local day of one source",
+  "metrics": [
+    {
+      "metric": "daily_health.covered_from",
+      "label": "First data",
+      "definition": "Instant of the first wellness data of the day.",
+      "column": "core_daily_health.covered_from_utc",
+      "origin": "direct",
+      "canonical": {
+        "type": "text",
+        "unit": "UTC"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "wellnessChronology.startTimestampGmt",
+          "type": "text",
+          "unit": "UTC",
+          "conversion": "utc_time"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Cut to the second. The fraction stays in the raw layer. Data coverage, not the limits of the day."
+    },
+    {
+      "metric": "daily_health.covered_to",
+      "label": "Last data",
+      "definition": "Instant of the last wellness data of the day.",
+      "column": "core_daily_health.covered_to_utc",
+      "origin": "direct",
+      "canonical": {
+        "type": "text",
+        "unit": "UTC"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "wellnessChronology.endTimestampGmt",
+          "type": "text",
+          "unit": "UTC",
+          "conversion": "utc_time"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Cut to the second. The fraction stays in the raw layer. Data coverage, not the limits of the day."
+    },
+    {
+      "metric": "daily_health.includes_wellness",
+      "label": "Includes wellness data",
+      "definition": "Whether the summary reflects wellness data.",
+      "column": "core_daily_health.includes_wellness",
+      "origin": "direct",
+      "canonical": {
+        "type": "boolean",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "includesWellnessData",
+          "type": "boolean",
+          "unit": null,
+          "conversion": "boolean"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "daily_health.includes_activity",
+      "label": "Includes activity data",
+      "definition": "Whether the summary reflects activity data.",
+      "column": "core_daily_health.includes_activity",
+      "origin": "direct",
+      "canonical": {
+        "type": "boolean",
+        "unit": null
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "includesActivityData",
+          "type": "boolean",
+          "unit": null,
+          "conversion": "boolean"
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "daily_health.steps",
+      "label": "Steps",
+      "definition": "Steps of the day.",
+      "column": "core_daily_health.steps",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "integer",
+        "unit": "count"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "movement.steps.value",
+          "type": "number",
+          "unit": "count",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative",
+        "whole"
+      ],
+      "expected": true,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented"
+    },
+    {
+      "metric": "daily_health.step_distance",
+      "label": "Step distance",
+      "definition": "Distance of the steps of the day.",
+      "column": "core_daily_health.step_distance_m",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "m"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "movement.steps.distanceInMeters",
+          "type": "number",
+          "unit": "m",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Not the sum of activity distances."
+    },
+    {
+      "metric": "daily_health.floors_ascended",
+      "label": "Floors up",
+      "definition": "Floors climbed.",
+      "column": "core_daily_health.floors_ascended",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "count"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "movement.floorsAscended.value",
+          "type": "number",
+          "unit": "count",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "The height of a floor is not stated."
+    },
+    {
+      "metric": "daily_health.floors_descended",
+      "label": "Floors down",
+      "definition": "Floors descended.",
+      "column": "core_daily_health.floors_descended",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "count"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "movement.floorsDescended.value",
+          "type": "number",
+          "unit": "count",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "The height of a floor is not stated."
+    },
+    {
+      "metric": "daily_health.resting_hr",
+      "label": "Resting heart rate",
+      "definition": "Resting heart rate of the day.",
+      "column": "core_daily_health.resting_hr_bpm",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "bpm"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "heartRate.restingValue",
+          "type": "number",
+          "unit": "bpm",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "positive"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Can silently be the day's minimum if Garmin has no resting value."
+    },
+    {
+      "metric": "daily_health.min_hr",
+      "label": "Lowest heart rate",
+      "definition": "Lowest 2-minute average of the day.",
+      "column": "core_daily_health.min_hr_bpm",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "bpm"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "heartRate.minValue",
+          "type": "number",
+          "unit": "bpm",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "positive"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Can be the absolute minimum if no 2-minute average exists."
+    },
+    {
+      "metric": "daily_health.max_hr",
+      "label": "Highest heart rate",
+      "definition": "Highest 2-minute average of the day.",
+      "column": "core_daily_health.max_hr_bpm",
+      "origin": "device_aggregate",
+      "canonical": {
+        "type": "real",
+        "unit": "bpm"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "heartRate.maxValue",
+          "type": "number",
+          "unit": "bpm",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "positive"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Can be the absolute maximum if no 2-minute average exists."
+    },
+    {
+      "metric": "daily_health.moderate_intensity",
+      "label": "Moderate intensity",
+      "definition": "Garmin's moderate intensity minutes.",
+      "column": "core_daily_health.moderate_intensity_min",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "min"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "intensityMinutes.moderate",
+          "type": "number",
+          "unit": "min",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "The thresholds are not stated."
+    },
+    {
+      "metric": "daily_health.vigorous_intensity",
+      "label": "Vigorous intensity",
+      "definition": "Garmin's vigorous intensity minutes.",
+      "column": "core_daily_health.vigorous_intensity_min",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "min"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "intensityMinutes.vigorous",
+          "type": "number",
+          "unit": "min",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "The thresholds are not stated. Not doubled."
+    },
+    {
+      "metric": "daily_health.stress_avg",
+      "label": "Average stress",
+      "definition": "Average Garmin stress level.",
+      "column": "core_daily_health.stress_avg",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "garmin_scale"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "stress.avgLevel",
+          "type": "number",
+          "unit": "garmin_scale",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Garmin's own scale. Not comparable with other sources and never combined into a score."
+    },
+    {
+      "metric": "daily_health.stress_max",
+      "label": "Highest stress",
+      "definition": "Highest Garmin stress level.",
+      "column": "core_daily_health.stress_max",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "garmin_scale"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "stress.maxLevel",
+          "type": "number",
+          "unit": "garmin_scale",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Garmin's own scale. Not comparable with other sources and never combined into a score."
+    },
+    {
+      "metric": "daily_health.body_battery_min",
+      "label": "Body Battery, lowest",
+      "definition": "Lowest value of the day.",
+      "column": "core_daily_health.body_battery_min",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "garmin_scale"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "bodyBattery.minValue",
+          "type": "number",
+          "unit": "garmin_scale",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Garmin's own scale. Not comparable with other sources and never combined into a score."
+    },
+    {
+      "metric": "daily_health.body_battery_max",
+      "label": "Body Battery, highest",
+      "definition": "Highest value of the day.",
+      "column": "core_daily_health.body_battery_max",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "garmin_scale"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "bodyBattery.maxValue",
+          "type": "number",
+          "unit": "garmin_scale",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Garmin's own scale. Not comparable with other sources and never combined into a score."
+    },
+    {
+      "metric": "daily_health.body_battery_charged",
+      "label": "Body Battery, charged",
+      "definition": "Increase over the day.",
+      "column": "core_daily_health.body_battery_charged",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "garmin_scale"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "bodyBattery.chargedValue",
+          "type": "number",
+          "unit": "garmin_scale",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Garmin's own scale. Not comparable with other sources and never combined into a score."
+    },
+    {
+      "metric": "daily_health.body_battery_drained",
+      "label": "Body Battery, drained",
+      "definition": "Decrease over the day, as a positive number.",
+      "column": "core_daily_health.body_battery_drained",
+      "origin": "provider_estimate",
+      "canonical": {
+        "type": "real",
+        "unit": "garmin_scale"
+      },
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "bodyBattery.drainedValue",
+          "type": "number",
+          "unit": "garmin_scale",
+          "conversion": "identity"
+        }
+      ],
+      "validation": [
+        "finite",
+        "not_negative"
+      ],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "documented",
+      "limitations": "Garmin's own scale. Not comparable with other sources and never combined into a score."
+    },
+    {
+      "metric": "daily_health.active_energy",
+      "label": "Active energy",
+      "definition": "Active calories of the day.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "calories.burnedActive",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "unresolved",
+      "limitations": "The three overlap, and with the energy of activities. Never add them.",
+      "needed": "Garmin writes only \"calories\" here. A comparison with Garmin's display would show whether they are kilocalories",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "daily_health.resting_energy",
+      "label": "Resting energy",
+      "definition": "Basal calories of the day.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "calories.burnedResting",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "unresolved",
+      "limitations": "The three overlap, and with the energy of activities. Never add them.",
+      "needed": "Garmin writes only \"calories\" here. A comparison with Garmin's display would show whether they are kilocalories",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "daily_health.total_energy",
+      "label": "Total energy",
+      "definition": "Total calories of the day.",
+      "column": null,
+      "origin": "provider_estimate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "calories.burnedTotal",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "unresolved",
+      "limitations": "The three overlap, and with the energy of activities. Never add them.",
+      "needed": "Garmin writes only \"calories\" here. A comparison with Garmin's display would show whether they are kilocalories",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "daily_health.avg_respiration",
+      "label": "Average respiration",
+      "definition": "Average respiration of the day.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "respiration.avgValue",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "daily_health.min_respiration",
+      "label": "Lowest respiration",
+      "definition": "Lowest respiration of the day.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "respiration.minValue",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit",
+      "milestone": "M2.6"
+    },
+    {
+      "metric": "daily_health.max_respiration",
+      "label": "Highest respiration",
+      "definition": "Highest respiration of the day.",
+      "column": null,
+      "origin": "device_aggregate",
+      "canonical": null,
+      "sources": [
+        {
+          "operation": "daily_summary",
+          "path": "respiration.maxValue",
+          "type": "number",
+          "unit": null,
+          "conversion": null
+        }
+      ],
+      "validation": [],
+      "expected": false,
+      "evidence": {
+        "level": "A",
+        "reference": "Garmin OpenAPI 1.0.0, UserDailySummaryV2DTO"
+      },
+      "status": "unresolved",
+      "needed": "A stated unit",
+      "milestone": "M2.6"
+    }
+  ],
+  "raw_only": [
+    {
+      "reason": "Identity. The date of the observation",
+      "operation": "daily_summary",
+      "paths": [
+        "calendarDate"
+      ]
+    },
+    {
+      "reason": "Provenance. Stays with the source record",
+      "operation": "daily_summary",
+      "paths": [
+        "uuid",
+        "source",
+        "bodyBattery.featureVersion",
+        "respiration.algorithmVersion"
+      ]
+    },
+    {
+      "reason": "Used only to state the offset from UTC at both ends",
+      "operation": "daily_summary",
+      "paths": [
+        "wellnessChronology.startTimestampLocal",
+        "wellnessChronology.endTimestampLocal"
+      ]
+    },
+    {
+      "reason": "A weekly goal inside a daily record. Never a daily target",
+      "operation": "daily_summary",
+      "paths": [
+        "intensityMinutes.goal"
+      ]
+    },
+    {
+      "reason": "Documented, but the approved schema has no column",
+      "operation": "daily_summary",
+      "paths": [
+        "wellnessChronology.totalDurationInMillis",
+        "movement.steps.goal",
+        "movement.floorsAscended.distanceInMeters",
+        "movement.floorsDescended.distanceInMeters",
+        "stress.totalDurationInMillis",
+        "stress.restDurationInMillis",
+        "stress.activityDurationInMillis",
+        "stress.uncategorizedDurationInMillis",
+        "stress.lowStressDurationInMillis",
+        "stress.mediumStressDurationInMillis",
+        "stress.highStressDurationInMillis"
+      ]
+    }
+  ]
+}

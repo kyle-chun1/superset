@@ -1,13 +1,11 @@
-# Acceptance plan and M2.2 readiness
+# Acceptance plan
 
-Part of the [proposed database design](../data-model.md). Nothing here authorizes work.
+Part of the [database design](../data-model.md). Nothing here authorizes work.
 
 ## Ready for M2.2?
 
-**Boundary proposed for M2.2. The owner and Yakul write the actual specification.**
-
-**Needed first:** approval of this design. The owner decisions it depends on, OD-01 (field list) and OD-03 (trace of
-deleted items), are made.
+**Built.** See the [M2.2 report](../milestones/m2.2-report.md) and the [M2.3 report](../milestones/m2.3-report.md). This was the
+boundary proposed in M2.1.
 
 | Part | Content |
 |---|---|
