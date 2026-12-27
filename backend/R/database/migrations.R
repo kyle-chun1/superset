@@ -70,6 +70,9 @@ migrate_database <- function(con, dir) {
     ) STRICT")
 
   pending <- pending_migrations(con, migrations)
+  if (nrow(pending) > 0 && nrow(applied_migrations(con)) > 0) {
+    copy_before_migration(con)
+  }
   for (i in seq_len(nrow(pending))) {
     apply_migration(con, pending[i, ])
   }
@@ -83,12 +86,16 @@ apply_migration <- function(con, migration) {
       if (migration$version %in% applied_migrations(con)$version) {
         return(invisible())
       }
+      before <- table_row_counts(con)
       for (statement in split_statements(migration$path)) {
         execute_statement(con, statement)
       }
-      if (nrow(DBI::dbGetQuery(con, "PRAGMA foreign_key_check")) > 0) {
-        stop("Migration leaves foreign key violations")
+      # A migration that removes or moves rows needs its own review, and then a
+      # way to say so here. None does yet.
+      if (!identical(table_row_counts(con)[names(before)], before)) {
+        stop("Migration changes the number of rows in an existing table")
       }
+      check_integrity(con)
       DBI::dbExecute(
         con,
         "INSERT INTO schema_migrations (version, name, checksum, applied_at)
