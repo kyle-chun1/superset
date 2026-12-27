@@ -1,0 +1,95 @@
+{
+  "operation": "activity_list",
+  "schema": "SummarizedActivityDTO",
+  "fields": [
+    {
+      "reason": "Identity at the source",
+      "paths": {
+        "activityId": "id"
+      }
+    },
+    {
+      "reason": "Private text the owner approved",
+      "paths": {
+        "activityName": "text",
+        "description": "text"
+      }
+    },
+    {
+      "reason": "Kind of activity",
+      "paths": {
+        "activityType.typeKey": "text",
+        "activityType.typeId": "id",
+        "activityType.parentTypeId": "id"
+      }
+    },
+    {
+      "reason": "When it happened",
+      "paths": {
+        "startTimeGMT": "text",
+        "startTimeLocal": "text",
+        "endTimeGMT": "text",
+        "beginTimestamp": "number"
+      }
+    },
+    {
+      "reason": "Measurements and provider estimates",
+      "paths": {
+        "distance": "number",
+        "duration": "number",
+        "movingDuration": "number",
+        "elapsedDuration": "number",
+        "elevationGain": "number",
+        "elevationLoss": "number",
+        "avgElevation": "number",
+        "minElevation": "number",
+        "maxElevation": "number",
+        "averageSpeed": "number",
+        "maxSpeed": "number",
+        "avgGradeAdjustedSpeed": "number",
+        "averageHR": "number",
+        "maxHR": "number",
+        "hrTimeInZone_1": "number",
+        "hrTimeInZone_2": "number",
+        "hrTimeInZone_3": "number",
+        "hrTimeInZone_4": "number",
+        "hrTimeInZone_5": "number",
+        "averageRunningCadenceInStepsPerMinute": "number",
+        "maxRunningCadenceInStepsPerMinute": "number",
+        "avgStrideLength": "number",
+        "avgGroundContactTime": "number",
+        "avgVerticalOscillation": "number",
+        "avgVerticalRatio": "number",
+        "avgPower": "number",
+        "maxPower": "number",
+        "normPower": "number",
+        "powerTimeInZone_1": "number",
+        "powerTimeInZone_2": "number",
+        "powerTimeInZone_3": "number",
+        "powerTimeInZone_4": "number",
+        "powerTimeInZone_5": "number",
+        "calories": "number",
+        "bmrCalories": "number",
+        "vO2MaxValue": "number",
+        "activityTrainingLoad": "number",
+        "aerobicTrainingEffect": "number",
+        "anaerobicTrainingEffect": "number",
+        "moderateIntensityMinutes": "number",
+        "vigorousIntensityMinutes": "number",
+        "steps": "number",
+        "lapCount": "number",
+        "fastestSplit_1000": "number",
+        "fastestSplit_1609": "number",
+        "fastestSplit_5000": "number",
+        "fastestSplit_10000": "number",
+        "fastestSplit_21098": "number"
+      }
+    },
+    {
+      "reason": "How it was recorded or changed",
+      "paths": {
+        "manufacturer": "text"
+      }
+    }
+  ]
+}

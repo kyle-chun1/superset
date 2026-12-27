@@ -1,0 +1,70 @@
+{
+  "operation": "daily_summary",
+  "schema": "UserDailySummaryV2DTO",
+  "fields": [
+    {
+      "reason": "Identity at the source",
+      "paths": {
+        "uuid": "text"
+      }
+    },
+    {
+      "reason": "When it happened",
+      "paths": {
+        "calendarDate": "text",
+        "wellnessChronology.startTimestampGmt": "text",
+        "wellnessChronology.startTimestampLocal": "text",
+        "wellnessChronology.endTimestampGmt": "text",
+        "wellnessChronology.endTimestampLocal": "text",
+        "wellnessChronology.totalDurationInMillis": "number"
+      }
+    },
+    {
+      "reason": "How it was recorded or changed",
+      "paths": {
+        "source": "text",
+        "includesWellnessData": "boolean",
+        "includesActivityData": "boolean",
+        "bodyBattery.featureVersion": "text",
+        "respiration.algorithmVersion": "number"
+      }
+    },
+    {
+      "reason": "Measurements and provider estimates",
+      "paths": {
+        "movement.steps.value": "number",
+        "movement.steps.distanceInMeters": "number",
+        "movement.steps.goal": "number",
+        "movement.floorsAscended.value": "number",
+        "movement.floorsAscended.distanceInMeters": "number",
+        "movement.floorsDescended.value": "number",
+        "movement.floorsDescended.distanceInMeters": "number",
+        "heartRate.minValue": "number",
+        "heartRate.maxValue": "number",
+        "heartRate.restingValue": "number",
+        "calories.burnedTotal": "number",
+        "calories.burnedActive": "number",
+        "calories.burnedResting": "number",
+        "intensityMinutes.moderate": "number",
+        "intensityMinutes.vigorous": "number",
+        "intensityMinutes.goal": "number",
+        "stress.avgLevel": "number",
+        "stress.maxLevel": "number",
+        "stress.totalDurationInMillis": "number",
+        "stress.restDurationInMillis": "number",
+        "stress.activityDurationInMillis": "number",
+        "stress.uncategorizedDurationInMillis": "number",
+        "stress.lowStressDurationInMillis": "number",
+        "stress.mediumStressDurationInMillis": "number",
+        "stress.highStressDurationInMillis": "number",
+        "bodyBattery.minValue": "number",
+        "bodyBattery.maxValue": "number",
+        "bodyBattery.chargedValue": "number",
+        "bodyBattery.drainedValue": "number",
+        "respiration.avgValue": "number",
+        "respiration.minValue": "number",
+        "respiration.maxValue": "number"
+      }
+    }
+  ]
+}

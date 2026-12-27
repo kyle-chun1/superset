@@ -1,0 +1,55 @@
+# The set of rules that data is processed with. One row of meta_pipeline_versions
+# stands for one combination of versions.
+#
+# A version that has processed data is never edited. A change is a new folder, and
+# the hash of the files reveals an edit. Rules written in R (serialization and
+# validation) have version constants beside them that must change with them.
+
+load_rules <- function(definitions_dir, privacy_policy = "1") {
+  versions <- list(
+    privacy_policy = privacy_policy, serialization = SERIALIZATION, validation = VALIDATION,
+    dictionary = "none", normalization = "none"
+  )
+  list(
+    definitions_dir = definitions_dir,
+    versions = versions,
+    policy = load_storage_policy(definitions_dir, privacy_policy),
+    validate = validate_record,
+    sha256 = definitions_sha256(definitions_dir, versions)
+  )
+}
+
+# SHA-256 over the name and SHA-256 of every file used, in a fixed order.
+definitions_sha256 <- function(definitions_dir, versions) {
+  files <- list.files(
+    file.path(definitions_dir, "storage-policy", versions$privacy_policy),
+    recursive = TRUE, full.names = TRUE
+  )
+  names <- substring(files, nchar(definitions_dir) + 2)
+  hashes <- vapply(files, function(f) paste0(openssl::sha256(readBin(f, "raw", file.size(f)))), "")
+  lines <- sort(paste(names, hashes), method = "radix")
+  sha256_text(paste0(lines, "\n", collapse = ""))
+}
+
+# The row for these rules, added at their first use. Call inside a transaction.
+pipeline_version_id <- function(con, rules) {
+  v <- rules$versions
+  db_execute(
+    con, "INSERT INTO meta_pipeline_versions
+            (privacy_policy, serialization, validation, dictionary, normalization,
+             definitions_sha256, first_used_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+    v$privacy_policy, v$serialization, v$validation, v$dictionary, v$normalization,
+    rules$sha256, utc_now()
+  )
+  found <- db_query(
+    con, "SELECT pipeline_version_id, definitions_sha256 FROM meta_pipeline_versions
+          WHERE privacy_policy = ? AND serialization = ? AND validation = ?
+            AND dictionary = ? AND normalization = ?",
+    v$privacy_policy, v$serialization, v$validation, v$dictionary, v$normalization
+  )
+  if (found$definitions_sha256 != rules$sha256) {
+    ingest_abort("definition_changed")
+  }
+  found$pipeline_version_id
+}

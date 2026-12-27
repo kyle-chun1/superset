@@ -1,0 +1,26 @@
+{
+  "operation": "hrv_daily",
+  "schema": "HrvSummaryDTO",
+  "fields": [
+    {
+      "reason": "When it happened",
+      "paths": {
+        "calendarDate": "text",
+        "createTimeStamp": "text"
+      }
+    },
+    {
+      "reason": "Measurements and provider estimates",
+      "paths": {
+        "lastNightAvg": "number",
+        "lastNight5MinHigh": "number",
+        "weeklyAvg": "number",
+        "baseline.lowUpper": "number",
+        "baseline.balancedLow": "number",
+        "baseline.balancedUpper": "number",
+        "status": "text"
+      }
+    }
+  ],
+  "provisional": "No real record has been seen"
+}
