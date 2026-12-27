@@ -30,7 +30,10 @@ memory and **not** for storage. Storage uses a second, stricter filter:
 - To find out about new fields, the owner can run the live check, which prints documented names only.
 - The present filter stays as a second barrier.
 
-### Proposed fields, version 1 (**Owner**)
+### Fields, version 1
+
+**Approved by the owner, December 2026 (OD-01).** This approves the list and not storage itself, which needs M2.2
+and an authorized import. A field can be added or removed only with the owner's approval and a new version.
 
 Every path below was checked against Garmin's OpenAPI document 1.0.0. Being listed means "may be kept as
 Garmin sent it". It does not mean its unit is settled.
