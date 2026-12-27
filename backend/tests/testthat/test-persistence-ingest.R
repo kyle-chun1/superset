@@ -257,9 +257,9 @@ test_that("a dropped value is not confused with an absent one", {
 
 # Policy 2 is version 1 without the activity name, or with one more field.
 changed_policy <- function(edit, env = parent.frame()) {
-  dir <- file.path(local_dir(env), "definitions")
-  dir.create(dir)
-  file.copy(file.path(definitions_dir, "storage-policy"), dir, recursive = TRUE)
+  dir <- local_dir(env)
+  file.copy(definitions_dir, dir, recursive = TRUE)
+  dir <- file.path(dir, "definitions")
   root <- file.path(dir, "storage-policy")
   dir.create(file.path(root, "2"))
   file.copy(file.path(root, "1", "garmin"), file.path(root, "2"), recursive = TRUE)

@@ -1,7 +1,7 @@
 # Development commands. Run "make" to list them.
 .DEFAULT_GOAL := help
 .PHONY: help prereqs setup db-init backend frontend dev test test-backend \
-	test-frontend test-e2e typecheck lint lint-backend lint-frontend contract build audit check screenshots
+	test-frontend test-e2e typecheck lint lint-backend lint-frontend contract measurements build audit check screenshots
 
 help: ## List commands
 	@awk -F ':.*## ' '/^[a-z0-9-]+:.*## /{printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -49,6 +49,9 @@ lint-frontend: ## Lint TypeScript
 
 contract: ## Validate the OpenAPI document and the types generated from it
 	cd frontend && npm run api:lint && npm run api:check
+
+measurements: ## Generate docs/database/measurements.md from the dictionary
+	cd backend && Rscript tests/measurements.R
 
 build: ## Build the frontend for production
 	cd frontend && npm run build

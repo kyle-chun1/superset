@@ -3,6 +3,11 @@ M2_2_TABLES <- c(
   "meta_deletion_suppressions", "raw_records", "raw_record_revisions", "raw_retrievals",
   "raw_validations", "raw_validation_issues"
 )
+M2_3_TABLES <- c(
+  "meta_metrics", "core_observations", "core_observation_versions", "core_observation_lineage",
+  "core_measurement_status", "core_activities", "core_running_activities", "core_daily_health",
+  "core_sleep_sessions", "core_body_measurements"
+)
 
 test_that("a clean database initializes and records its migrations", {
   config <- test_config(local_dir())
@@ -10,7 +15,8 @@ test_that("a clean database initializes and records its migrations", {
   expect_equal(applied, read_migrations(migrations_dir)$name)
 
   with_database(config$db_path, function(con) {
-    expect_equal(table_names(con), sort(c("app_metadata", "schema_migrations", M2_2_TABLES)))
+    expected <- c("app_metadata", "schema_migrations", M2_2_TABLES, M2_3_TABLES)
+    expect_equal(table_names(con), sort(expected))
     recorded <- DBI::dbGetQuery(con, "SELECT * FROM schema_migrations")
     expect_equal(recorded$version, seq_along(applied))
     expect_match(recorded$applied_at, "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")

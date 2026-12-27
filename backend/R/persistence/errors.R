@@ -8,6 +8,7 @@ INGEST_ERRORS <- list(
   definition_invalid = "A definition file is missing or invalid.",
   definition_changed = "A definition that was already used has changed. Add a new version.",
   unsupported_value = "A value cannot be written without loss.",
+  stale_input = "The source records kept changing. Nothing was saved.",
   batch_not_running = "The batch is not running.",
   batch_already_running = "Another batch of this kind is running.",
   database_busy = "The database stayed busy. Nothing was saved.",

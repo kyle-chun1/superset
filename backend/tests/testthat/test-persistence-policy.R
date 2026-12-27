@@ -29,9 +29,8 @@ test_that("version 1 is exactly the list the owner approved", {
 
 test_that("a definition that has processed data is not edited", {
   # Change these hashes only together with a new version folder.
-  versions <- list(privacy_policy = "1")
   expect_equal(
-    definitions_sha256(definitions_dir, versions),
+    definitions_sha256(definitions_dir, "storage-policy/1"),
     "fe415ca5633728e05c5225236987b7d738edb42b79542df2f30fa4850dee1820"
   )
 })
