@@ -199,7 +199,7 @@ erDiagram
 and says which paths mean the same.
 
 1. Only one has the value: use it.
-2. Both have it and agree within the dictionary's tolerance: use the first.
+2. Both have it, and they are equal after conversion: use it.
 3. They disagree: `NULL`, `unresolved`, reason `source_disagreement`. Both values stay in the raw layer. This is the
    owner's decision [OD-06](open-decisions.md#od-06). Reading the older form again belongs to M2.5.
 4. The dictionary has not confirmed that both mean the same: treat only the first path as the source.
