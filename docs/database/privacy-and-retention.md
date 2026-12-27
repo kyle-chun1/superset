@@ -27,13 +27,15 @@ memory and **not** for storage. Storage uses a second, stricter filter:
   element is filtered.
 - Anything not listed is dropped, including new fields from Garmin. Only their **number** is recorded, never their
   names, because a name can itself be private.
+- A value of the wrong type is dropped, and the path and a code are recorded. Two details: a number written as text is
+  kept, because it can be repaired, and a date or time field keeps a wrong date but no words.
 - To find out about new fields, the owner can run the live check, which prints documented names only.
 - The present filter stays as a second barrier.
 
 ### Fields, version 1
 
-**Approved by the owner, December 2026 (OD-01).** This approves the list and not storage itself, which needs M2.2
-and an authorized import. A field can be added or removed only with the owner's approval and a new version.
+**Approved by the owner, December 2026 (OD-01).** This approves the list and not storage itself, which needs an
+authorized import. The machine-readable form is `backend/definitions/storage-policy/1/`, and a test compares both. A field can be added or removed only with the owner's approval and a new version.
 
 Every path below was checked against Garmin's OpenAPI document 1.0.0. Being listed means "may be kept as
 Garmin sent it". It does not mean its unit is settled.

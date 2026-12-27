@@ -46,8 +46,8 @@ To be set with evidence by the owning milestone. Each needs a test that exceeds 
 
 | Limit | Starting point | Milestone |
 |---|---|---|
-| Answer size | 10 MB, exists in the adapter | M2.2 |
-| Payload of one record | To propose | M2.2 |
+| Answer | 10 MB, 32 levels, 64 characters in one number. Built, with a test for each | M2.2 |
+| Payload of one record | 64 KB after filtering, 12 levels, 2,000 members, 10,000 characters in one text. Built, with a test for each | M2.2 |
 | Rows of samples in one transaction | One activity | M2.4 |
 | Packed, unpacked size and entries of an archive | To propose | M2.4 |
 | Requests and total time of a synchronization | From Garmin's documents, careful by default. **Not** the live check's 7 days | M2.5 |
@@ -88,16 +88,18 @@ checksums, refusal of changed or unknown files, a foreign key check and no downg
 |---|---|
 | Sequential, versioned, checksum, time | Exists. The checksum is MD5, which is enough to notice an accidental edit. Changing it would touch the applied record, for little benefit |
 | Fresh database and upgrade | Exists. New domain tables start with `0002` and build on `0001` |
-| Verified copy before migration | **To build in M2.2.** Before each upgrade of a database with data: check, `VACUUM INTO` a private file, check that |
-| Check afterwards | Foreign keys exist. Add `PRAGMA integrity_check` |
-| Automatic migration at start | Exists in development. **Must take the copy first** once real data exists. Production already requires a deliberate step |
+| Verified copy before migration | Built in M2.2, `R/database/backup.R`. Before each upgrade of a database with data: check, `VACUUM INTO` a private file, check that |
+| Check afterwards | Built: integrity, foreign keys, and unchanged row counts of every existing table, before the commit |
+| Automatic migration at start | Exists in development. It takes the copy first. Production already requires a deliberate step |
 | Rebuilding a table | **Not supported.** SQLite needs foreign keys off to change a `CHECK` or key of a parent table, and that setting cannot change inside a transaction. Add support when first needed |
 | Older application, newer database | Exists: refused |
 | Failure | Rolled back, not recorded |
 | Successful but wrong | Restore the copy. No reverse migration |
 | Destructive step | Needs the owner's review of that file |
 
-`test-migrations.R` expects exactly two tables, so M2.2 must update it.
+The copies are in `migration-copies/` beside the database, readable only by the owner. **They are not encrypted and
+not a backup**, and nothing deletes them yet. Before real data is stored, M2.6 must decide how long they stay, because
+a deleted record survives in them.
 
 ## Backup
 

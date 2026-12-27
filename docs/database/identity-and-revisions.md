@@ -117,6 +117,11 @@ get the same hash.
 | Repeated names | The whole record is quarantined. The parser keeps both, so the check must look for them. The payload saved keeps only identity |
 | Depth and size | Limited. A record beyond the limit is refused |
 
+Built in `R/persistence/json.R`. The parser of `jsonlite` would silently cut text at a null character, replace half of a
+surrogate pair, and accept comments. Such an answer is refused before parsing. An identifier written as the number
+2^53 is refused too, because the parser returns the same value for a rounded neighbor. From 2^53 + 1 on it returns
+exact text.
+
 Limit: a number is kept as a double, as the adapter receives it. Digits beyond that precision in Garmin's
 text are already lost.
 
@@ -125,8 +130,7 @@ A new version of the serializer never rewrites old rows. Hashes are compared onl
 ## Hashing
 
 SHA-256 of the serialized bytes, **after** privacy filtering. The stored text gives the same bytes, so the hash
-can be checked at any time. `openssl` provides it. That package is already locked as part of httr2, and M2.2
-would declare it as a direct dependency. R 4.4 has no SHA-256 of its own.
+can be checked at any time. `openssl` provides it, declared as a direct dependency. R 4.4 has no SHA-256 of its own.
 
 A hash detects change and damage. It is not encryption and gives no privacy: someone can guess a value and
 compare. Nothing unfiltered is ever hashed for storage.
