@@ -10,12 +10,12 @@ approval. **"Evidence"** waits for real data.
 
 ### OD-01
 
-**What may be stored: the field list, version 1.** Policy. **Before M2.2.**
+**Decided. What may be stored: the field list, version 1.** The owner approved the proposal below as it stands, in
+December 2026.
 
 - **Why:** everything not listed is lost unless it is read again. Everything listed is kept indefinitely.
-- **Proposal:** the [195 paths](privacy-and-retention.md#proposed-fields-version-1-owner). Look especially at what is left
-  out: split summaries, blood oxygen and hydration by day, sleep notes, Body Battery events.
-- **Alternatives:** a shorter list of only what M3 needs, or adding split summaries.
+- **Proposal:** the [195 paths](privacy-and-retention.md#fields-version-1). Left out, among others: split summaries, blood oxygen and hydration by day, sleep notes, Body Battery events.
+- **Alternatives not taken:** a shorter list of only what M3 needs, or adding split summaries.
 - **Risk:** too short means reading history again. Too long keeps data without a use.
 
 ### OD-02

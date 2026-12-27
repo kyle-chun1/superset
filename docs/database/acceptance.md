@@ -6,7 +6,7 @@ Part of the [proposed database design](../data-model.md). Nothing here authorize
 
 **Boundary proposed for M2.2. The owner and Yakul write the actual specification.**
 
-**Needed first:** approval of this design, and owner decisions OD-01 and OD-03.
+**Needed first:** approval of this design, and owner decision OD-03. OD-01, the field list, is approved.
 
 | Part | Content |
 |---|---|
