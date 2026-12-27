@@ -50,7 +50,10 @@ approval before it is built. It is proposed and in review.
 | `definitions/` | Versioned rules as data. A version that was used is never edited |
 | `R/analytics/` (*planned, M5*) | Statistical functions that take data and return results, with no HTTP or SQL |
 | `R/integrations/garmin/` | Garmin adapter, below |
+| `R/recordings/` | Original activity files: private folder, decoding process, and the owner's check |
+| `decoder/` | JavaScript that reads one archive and its FIT files in a restricted process ([decision 9](decisions/0009-fit-decoder.md)) |
 | `garmin_check.R` | Live check for the owner to run, with at most 7 days of history |
+| `garmin_fit_check.R` | Live check of at most three original files, for the owner to run ([guide](integrations/garmin-files.md)) |
 
 Requests open their own database connection and always close it.
 
@@ -67,6 +70,7 @@ settings ─> key file ─> token manager ─> transport ─> operations ─> so
 | `transport.R` | One HTTPS request to one fixed host, time and size limits, retries |
 | `client.R` | Adds the token, replays once after a 401, parses JSON |
 | `operations.R` | The documented routes, date and paging rules |
+| `files.R` | The one route for original files. Never retried |
 | `records.R` | Removes location and identity, validates, records provenance |
 | `errors.R` | The fixed list of failures and their safe messages |
 | `status.R` | What Settings may show |

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### M2.4a Original activity files: check for the owner
+
+Tested with synthetic files only. No original file has been downloaded, and nothing is stored.
+
+- `backend/garmin_fit_check.R` inspects at most three original files, prints counts and field names, and deletes them.
+- Downloads go to a private file, with limits on size and time, and are never repeated.
+- Archives are checked before unpacking. FIT files are decoded in a restricted process with limits on memory and time.
+- New dependency: `fit-file-parser` 7.2.0, provisional ([decision 9](docs/decisions/0009-fit-decoder.md)).
+- The backend now needs Node.js for this check, and `make setup` installs the decoder.
+
 ### M2.3 Canonical normalization
 
 Tested with synthetic records only.

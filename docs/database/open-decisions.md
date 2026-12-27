@@ -70,7 +70,8 @@ authorization of M2.3.
 
 ### OD-07
 
-**Keeping decoded samples twice.** Policy on storage. Before M2.4.
+**Decided. Decoded samples are kept twice.** The owner approved the proposal below in the M2.4 specification, December 2026.
+Which fields may be kept is a separate approval, after the check of real files.
 
 - **Why:** the original file is deleted, so canonical rows alone could not be corrected if a unit was wrong.
 - **Proposal:** a compressed filtered copy in the raw layer beside the rows. About 20% more space in a small synthetic trial.
@@ -114,8 +115,8 @@ authorization of M2.3.
 | OD-27 | Units: daily energy, respiration, HRV, VO₂ max, training load, vertical ratio, body composition | No canonical column until settled | Comparison with Garmin's display by the owner, or official text. M2.3 left all of them without a column | M2.6 |
 | OD-28 | Sleep: time format, dates, naps, whether stages add up | Table may change | One real record | When available |
 | OD-29 | HRV and weight: identity, method, measured or typed | Same | One real record of each | When available |
-| OD-30 | Original file: format, size, units, laps, sample times | All of M2.4 | Authorized download | M2.4 |
-| OD-31 | FIT parser: options, license, safety, profile version | Trust in samples | Trial with synthetic and authorized files | M2.4 |
+| OD-30 | Original file: format, size, units, laps, sample times | All of M2.4 | **Authorized, not done yet:** the owner checks up to three past activities with [this tool](../integrations/garmin-files.md) | M2.4 |
+| OD-31 | FIT parser: options, license, safety, profile version | Trust in samples | **Provisional choice** from synthetic files, [decision 9](../decisions/0009-fit-decoder.md). Final after OD-30 | M2.4 |
 | OD-32 | Largest page, retention at Garmin, rate limits | Backfill and budget | Official text first, then careful authorized reads | M2.5 |
 
 **Real data is needed to settle most of these.** M2.3 was built and tested with synthetic records, and

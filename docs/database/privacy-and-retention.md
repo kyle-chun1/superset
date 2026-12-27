@@ -298,13 +298,13 @@ reproducibility. Step 2 needs the owner's confirmation each time.
 
 ## Original files and FIT
 
-M2.4 investigates the download. The boundary is fixed now.
+M2.4 investigates the download. No file has been downloaded and no decoded value is stored yet.
 
 **While processing:** memory or a private temporary folder (mode 700, files 600), outside backups and logs. Limits on
 packed size, unpacked size and number of entries, checked before unpacking. Entry names are never used as paths.
 Links are refused. The format is checked before parsing. The parser runs with time and memory limits. Files are
-deleted on success and on failure, and a cleanup at the start removes leftovers of a crash. M2.4 proposes the
-numbers.
+deleted on success and on failure, and a cleanup at the start removes leftovers of a crash. This is built, and the
+numbers are in [original activity files](../integrations/garmin-files.md#limits).
 
 **Kept afterwards:** only allowlisted decoded values, and provenance: activity, operation, retrieval time, parser
 and FIT profile versions, decoding status, and policy and normalization versions.

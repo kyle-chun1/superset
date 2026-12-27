@@ -7,9 +7,9 @@ garmin_status <- function(config, source_root) {
   } else if (!config$enabled) {
     "disabled"
   } else {
-    switch(garmin_key_file_problem(config$key_file, source_root) %||% "none",
-      credential_missing = "not_configured",
-      credential_invalid = "configuration_invalid",
+    switch(private_file_problem(config$key_file, source_root, GARMIN_KEY_MAX_BYTES) %||% "none",
+      missing = "not_configured",
+      invalid = "configuration_invalid",
       none = "live_unverified"
     )
   }

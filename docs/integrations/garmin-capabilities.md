@@ -179,9 +179,9 @@ the limits of the check stay as they are.
 
 ## Original files and FIT
 
-Nothing has been downloaded, no parser is installed, and none is chosen. The download route is
-documented, but not that it works here, that the file is a FIT file, or what it holds. M2.4 must
-establish:
+Nothing has been downloaded. A bounded download, a provisional decoder and a check for the owner are
+[built and tested with synthetic files](garmin-files.md). The route is documented, but not that it works
+here, that the file is a FIT file, or what it holds. The owner's check must establish:
 
 - **Download:** response, largest compressed and unpacked size, number and paths of files inside.
 - **Decoding:** real format, FIT version, parser options, license and upkeep, damaged files.
