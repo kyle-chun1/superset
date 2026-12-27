@@ -6,12 +6,10 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Current milestone: M1.3, live Garmin acceptance.** The owner has read real activities and daily
-summaries through the adapter. The closeout, M1.3b, is in review. Next is M2, the database, which
-starts with a design for the owner's approval (M2.1). See the [roadmap](docs/roadmap.md).
-
-Before M1.3 closes, the owner still has to state that this use fits Garmin's terms, and accept the
-milestone. See [M1.3 progress](docs/milestones/m1.3-progress.md).
+**Current milestone: M2.1, database design.** A [proposal](docs/data-model.md#proposed-design-m21-not-built) is
+in review. No table has been built from it. M1.3, live Garmin acceptance, is
+[complete](docs/milestones/m1.3-progress.md): the owner has read real activities and daily summaries through
+the adapter. See the [roadmap](docs/roadmap.md).
 
 ## What works today
 
@@ -24,7 +22,7 @@ milestone. See [M1.3 progress](docs/milestones/m1.3-progress.md).
 | Running, Strength, Recovery, Body, Nutrition, Schedule, Analytics | Not built, pages describe the plan |
 | Garmin adapter | Built and tested with **synthetic responses only**, off by default |
 | Garmin live access | All six reads succeeded in the owner's check. Real activities and daily summaries seen. **Sleep, HRV and weight were empty** |
-| Garmin import and storage | Not built |
+| Garmin import and storage | Not built. Design in review |
 | Google Calendar | Not connected |
 | Login, HTTPS, deployment, backups | Not built |
 

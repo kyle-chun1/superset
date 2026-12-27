@@ -1,0 +1,131 @@
+# Open decisions
+
+What the 27 approved decisions leave open. None of them is reopened here. Part of the
+[proposed database design](../data-model.md).
+
+**"Policy"** needs the owner. **"Technical"** is an implementation choice that comes with the design's
+approval. **"Evidence"** waits for real data.
+
+## For the owner
+
+### OD-01
+
+**Decided. What may be stored: the field list, version 1.** The owner approved the proposal below as it stands, in
+December 2026.
+
+- **Why:** everything not listed is lost unless it is read again. Everything listed is kept indefinitely.
+- **Proposal:** the [195 paths](privacy-and-retention.md#fields-version-1). Left out, among others: split summaries, blood oxygen and hydration by day, sleep notes, Body Battery events.
+- **Alternatives not taken:** a shorter list of only what M3 needs, or adding split summaries.
+- **Risk:** too short means reading history again. Too long keeps data without a use.
+
+### OD-02
+
+**Deleted data in backups.** Policy. Before M2.6.
+
+- **Why:** 90 days of backups and immediate permanent deletion [cannot both hold](privacy-and-retention.md#backups-and-deletion-owner).
+- **Proposal:** normally let backups expire, never restore deleted items, and offer "purge now", which destroys older backups.
+- **Alternatives:** always purge, or rewrite every backup.
+- **Risk:** expiry leaves an encrypted copy for up to 90 days. Purging loses recovery points.
+
+### OD-03
+
+**Decided. The trace that prevents re-import.** The owner approved the proposal below in December 2026.
+
+- **Why:** without a trace, deleted items return at the next synchronization.
+- **Proposal:** a [plain identity key](privacy-and-retention.md#preventing-re-import) until the owner removes it.
+- **Alternatives not taken:** a keyed hash, or no trace and a warning.
+- **Risk:** the plain key shows that something was deleted on a date. A lost secret would bring data back.
+
+### OD-04
+
+**Removing a field from history when the policy becomes stricter.** Policy. Before M2.6.
+
+- **Why:** it alters revision history, which is otherwise permanent.
+- **Proposal:** [redact](privacy-and-retention.md#removing-a-field) stored copies, with the owner's confirmation each time.
+- **Alternative:** apply only to new data.
+- **Risk:** older results can no longer be reproduced, or a field stays that the policy forbids.
+
+### OD-05
+
+**Backup encryption, keys and place.** Policy. Before M2.6.
+
+- **Why:** a lost key loses every backup. The second disk must be the owner's choice.
+- **Proposal:** [`age` with two keys](operations-and-recovery.md#keys-owner), and a second physical disk that the owner names.
+- **Alternatives:** restic, or a single key held only by the owner, which ends automatic checking of encrypted copies.
+- **Needs:** knowledge of the server's disks.
+
+### OD-06
+
+**When Garmin's two forms of one activity disagree.** Policy, because it affects statistics. Before M2.3.
+
+- **Why:** taking the latest or the detail silently could be wrong.
+- **Proposal:** read again. If they still disagree, the value is `NULL`, marked `unresolved`, and both stay in the raw layer.
+- **Alternative:** use the detail and mark it. Fewer gaps, but a doubtful value could enter statistics.
+- **Needs:** how often it happens in real records.
+
+### OD-07
+
+**Keeping decoded samples twice.** Policy on storage. Before M2.4.
+
+- **Why:** the original file is deleted, so canonical rows alone could not be corrected if a unit was wrong.
+- **Proposal:** a compressed filtered copy in the raw layer beside the rows. About 20% more space in a small synthetic trial.
+- **Alternative:** rows only. Simpler, but a normalization error could be permanent.
+
+### OD-08
+
+**Manual entries without a raw copy.** Architecture. Before M4.
+
+- **Why:** the approved flow goes from raw to canonical. For something typed into Superset, a raw copy would repeat the entry.
+- **Proposal:** their full history is in `core_observation_versions`, and the raw layer is for outside sources.
+- **Alternative:** a raw record for each entry. Uniform, but doubles the write path.
+
+## Technical, approved with the design
+
+| ID | Question | Proposal | Alternative and risk | Milestone |
+|---|---|---|---|---|
+| OD-09 | Instants | Text, whole seconds, with `Z`. Exact, readable, sorts correctly, matches existing tables | Integer milliseconds are smaller, but RSQLite returns them as `integer64`, which R and JSON handle badly. Mixing whole and fractional seconds in text sorts wrongly, so fractions stay raw | M2.2 |
+| OD-10 | Sample times | Integer milliseconds from a stated base | Text would add about 20 bytes to 20 million rows | M2.4 |
+| OD-11 | Source names | Local names, no account identifier | An account hash would detect a changed account, but stores identity | M2.2 |
+| OD-12 | Revisions | Occurrences with inline payload. Moving pointer | Separate content table saves little | M2.2 |
+| OD-13 | Serializer | Own restricted one, 1 version | A JavaScript engine for RFC 8785 is a heavy dependency. `jsonlite` loses digits | M2.2 |
+| OD-14 | Rules used | One row for each combination of versions | Five columns on every row | M2.2 |
+| OD-15 | Lineage | Record level, exceptions by field | Field level for all: millions of rows without a use | M2.3 |
+| OD-16 | References to any observation | A parent table with real foreign keys | Table name and number, which SQLite cannot check | M2.3 |
+| OD-17 | Exact inputs of statistics | Snapshot of each version | Rerunning old code, which may no longer run | M2.3 |
+| OD-18 | Definition files | JSON, one folder for each version | YAML adds a dependency | M2.2, M2.3 |
+| OD-19 | Unknown fields | Count only. The owner's check shows documented names | Saving names could save private text | M2.2 |
+| OD-20 | Ordinary absence | `NULL` without a row | A row for each absent field hides the exceptions | M2.3 |
+| OD-21 | Names of existing tables | Keep them | Renaming for uniformity risks the migration history | M2.2 |
+| OD-22 | Performance measure | p95 of warm queries, 200 repetitions | Median hides slow cases | M2.6 |
+
+## Waiting for evidence
+
+| ID | Question | Why it matters | Evidence needed | Milestone |
+|---|---|---|---|---|
+| OD-23 | Is `activityId` stable after an edit? | Otherwise duplicates | Owner edits an activity and reads it before and after | M2.5 |
+| OD-24 | Does the daily `uuid` change on recalculation? | Could become a better key | Two reads of a recent day | M2.5 |
+| OD-25 | Does every change move `lastUpdateDate`? | Finding changes cheaply | Same as OD-23 | M2.5 |
+| OD-26 | Do list and detail agree, and how closely? | Precedence and tolerance | Real pairs | M2.3 |
+| OD-27 | Units: daily energy, respiration, HRV, VO₂ max, training load, vertical ratio, body composition | No canonical column until settled | Comparison with Garmin's display by the owner, or official text | M2.3 |
+| OD-28 | Sleep: time format, dates, naps, whether stages add up | Table may change | One real record | When available |
+| OD-29 | HRV and weight: identity, method, measured or typed | Same | One real record of each | When available |
+| OD-30 | Original file: format, size, units, laps, sample times | All of M2.4 | Authorized download | M2.4 |
+| OD-31 | FIT parser: options, license, safety, profile version | Trust in samples | Trial with synthetic and authorized files | M2.4 |
+| OD-32 | Largest page, retention at Garmin, rate limits | Backfill and budget | Official text first, then careful authorized reads | M2.5 |
+
+**Real data is needed to settle most of these.** M2.3 can be built and tested with synthetic records, but
+its units and precedence stay `documented`, not `verified`, until the owner authorizes a comparison.
+
+## Tensions between approved rules
+
+| Rules | Tension | Handling |
+|---|---|---|
+| E3 deletion, F3 backups | A backup outlives a deletion | **OD-02** |
+| E3 deletion, E1 privacy | Preventing re-import needs a trace | Plain trace, approved in **OD-03** |
+| B3 full history, E1 stricter policy | Old revisions may hold a field no longer allowed | **OD-04** |
+| F3 encryption with separate keys, F3 automatic checks | Checking needs a key | Two keys, **OD-05** |
+| D5 keep the source, E1 allowlist | A value of the wrong type could hold anything | Privacy first: not stored, only the issue |
+| E2 delete files, B3 reprocessing | A better parser needs the file again | Accepted by E2. Stated in the design |
+| A3 raw to canonical, manual entries | No outside source | **OD-08** |
+
+None of them blocks the design. The approved order of priorities and OD-03 decide all but OD-02, OD-04, OD-05 and OD-08.

@@ -1,8 +1,8 @@
 # Requirements
 
 The full approved texts are the [M1.1](milestones/m1.1-specification.md),
-[M1.2](milestones/m1.2-specification.md), [M1.3a](milestones/m1.3a-specification.md) and
-[M1.3b](milestones/m1.3b-specification.md) specifications. This page is the working summary.
+[M1.2](milestones/m1.2-specification.md), [M1.3a](milestones/m1.3a-specification.md),
+[M1.3b](milestones/m1.3b-specification.md) and [M2.1](milestones/m2.1-specification.md) specifications. This page is the working summary.
 
 ## Product scope
 
@@ -42,13 +42,16 @@ See the [roadmap](roadmap.md).
 
 ## Data policies approved for M2
 
-They do not permit storage before M2 is authorized.
+They do not permit storage before it is authorized. The 27 approved database decisions are in
+[decision 8](decisions/0008-database-architecture.md).
 
 - Keep private activity names and descriptions. Do not keep GPS by default.
 - Exclude the owner's profile, other people's comments and likes, and identity fields that no
   approved feature needs.
 - No outside analytics or AI processing of private fitness data.
-- Prioritize investigating original activity files and FIT decoding.
+- Store only fields on an allowlist, checked by full path.
+- Prioritize investigating original activity files and FIT decoding. Delete the files after processing.
+- Keep data indefinitely, with deletion by the owner. Keep logs 30 days and backups 90 days.
 - Data rules, such as provenance and missing values, are in the [data model](data-model.md#rules-for-m2).
 
 ## Non-goals
