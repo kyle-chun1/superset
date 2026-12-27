@@ -1,8 +1,8 @@
 # Original activity files
 
-**Status: built and tested with synthetic files. No original file has been downloaded.** The next step is a check
-that only the owner runs, on at most three past activities. Why it is built this way is in
-[decision 9](../decisions/0009-fit-decoder.md).
+**Status: built, and used once by the owner on three past activities** ([result](../milestones/m2.4b-report.md)). That
+authorization is used up, so **do not run `--live` again without a new one**. Nothing is stored. Why it is built this way is
+in [decision 9](../decisions/0009-fit-decoder.md), and what may be stored is [proposed here](../database/fit-recordings.md).
 
 ## What Garmin documents
 
@@ -116,6 +116,10 @@ Activities are called "Activity 1" to "Activity 3", in the order of the list.
 - **Never printed:** a measurement, a time or date, a place, a name, an identifier, a file name, a hash, the name of an
   unknown or developer field, or a message from Garmin or a library.
 
+For laps and sessions, `samples` counts how many samples lie `in_one`, `in_several`, `at_an_edge` (within a second of a start
+or end) or `outside`. `summaries_first` tells whether they come before the samples in the file, and `message_time_agrees_with` what
+the times of their messages match.
+
 `needs_attention` is true if an activity was not read or a temporary file remained. Outcomes other than `ok`:
 
 | Outcome | Meaning |
@@ -138,5 +142,7 @@ and unit. Its version is 21.171.
   apart from one that is there without a value.
 - Scale and offset are applied once.
 - Laps come only from lap messages. Nothing is calculated from distance.
+- A lap or session ends at its **start plus elapsed time**, [as Garmin states](../database/fit-recordings.md#where-a-lap-ends).
+  The time of its message is only when it was written.
 - Units are **documented** by the FIT profile. Synthetic files show that the arithmetic is right. They cannot show that a
   device follows the profile.

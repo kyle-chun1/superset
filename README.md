@@ -6,8 +6,8 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Current milestone: M2.4, original activity files.** A [check for the owner](docs/integrations/garmin-files.md) is built and
-tested with synthetic files. No real file has been downloaded and no real record is stored. See the [roadmap](docs/roadmap.md).
+**Current milestone: M2.4, original activity files.** The owner checked three real files, which were deleted, and a
+[proposal for storage](docs/database/fit-recordings.md) waits for approval. No real record is stored. See the [roadmap](docs/roadmap.md).
 
 ## What works today
 

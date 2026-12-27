@@ -1,7 +1,7 @@
 # 9. FIT decoder
 
-**Status:** Provisional, December 27, 2026. Settles OD-31 for the check of real files. It becomes final only after the
-owner's check and the review that follows it.
+**Status:** Provisional, December 27, 2026. The decoder read all three files of the owner's check, and the
+[M2.4b report](../milestones/m2.4b-report.md) recommends making it final. That needs the owner's approval.
 
 **Context.** Original files should be FIT files inside a ZIP archive. They are untrusted input, contain location and
 identity, and must be decoded without exhausting the owner's computer. The owner prefers R where it fits, and does not
@@ -79,3 +79,4 @@ The R packages are still not checked for known vulnerabilities, as before.
 
 **Consequences.** A new version of the parser or the field table needs the same tests again. The table comes from fitdecode
 and agrees with two independent tables on every scale and offset they share. A field newer than 21.171 is counted as unknown.
+The owner's files use profile 21.186. Every field in our table is the same in 21.171, 21.188, 21.195 and 21.223.

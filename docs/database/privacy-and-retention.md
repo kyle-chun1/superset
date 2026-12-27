@@ -298,7 +298,8 @@ reproducibility. Step 2 needs the owner's confirmation each time.
 
 ## Original files and FIT
 
-M2.4 investigates the download. No file has been downloaded and no decoded value is stored yet.
+The owner has checked three files, which were deleted. No decoded value is stored yet. Which ones may be is
+[proposed](fit-recordings.md#storage-policy-for-fit-version-1) and needs approval.
 
 **While processing:** memory or a private temporary folder (mode 700, files 600), outside backups and logs. Limits on
 packed size, unpacked size and number of entries, checked before unpacking. Entry names are never used as paths.

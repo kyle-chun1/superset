@@ -179,9 +179,8 @@ the limits of the check stay as they are.
 
 ## Original files and FIT
 
-Nothing has been downloaded. A bounded download, a provisional decoder and a check for the owner are
-[built and tested with synthetic files](garmin-files.md). The route is documented, but not that it works
-here, that the file is a FIT file, or what it holds. The owner's check must establish:
+The owner checked three past activities with a [bounded tool](garmin-files.md). The route works, and each download
+held one readable FIT recording. The [report](../milestones/m2.4b-report.md) says what is known and what is not. The questions were:
 
 - **Download:** response, largest compressed and unpacked size, number and paths of files inside.
 - **Decoding:** real format, FIT version, parser options, license and upkeep, damaged files.

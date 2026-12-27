@@ -21,6 +21,7 @@ authorization.
 | Document | Answers |
 |---|---|
 | [Schema](database/schema.md) | Which tables, columns, constraints and indexes? |
+| [Samples and laps](database/fit-recordings.md) | **Proposed:** which FIT fields may be stored, and what do they mean? |
 | [Identity and revisions](database/identity-and-revisions.md) | What is the same record? How are changes, hashes, batches and lineage kept? |
 | [Measurement dictionary](database/measurement-dictionary.md) | What does a value mean? What if it is missing or invalid? |
 | [Privacy and retention](database/privacy-and-retention.md) | What may be stored? How is it deleted? |

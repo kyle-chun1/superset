@@ -226,6 +226,7 @@ CREATE TABLE raw_validation_issues (
 ) STRICT, WITHOUT ROWID;
 
 -- M2.4. Samples and laps decoded from one original file, after privacy filtering.
+-- Changes to this and the core_activity_ tables below are proposed in fit-recordings.md.
 CREATE TABLE raw_sample_blocks (
   raw_revision_id  INTEGER NOT NULL REFERENCES raw_record_revisions ON DELETE CASCADE, -- [P]
   block_kind       TEXT NOT NULL CHECK (block_kind IN ('samples', 'laps')),            -- [P]

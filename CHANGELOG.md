@@ -2,9 +2,18 @@
 
 ## Unreleased
 
+### M2.4b Check of real files
+
+The owner checked three past activities. The files were deleted and nothing is stored.
+
+- Fixed: samples were reported outside their laps and sessions, because the time of a summary message was taken as its
+  end. The end is now start plus elapsed time, Garmin's own rule. Confirmed with synthetic files only.
+- The check reports whether summaries come first in a file and what their message times agree with.
+- Proposed, not approved: [which FIT fields may be stored](docs/database/fit-recordings.md).
+
 ### M2.4a Original activity files: check for the owner
 
-Tested with synthetic files only. No original file has been downloaded, and nothing is stored.
+Tested with synthetic files only.
 
 - `backend/garmin_fit_check.R` inspects at most three original files, prints counts and field names, and deletes them.
 - Downloads go to a private file, with limits on size and time, and are never repeated.
