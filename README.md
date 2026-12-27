@@ -113,3 +113,9 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
 - CI does not check R packages for known vulnerabilities, because the available tool needs
   a third-party account.
 - Browser tests cover Chromium only.
+
+## Acknowledgment
+
+Superset is developed and maintained by Kyle Chun using an AI-assisted engineering workflow involving
+ChatGPT, Claude Code, and OpenAI Codex. Architectural decisions and milestone acceptance remain under
+the owner's control.
