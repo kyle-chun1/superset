@@ -41,7 +41,8 @@ VALIDATION_RULES <- list(
   finite = function(x) is.finite(x),
   not_negative = function(x) x >= 0,
   positive = function(x) x > 0,
-  whole = function(x) x == floor(x),
+  # Up to the largest number that a double counts exactly.
+  whole = function(x) x == floor(x) && abs(x) < 2^53,
   not_empty = function(x) nzchar(x),
   known_zone = function(x) x %in% OlsonNames()
 )

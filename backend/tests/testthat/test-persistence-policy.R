@@ -109,6 +109,8 @@ test_that("a date or time field keeps a wrong date but no words", {
   expect_equal(kept("2030-02-30"), '{"calendarDate":"2030-02-30"}')
   expect_equal(kept("PRIVATE"), "{}")
   expect_equal(kept("2030-01-01 PRIVATE"), "{}")
+  expect_equal(kept("40.712776, -74.005974"), "{}")
+  expect_equal(kept("1893499200000"), '{"calendarDate":"1893499200000"}')
   listed <- unlist(lapply(unname(policy), function(p) names(p$fields)[p$fields == "text"]))
   expect_setequal(unique(sub("^.*[.]", "", grep(TIME_FIELDS, listed, value = TRUE))), c(
     "calendarDate", "startTimeLocal", "startTimeGMT", "endTimeGMT", "lastUpdateDate",

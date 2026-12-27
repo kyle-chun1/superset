@@ -1,6 +1,7 @@
 -- Canonical observations and measurement metadata (M2.3).
 -- The design is in docs/database/schema.md. Left out until a source or a unit exists:
 -- core_hrv_daily, the provider's sleep score, and the manual columns of body measurements.
+-- An activity's local start may be empty: two forms of it can disagree (OD-06).
 
 -- Loaded from the measurement dictionary. Lets other tables name a metric with a foreign key.
 CREATE TABLE meta_metrics (
@@ -78,8 +79,8 @@ CREATE TABLE core_activities (
   description        TEXT,  -- private
   start_utc          TEXT CHECK (start_utc IS strftime('%Y-%m-%dT%H:%M:%SZ', start_utc)),
   end_utc            TEXT CHECK (end_utc IS strftime('%Y-%m-%dT%H:%M:%SZ', end_utc)),
-  start_local        TEXT NOT NULL CHECK (start_local IS strftime('%Y-%m-%dT%H:%M:%S', start_local)),
-  local_date         TEXT NOT NULL CHECK (local_date = substr(start_local, 1, 10)),
+  start_local        TEXT CHECK (start_local IS strftime('%Y-%m-%dT%H:%M:%S', start_local)),
+  local_date         TEXT CHECK (local_date IS substr(start_local, 1, 10)),
   time_zone          TEXT,  -- IANA name
   utc_offset_s       INTEGER CHECK (utc_offset_s BETWEEN -86400 AND 86400),
   zone_basis         TEXT NOT NULL CHECK (zone_basis IN

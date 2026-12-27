@@ -44,6 +44,8 @@ normalize_entities <- function(con, rules, entities) {
 }
 
 normalize_observation <- function(con, rules, entity) {
+  # The other form of an activity may still have results of older rules only.
+  revalidate_revisions(con, rules, entity)
   for (attempt in seq_len(NORMALIZATION_ATTEMPTS)) {
     inputs <- usable_revisions(con, rules, entity)
     if (nrow(inputs) == 0) {
@@ -121,12 +123,12 @@ save_interpretation <- function(con, rules, entity, inputs, result) {
     cause <- "initial"
   } else {
     observation_id <- current$observation_id
-    used <- db_query(
-      con, "SELECT raw_revision_id AS id FROM core_observation_lineage
-            WHERE observation_version_id = ?", current$observation_version_id
-    )$id
-    # With both a new revision and new rules, the revision is named.
-    cause <- if (setequal(used, inputs$raw_revision_id)) "rules_changed" else "source_revision"
+    same_rules <- current$pipeline_version_id == pipeline
+    cause <- if (!same_rules && rules_explain_change(con, rules, entity, current, snapshot)) {
+      "rules_changed"
+    } else {
+      "source_revision"
+    }
   }
   version_id <- db_query(
     con, "INSERT INTO core_observation_versions
@@ -146,9 +148,29 @@ save_interpretation <- function(con, rules, entity, inputs, result) {
   if (nrow(current) == 0) "created" else "changed"
 }
 
+# Would the new rules give the new result from the old revisions alone?
+rules_explain_change <- function(con, rules, entity, current, snapshot) {
+  inputs <- db_query(
+    con, "SELECT r.operation, l.raw_revision_id, a.raw_validation_id
+          FROM core_observation_lineage l
+          JOIN raw_record_revisions v USING (raw_revision_id)
+          JOIN raw_records r USING (raw_record_id)
+          JOIN raw_validations a USING (raw_revision_id)
+          JOIN meta_pipeline_versions p ON p.pipeline_version_id = a.pipeline_version_id
+          WHERE l.observation_version_id = ? AND p.validation = ? AND a.outcome <> 'quarantined'
+          ORDER BY r.operation",
+    current$observation_version_id, rules$versions$validation
+  )
+  result <- interpret(
+    entity$domain, entity$identity_key, read_sources(con, inputs), rules$dictionary
+  )
+  is.null(result$problem) && snapshot_json(result) == snapshot
+}
+
 current_version <- function(con, entity) {
   db_query(
-    con, "SELECT o.observation_id, v.observation_version_id, v.version_number, v.snapshot_sha256
+    con, "SELECT o.observation_id, v.observation_version_id, v.version_number, v.snapshot_sha256,
+           v.pipeline_version_id
     FROM core_observations o
     JOIN core_observation_versions v ON v.observation_version_id = o.current_version_id
     WHERE o.source_id = ? AND o.domain = ? AND o.identity_key = ?",
@@ -177,15 +199,19 @@ write_current_rows <- function(con, rules, domain, observation_id, result) {
   # The main table first, because the running table refers to it.
   main <- CANONICAL_TABLES[[domain]]$table
   for (table in union(main, names(result$tables))) {
-    values <- lapply(result$tables[[table]], function(value) if (is.null(value)) NA else value)
-    columns <- names(values)
+    # Every column, so that nothing of an earlier interpretation remains.
+    columns <- setdiff(DBI::dbListFields(con, table), c("observation_id", "domain"))
+    values <- lapply(columns, function(column) {
+      value <- result$tables[[table]][[column]]
+      if (is.null(value)) NA else value
+    })
     sql <- sprintf(
       "INSERT INTO %s (observation_id, %s) VALUES (?%s)
        ON CONFLICT (observation_id) DO UPDATE SET %s",
       table, paste(columns, collapse = ", "), strrep(", ?", length(columns)),
       paste0(columns, " = excluded.", columns, collapse = ", ")
     )
-    do.call(db_execute, c(list(con, sql, observation_id), unname(values)))
+    do.call(db_execute, c(list(con, sql, observation_id), values))
   }
   db_execute(con, "DELETE FROM core_measurement_status WHERE observation_id = ?", observation_id)
   for (status in result$statuses) {

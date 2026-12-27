@@ -128,7 +128,8 @@ or a calculation error would look like a field Garmin did not send.
 Samples have no status table yet. M2.4 decides after real files are seen. A missing value in a
 sample is `NULL` and never zero.
 
-**As built:** no rule produces `not_applicable` or `unknown` yet. A running measurement of another sport has no row,
+**As built:** `not_applicable` has one rule: a REM time of zero from a device that cannot detect REM sleep. No rule
+produces `unknown` yet. A running measurement of another sport has no row,
 because that activity has no running extension.
 
 ## Quarantine

@@ -67,6 +67,20 @@ test_that("the current revision is protected up to its latest sighting", {
   expect_equal(revisions(store)$current, c(1, 0))
 })
 
+test_that("a second sighting in one batch protects the current revision too", {
+  store <- local_store()
+  batch <- start_batch(store$con, store$source_id, "activity_list")
+  for (minute in c(0, 10)) {
+    ingest_page(store$con, store$rules, batch, runs(distance = "1"), at(minute))
+  }
+  finish_batch(store$con, batch, "complete")
+  expect_equal(sql(store, "SELECT retrieved_at_utc AS t FROM raw_retrievals")$t, at(10))
+  ingest(store, "activity_list", runs(distance = "2"), 5)
+  expect_equal(revisions(store)$arrival, c("in_order", "late"))
+  expect_equal(revisions(store)$current, c(1, 0))
+  expect_sound_raw_layer(store)
+})
+
 test_that("a provider's own update time is evidence and does not decide", {
   store <- local_store()
   detail <- function(time, distance) {
@@ -81,6 +95,9 @@ test_that("a provider's own update time is evidence and does not decide", {
   expect_equal(found$issue_code, c(NA, "provider_time_regressed"))
   # A notice, not a defect.
   expect_equal(found$outcome, c("valid", "valid"))
+  # A page that was read earlier is older for that reason alone.
+  ingest(store, "activity_detail", detail("2030-01-01T10:00:00.0", "3"), 0)
+  expect_true(is.na(issues_of(store)$issue_code[3]))
 })
 
 test_that("identity separates sources, operations and equal content", {
@@ -241,6 +258,16 @@ test_that("a damaged structure keeps only the identity", {
   expect_true(all(codes$outcome == "quarantined"))
 })
 
+test_that("different records without anything to keep stay apart", {
+  store <- local_store()
+  page <- '[{"activityId":1.5,"activityId":2},"x"]'
+  for (minute in 1:4) ingest(store, "activity_list", page, minute)
+  expect_equal(count_rows(store, "raw_records"), 2)
+  expect_equal(count_rows(store, "raw_record_revisions"), 2)
+  expect_equal(count_rows(store, "raw_retrievals"), 8)
+  expect_sound_raw_layer(store)
+})
+
 test_that("a dropped value is not confused with an absent one", {
   store <- local_store()
   ingest(store, "activity_list", runs(averageHR = "{}"), 1)
@@ -320,6 +347,30 @@ test_that("an edited definition is refused under its old version", {
   expect_equal(count_rows(store, "raw_retrievals"), 1)
 })
 
+test_that("a new combination does not hide an edited version", {
+  dir <- changed_policy(identity)
+  store <- local_store(rules = load_rules(dir))
+  ingest(store, "activity_list", runs())
+  edited <- function(file) {
+    before <- readLines(file)
+    writeLines(sub('"number"', '"text"', before), file)
+    batch <- start_batch(store$con, store$source_id, "activity_list")
+    # Version 2 of the policy is new, and shares the dictionary with the first one.
+    expect_error(
+      ingest_page(store$con, load_rules(dir, "2"), batch, runs(), at(1)),
+      class = "ingest_definition_changed"
+    )
+    writeLines(before, file)
+    ingest_page(store$con, store$rules, batch, runs(), at(1))
+    finish_batch(store$con, batch, "complete")
+  }
+  edited(file.path(dir, "storage-policy", "1", "garmin", "weight.json"))
+  edited(file.path(dir, "dictionary", "1", "sleep.json"))
+  expect_equal(count_rows(store, "meta_pipeline_versions"), 1)
+  ingest(store, "activity_list", runs(), 2, rules = load_rules(dir, "2"))
+  expect_equal(count_rows(store, "meta_pipeline_versions"), 2)
+})
+
 test_that("new validation rules add results and keep the old ones", {
   store <- local_store()
   ingest(store, "activity_list", json_list(
@@ -364,6 +415,12 @@ test_that("a batch moves from running to exactly one final state", {
   for (final in c("complete", "failed", "cancelled")) {
     batch <- start()
     expect_error(start(), class = "ingest_batch_already_running")
+    # Nothing was read, so it is not complete either.
+    if (final == "complete") {
+      expect_error(finish_batch(con, batch, final), class = "ingest_invalid_argument")
+      ingest_page(con, store$rules, batch, "[]", at(0))
+      expect_error(finish_batch(con, batch, final, "timeout"), class = "ingest_invalid_argument")
+    }
     reason <- if (final == "complete") NA_character_ else "timeout"
     finish_batch(con, batch, final, reason)
     expect_equal(state(batch), final)

@@ -22,6 +22,8 @@ parse_source_json <- function(text) {
   if (!is.character(text) || length(text) != 1 || is.na(text) || !validUTF8(text)) {
     ingest_abort("invalid_input")
   }
+  # Otherwise undeclared UTF-8 would be read in the computer's own encoding.
+  Encoding(text) <- "UTF-8"
   if (nchar(text, "bytes") > JSON_LIMITS$page_bytes) {
     ingest_abort("input_too_large")
   }

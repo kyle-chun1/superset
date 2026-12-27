@@ -28,7 +28,7 @@ memory and **not** for storage. Storage uses a second, stricter filter:
 - Anything not listed is dropped, including new fields from Garmin. Only their **number** is recorded, never their
   names, because a name can itself be private.
 - A value of the wrong type is dropped, and the path and a code are recorded. Two details: a number written as text is
-  kept, because it can be repaired, and a date or time field keeps a wrong date but no words.
+  kept, because it can be repaired, and a date or time field keeps a wrong date, but no words or other numbers.
 - To find out about new fields, the owner can run the live check, which prints documented names only.
 - The present filter stays as a second barrier.
 

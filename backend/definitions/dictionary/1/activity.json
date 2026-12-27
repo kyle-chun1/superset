@@ -145,7 +145,7 @@
         "reference": "Garmin OpenAPI 1.0.0, ActivitySummaryDTO and SummarizedActivityDTO"
       },
       "status": "documented",
-      "limitations": "Cut to the second. The fraction stays in the raw layer. An activity without it is not normalized."
+      "limitations": "Cut to the second. The fraction stays in the raw layer. An activity without it is not normalized. If the two forms disagree, it is empty."
     },
     {
       "metric": "activity.start_utc",

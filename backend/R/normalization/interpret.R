@@ -22,11 +22,12 @@ interpret <- function(domain, identity_key, sources, dictionary) {
   found <- lapply(usable_metrics(dictionary, domain), reconcile, sources = sources)
   names(found) <- vapply(found, `[[`, "", "metric")
   for (metric in CANONICAL_TABLES[[domain]]$required) {
-    if (is.null(found[[metric]]$value)) {
+    # Where the two forms disagree, the owner's rule applies here too: no value.
+    if (is.null(found[[metric]]$value) && !identical(found[[metric]]$status, "unresolved")) {
       return(list(problem = found[[metric]]$reason))
     }
   }
-  found <- switch(domain, activity = end_after_start(found), found)
+  found <- switch(domain, activity = end_after_start(found), sleep = rem_if_capable(found), found)
   tables <- list()
   for (item in found) {
     column <- strsplit(item$column, ".", fixed = TRUE)[[1]]
@@ -132,6 +133,18 @@ end_after_start <- function(found) {
   found
 }
 
+# A device that cannot detect REM sleep reports none. That zero is not a measurement.
+rem_if_capable <- function(found) {
+  rem <- found[["sleep.rem"]]
+  if (identical(found[["sleep.rem_capable"]]$value, 0L) && identical(rem$value, 0)) {
+    found[["sleep.rem"]] <- list(
+      metric = rem$metric, column = rem$column, status = "not_applicable",
+      reason = "device_not_rem_capable", revision_id = NA
+    )
+  }
+  found
+}
+
 activity_context <- function(values, external_id, types) {
   type <- values$source_type_key
   known <- !is.null(type) && type %in% names(types)
@@ -139,7 +152,7 @@ activity_context <- function(values, external_id, types) {
     list(
       external_id = external_id,
       activity_type = if (known) types[[type]] else "unknown",
-      local_date = substr(values$start_local, 1, 10)
+      local_date = if (!is.null(values$start_local)) substr(values$start_local, 1, 10)
     ),
     zone_context(values$start_utc, values$start_local, values$time_zone)
   )
@@ -149,7 +162,7 @@ activity_context <- function(values, external_id, types) {
 # two times. The zone of this computer or of the owner today is never used.
 zone_context <- function(utc, local, zone) {
   offset <- utc_offset(utc, local)
-  if (!is.null(utc) && is.null(offset)) {
+  if (is.null(local) || (!is.null(utc) && is.null(offset))) {
     return(list(zone_basis = "conflict"))
   }
   basis <- if (is.null(zone)) {

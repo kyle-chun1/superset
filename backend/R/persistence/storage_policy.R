@@ -5,9 +5,13 @@ STORAGE_TYPES <- c("id", "text", "number", "boolean", "text-or-number")
 NUMBER_TEXT <- "^-?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]+)?$"
 NUMBER_TEXT_CHARS <- 32L
 # A field for a date or time may hold a wrong one, which helps to find out what
-# happened, but never words.
+# happened, but never words or other numbers such as coordinates. The second form is
+# milliseconds since 1970.
 TIME_FIELDS <- "(Date|TimeStamp|(GMT|Gmt|Local))$"
-TIME_TEXT <- "^[-0-9TZ:.,+/ ]{0,40}$"
+TIME_TEXT <- paste0(
+  "^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}([T ][0-9:]{1,8}([.][0-9]{1,9})?(Z|[-+][0-9:]{2,6})?)?$",
+  "|^[0-9]{10,13}$"
+)
 
 # Returns, for each operation, the types named by path and the parent paths.
 load_storage_policy <- function(definitions_dir, version) {

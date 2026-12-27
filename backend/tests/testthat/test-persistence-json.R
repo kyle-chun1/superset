@@ -36,6 +36,22 @@ test_that("serialization does not depend on the locale", {
   expect_equal(run("en_US.UTF-8")[2], expected)
 })
 
+test_that("undeclared UTF-8 is not read in the encoding of the computer", {
+  code <- function(root) {
+    source(file.path(root, "R", "load.R"))
+    load_backend(root)
+    # {"b":"é"} as bytes, the way a network client returns it.
+    text <- rawToChar(as.raw(c(0x7b, 0x22, 0x62, 0x22, 0x3a, 0x22, 0xc3, 0xa9, 0x22, 0x7d)))
+    c(Encoding(text), sha256_text(canonical_json(parse_source_json(text))))
+  }
+  # From a separate tool.
+  expected <- c("unknown", "dcb51bee3abe167daf83b937e5033789a7b556fa153a8b9d59b09e9a53b5f77b")
+  for (locale in c("C", "en_US.UTF-8")) {
+    env <- c(LC_ALL = locale, SUPERSET_ENV = "test")
+    expect_equal(callr::r(code, list(backend_root), env = env), expected, info = locale)
+  }
+})
+
 test_that("different 17-digit numbers stay different", {
   set.seed(20300101)
   values <- stats::runif(500) * 10^sample(-12:12, 500, replace = TRUE)

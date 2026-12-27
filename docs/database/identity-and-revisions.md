@@ -19,7 +19,7 @@ source, such as `garmin-2`.
 | `date:` | The local calendar date | `date:2026-01-31` |
 | `time:` | The measurement time as the provider sent it, in ms | `time:1769840000000` |
 | `new:` | A random UUID made by Superset | `new:…` |
-| `unresolved:` | Nothing reliable. Quarantine only | `unresolved:` and the payload's hash |
+| `unresolved:` | Nothing reliable. Quarantine only | `unresolved:` and a hash of the payload and its problems |
 
 | Operation | Domain | Key | Status |
 |---|---|---|---|
@@ -212,9 +212,10 @@ and says which paths mean the same.
   newest. If not, it starts again, at most three times.
 - A new version appears only if the values or statuses differ. The versions and their lineage therefore name the
   revisions that **made** a value, and not every later revision that confirmed it. Those are in `raw_retrievals`.
-- An activity whose two forms disagree on the local start time is not normalized, because the date would be a guess.
-  An earlier interpretation stays, and the result reports `source_disagreement` at every run.
-- If a new revision and new rules arrive together, the cause is `source_revision`.
+- If the two forms disagree on the local start time, the start and the date are `NULL` and `unresolved`, like any other
+  value. The activity stays, but is not found by date until a later revision resolves it.
+- The cause is `rules_changed` only if the new rules give the new result from the old revisions alone. Otherwise it is
+  `source_revision`.
 - A failure concerns one observation. It is reported, not queued, and running again repeats it safely.
 
 ## When canonical data changes

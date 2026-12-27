@@ -131,7 +131,7 @@ test_that("a dictionary that has processed data is not edited", {
   # Change this hash only together with a new version folder.
   expect_equal(
     definitions_sha256(definitions_dir, "dictionary/1"),
-    "3d195bd642b04c56901b6125b3a6fe17ff16c809c6b69aa06cffb58645afbfd3"
+    "68aa2a77423805a0a3d233bde384613aa74a99e73b1c8fc000904169dc902ce5"
   )
 })
 

@@ -97,8 +97,11 @@ resolve_page <- function(records, operation) {
   list(records = records, repeats = sum(repeated))
 }
 
-# The hash only stops the same bad record from being saved again and again.
-unresolved_key <- function(record) paste0("unresolved:", record$sha256)
+# This only stops the same bad record from being saved again and again. The problems
+# count, because little may be left of the payload.
+unresolved_key <- function(record) {
+  paste0("unresolved:", sha256_text(paste(record$payload, issue_text(record$issues))))
+}
 
 record_identity <- function(payload, operation) {
   spec <- RAW_OPERATIONS[[operation]]

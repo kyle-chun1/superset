@@ -105,13 +105,20 @@ save_record <- function(con, rules, pipeline, batch, record, retrieved_at) {
       )
     }
   }
-  # Seen before in this batch, for example when a page is saved twice.
-  sighting <- db_execute(
+  # Seen before in this batch, for example when a page is saved twice. There is one
+  # row for each batch, and it keeps the latest time.
+  repeated <- nrow(db_query(
+    con, "SELECT 1 FROM raw_retrievals WHERE raw_revision_id = ? AND batch_id = ?",
+    revision_id, batch$batch_id
+  )) > 0
+  db_execute(
     con, "INSERT INTO raw_retrievals (raw_revision_id, batch_id, retrieved_at_utc)
-          VALUES (?, ?, ?) ON CONFLICT DO NOTHING", revision_id, batch$batch_id, retrieved_at
+          VALUES (?, ?, ?) ON CONFLICT DO UPDATE
+          SET retrieved_at_utc = max(retrieved_at_utc, excluded.retrieved_at_utc)",
+    revision_id, batch$batch_id, retrieved_at
   )
   outcome <- validate_revision(con, rules, pipeline, revision_id, record$issues)
-  status <- if (is_new) "added" else if (sighting == 1) "unchanged" else "repeated"
+  status <- if (is_new) "added" else if (repeated) "repeated" else "unchanged"
   list(status = status, quarantined = status != "repeated" && outcome == "quarantined")
 }
 
@@ -206,6 +213,7 @@ validate_revision <- function(con, rules, pipeline, revision_id, carried) {
     SELECT v.payload, v.source_updated_at_utc, r.operation,
       (SELECT e.source_updated_at_utc FROM raw_record_revisions e
        WHERE e.raw_record_id = v.raw_record_id AND e.arrival = 'in_order'
+         AND v.arrival = 'in_order'
          AND e.revision_number < v.revision_number
        ORDER BY e.revision_number DESC LIMIT 1) AS previous_update
     FROM raw_record_revisions v JOIN raw_records r USING (raw_record_id)
@@ -238,14 +246,24 @@ filter_issues <- function(con, revision_id) {
   issues[issues$code %in% FILTER_ISSUES, ]
 }
 
-# Apply new validation rules to everything already stored. Returns how many
-# revisions were checked. It can be repeated, and continues where it stopped.
-revalidate_revisions <- function(con, rules) {
-  waiting <- db_query(con, "
-    SELECT raw_revision_id FROM raw_record_revisions WHERE raw_revision_id NOT IN (
-      SELECT raw_revision_id FROM raw_validations JOIN meta_pipeline_versions
-        USING (pipeline_version_id) WHERE validation = ?)
-    ORDER BY raw_revision_id", rules$versions$validation)$raw_revision_id
+# Apply new validation rules to everything already stored, or to one entity. Returns
+# how many revisions were checked. It can be repeated, and continues where it stopped.
+revalidate_revisions <- function(con, rules, entity = NULL) {
+  waiting <- "
+    SELECT v.raw_revision_id AS id FROM raw_record_revisions v JOIN raw_records r
+      USING (raw_record_id)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM raw_validations a JOIN meta_pipeline_versions p USING (pipeline_version_id)
+      WHERE a.raw_revision_id = v.raw_revision_id AND p.validation = ?)"
+  validation <- rules$versions$validation
+  waiting <- if (is.null(entity)) {
+    db_query(con, waiting, validation)$id
+  } else {
+    db_query(
+      con, paste(waiting, "AND r.source_id = ? AND r.domain = ? AND r.identity_key = ?"),
+      validation, entity$source_id, entity$domain, entity$identity_key
+    )$id
+  }
   for (revision_id in waiting) {
     ingest_transaction(con, function() {
       validate_revision(

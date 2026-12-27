@@ -39,16 +39,14 @@ start_batch <- function(con, source_id, operation, start = NA_character_, end = 
   })
 }
 
-# "complete" means that everything was read, even if it was nothing. "partial" and
-# "failed" differ in whether anything was saved.
+# "complete" means that everything was read. An empty answer is a page too. "partial"
+# and "failed" differ in whether any page was saved.
 finish_batch <- function(con, batch_id, state, reason = NA_character_) {
-  explained <- state == "complete" || reason %in% BATCH_STOP_REASONS
-  if (!state %in% c("complete", "partial", "failed", "cancelled") || !explained) {
-    ingest_abort("invalid_argument")
-  }
+  explained <- if (state == "complete") is.na(reason) else reason %in% BATCH_STOP_REASONS
   ingest_transaction(con, function() {
     batch <- running_batch(con, batch_id)
-    if ((state == "partial" && batch$pages_committed == 0) ||
+    if (!state %in% c("complete", "partial", "failed", "cancelled") || !explained ||
+          (state %in% c("complete", "partial") && batch$pages_committed == 0) ||
           (state == "failed" && batch$pages_committed > 0)) {
       ingest_abort("invalid_argument")
     }

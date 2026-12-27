@@ -129,7 +129,7 @@ test_that("a field-level problem costs one field, and the reason is kept", {
   store <- local_store()
   save_list(
     store, 1, averageHR = quoted("150"), maxHR = "-1", minElevation = "1e400", calories = "null",
-    distance = "0", elevationGain = "{}", duration = "null", lapCount = "1.5",
+    distance = "0", elevationGain = "{}", duration = "null", lapCount = "1e19",
     endTimeGMT = quoted("2030-01-01 11:00:00"), avgPower = "0"
   )
   expect_equal(normalize(store)$outcome, "created")
@@ -181,15 +181,62 @@ test_that("a record without identity or required time makes no observation", {
   expect_equal(unique(result$reason), "no_usable_revision")
   expect_equal(count_rows(store, "core_observations"), 0)
 
-  # The two forms disagree on when it began. Neither date is chosen.
-  save_list(store, 1, id = "9")
-  save_detail(store, 2, id = "9", summaryDTO.startTimeLocal = quoted("2030-01-02T07:00:00"))
-  result <- normalize(store)
-  expect_equal(
-    unlist(result[result$identity_key == "id:9", c("outcome", "reason")], use.names = FALSE),
-    c("not_normalized", "source_disagreement")
+})
+
+test_that("two different local starts leave the date empty, in any order", {
+  detail <- function(store, minute) {
+    save_detail(store, minute, summaryDTO.startTimeLocal = quoted("2030-01-02T07:00:00"),
+                timeZoneUnitDTO.timeZone = quoted("America/New_York"))
+  }
+  orders <- list(
+    function(store) {
+      save_list(store, 1)
+      normalize(store)
+      detail(store, 2)
+    },
+    function(store) {
+      detail(store, 1)
+      normalize(store)
+      save_list(store, 2)
+    },
+    function(store) {
+      save_list(store, 1)
+      detail(store, 2)
+    }
   )
-  expect_equal(count_rows(store, "core_observations"), 0)
+  snapshots <- vapply(orders, function(arrive) {
+    store <- local_store()
+    arrive(store)
+    normalize(store)
+    row <- current(store)
+    expect_true(is.na(row$start_local) && is.na(row$local_date) && is.na(row$utc_offset_s))
+    expect_equal(row$zone_basis, "conflict")
+    # What both forms agree on stays.
+    expect_equal(c(row$distance_m, row$duration_s), c(5000.5, 1500.25))
+    expect_equal(statuses(store), data.frame(
+      metric = "activity.start_local", status = "unresolved", reason = "source_disagreement"
+    ))
+    expect_sound_canonical_layer(store)
+    snapshot <- utils::tail(versions(store)$snapshot, 1)
+    save_list(store, 5, startTimeLocal = quoted("2030-01-02 07:00:00"))
+    normalize(store)
+    expect_equal(current(store)$local_date, "2030-01-02")
+    expect_equal(nrow(statuses(store)), 0)
+    snapshot
+  }, "")
+  expect_length(unique(snapshots), 1)
+})
+
+test_that("nothing of an earlier interpretation remains in the current row", {
+  store <- local_store()
+  save_list(store, 1)
+  normalize(store)
+  expect_equal(current(store)$utc_offset_s, -18000)
+  # Ten days apart is not an offset.
+  save_list(store, 2, startTimeLocal = quoted("2029-12-22 07:00:00"))
+  normalize(store)
+  expect_true(is.na(current(store)$utc_offset_s))
+  expect_sound_canonical_layer(store)
 })
 
 test_that("a quarantined or late revision does not replace a good one", {
@@ -248,15 +295,24 @@ test_that("sleep and weight are normalized as documented, and HRV waits", {
   expect_false("hrv_daily" %in% result$domain)
   sleep <- current(store, "core_sleep_sessions")
   expect_equal(sleep[c("sleep_date", "sleep_s", "rem_s", "rem_capable")], list(
-    sleep_date = "2030-01-02", sleep_s = 27000, rem_s = 0, rem_capable = 0L
+    sleep_date = "2030-01-02", sleep_s = 27000, rem_s = NA_real_, rem_capable = 0L
   ))
   body <- sql(store, "SELECT * FROM core_body_measurements ORDER BY measured_at_utc")
   expect_equal(body$measured_at_utc, c("2030-01-01T12:00:00Z", "2030-01-01T12:00:01Z"))
   expect_equal(body$body_mass_kg, c(70.25, NA))
   expect_equal(statuses(store), data.frame(
-    metric = c("body.mass", "sleep.naps"), status = c("invalid", "source_null"),
-    reason = c("positive", "null_in_source")
+    metric = c("body.mass", "sleep.naps", "sleep.rem"),
+    status = c("invalid", "source_null", "not_applicable"),
+    reason = c("positive", "null_in_source", "device_not_rem_capable")
   ))
+  # A device that can detect REM sleep, and found none.
+  ingest(store, "sleep_daily", json_list(json_object(
+    calendarDate = quoted("2030-01-03"), remSleepSeconds = "0", deviceRemCapable = "true"
+  )))
+  normalize(store)
+  expect_identical(
+    sql(store, "SELECT rem_s FROM core_sleep_sessions WHERE sleep_date = '2030-01-03'")$rem_s, 0
+  )
   # Sleep and HRV need no daily record, and HRV stays in the raw layer.
   expect_equal(count_rows(store, "core_daily_health"), 0)
   expect_equal(sql(store, "SELECT count(*) AS n FROM raw_records WHERE domain = 'hrv_daily'")$n, 1)
@@ -377,6 +433,44 @@ test_that("a field that new validation rules accept is recovered", {
   expect_equal(versions(store)$cause, c("initial", "rules_changed"))
 })
 
+test_that("a batch under new validation rules still compares both forms", {
+  store <- local_store()
+  save_list(store, 1, distance = "100")
+  save_detail(store, 2, summaryDTO.distance = "200", summaryDTO.minHR = "50")
+  normalize(store)
+  store$rules$versions$validation <- "garmin-validation/test"
+  batch <- save_list(store, 3, distance = "101")$batch_id
+  normalize_batch(store$con, store$rules, batch)
+  expect_true(is.na(current(store)$distance_m))
+  expect_equal(current(store)$min_hr_bpm, 50)
+  expect_equal(statuses(store)$reason, "source_disagreement")
+  expect_sound_canonical_layer(store)
+})
+
+test_that("a new version names the rules when they alone explain it", {
+  store <- local_store()
+  save_list(store, 1, averageHR = "150")
+  normalize(store)
+  # A new revision without any effect, and then new rules.
+  save_list(store, 2, averageHR = "150", steps = "7000")
+  normalize(store)
+  change <- function(label) {
+    newer <- store$rules
+    newer$versions$normalization <- label
+    metrics <- newer$dictionary$domains$activity$metrics
+    drop <- vapply(metrics, function(m) m$metric == "activity.avg_hr", TRUE)
+    newer$dictionary$domains$activity$metrics <- metrics[!drop]
+    newer
+  }
+  normalize(store, change("test/2"))
+  expect_true(is.na(current(store)$avg_hr_bpm))
+  # New rules and an effective revision together.
+  save_list(store, 3, averageHR = "150", distance = "9")
+  normalize(store, store$rules)
+  expect_equal(versions(store)$cause, c("initial", "rules_changed", "source_revision"))
+  expect_sound_canonical_layer(store)
+})
+
 # ---- Suppression, failure and races -----------------------------------------------
 
 test_that("a suppressed observation does not come back from what is stored", {
@@ -488,7 +582,7 @@ test_that("the canonical tables refuse impossible rows", {
     VALUES (1, 'activity.distance', 'activity', 'other', 'x', NULL)")
   for (change in c(
     "duration_s = -1", "avg_hr_bpm = 0", "distance_m = 'x'", "start_utc = '2030-01-01'",
-    "start_local = NULL", "local_date = '2030-01-02'", "zone_basis = 'guess'", "is_manual = 2",
+    "start_local = 'x'", "local_date = '2030-01-02'", "zone_basis = 'guess'", "is_manual = 2",
     "utc_offset_s = 90000", "activity_type = NULL"
   )) refuse("UPDATE core_activities SET %s", change)
   for (change in c("steps = -1", "steps = 1.5", "local_date = 'garbage'", "resting_hr_bpm = 0")) {

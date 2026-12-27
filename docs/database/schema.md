@@ -13,6 +13,7 @@ The SQL is illustrative. It was run once in an in-memory database to check that 
 | `core_hrv_daily` | Not created | Garmin states no unit for any HRV value, and no real record was seen. An empty table would claim more than is known. The records are kept in the raw layer |
 | `core_sleep_sessions.provider_score` | Left out | The approved allowlist does not store the score |
 | `core_body_measurements`: `time_zone`, `waist_m`, `method`, `notes` | Left out | Garmin gives none of them. Manual entry is M4 |
+| `core_activities.start_local`, `local_date` | May be `NULL` | The design required them. Under the owner's later decision [OD-06](open-decisions.md#od-06), two forms that disagree on the start give no value |
 
 ## Conventions
 

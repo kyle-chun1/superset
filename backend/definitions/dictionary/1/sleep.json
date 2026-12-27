@@ -245,7 +245,7 @@
         "reference": "Garmin OpenAPI 1.0.0, DailySleepDTO"
       },
       "status": "documented",
-      "limitations": "No real record has been seen. Without it, a REM time of zero may mean \"not measured\"."
+      "limitations": "No real record has been seen. Without it, a REM time of zero is not a measurement and becomes not_applicable."
     },
     {
       "metric": "sleep.window_basis",
