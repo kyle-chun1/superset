@@ -40,7 +40,7 @@ export function fitFile(records, { profile = 21171, header = 14 } = {}) {
 // Sizes and base type numbers from the table in the protocol's description.
 const TYPES = {
   enum: [1, 0x00], sint8: [1, 0x01], uint8: [1, 0x02], sint16: [2, 0x83], uint16: [2, 0x84],
-  sint32: [4, 0x85], uint32: [4, 0x86], string: [1, 0x07], float32: [4, 0x88], uint32z: [4, 0x8c],
+  sint32: [4, 0x85], uint32: [4, 0x86], string: [1, 0x07], byte: [1, 0x0d], float32: [4, 0x88], uint32z: [4, 0x8c],
 }
 
 function store(type, value, big) {
@@ -130,6 +130,7 @@ export function privateRun() {
   const textField = (number) => [number, 'string', text.length]
   const place = layout(1, 20, [[253, 'uint32'], [0, 'sint32'], [1, 'sint32'], [3, 'uint8']],
     { developer: [[0, 2, 0]] })
+  const application = layout(10, 207, [[1, 'byte', 16], [3, 'uint8']])
   const describe = layout(5, 206, [[0, 'uint8'], [1, 'uint8'], [2, 'uint8'], textField(3)])
   const person = layout(6, 3, [textField(0), [2, 'uint8']])
   const device = layout(7, 23, [[253, 'uint32'], [3, 'uint32z'], textField(27)])
@@ -137,6 +138,7 @@ export function privateRun() {
   const workout = layout(9, 26, [textField(8)])
   return fitFile([
     ...FILE_ID,
+    application.definition, application.data([Array(16).fill(7), 0]),
     describe.definition, describe.data([0, 0, 0x84, MARKER]),
     person.definition, person.data([MARKER, 41]),
     device.definition, device.data([START, 987654321, MARKER]),
