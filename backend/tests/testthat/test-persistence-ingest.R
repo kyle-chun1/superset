@@ -208,6 +208,15 @@ test_that("one bad field leaves the rest of the record usable", {
   expect_no_match(payload, "averageHR|calories|abc")
 })
 
+test_that("a UTC time may end with Z, and a local time may not", {
+  store <- local_store()
+  ingest(store, "activity_list", json_list(
+    list_activity("1", startTimeGMT = quoted("2030-01-01T12:00:00Z")),
+    list_activity("2", startTimeLocal = quoted("2030-01-01T07:00:00Z"))
+  ))
+  expect_equal(issues_of(store)$outcome, c("valid", "quarantined"))
+})
+
 test_that("a damaged structure keeps only the identity", {
   store <- local_store()
   deep <- paste0(strrep('{"a":', 13), "1", strrep("}", 13))

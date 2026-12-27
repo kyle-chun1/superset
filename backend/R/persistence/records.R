@@ -115,7 +115,7 @@ record_identity <- function(payload, operation) {
 }
 
 provider_update_time <- function(payload, operation) {
-  time <- strict_time(pick(payload, RAW_OPERATIONS[[operation]]$updated))
+  time <- strict_time(without_z(pick(payload, RAW_OPERATIONS[[operation]]$updated)))
   if (is.na(time)) NA_character_ else paste0(time, "Z")
 }
 
@@ -129,6 +129,9 @@ strict_time <- function(value) {
   time <- garmin_time(value)
   if (grepl("T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$", time)) time else NA_character_
 }
+
+# Garmin's examples leave out the "Z" of a UTC time. With it, nothing is unclear.
+without_z <- function(value) if (is.character(value)) sub("Z$", "", value) else value
 
 # Problems of one record under these rules. `carried` are the filter's problems,
 # and `previous_update` is the provider's update time of the revision before.
@@ -147,7 +150,8 @@ validate_record <- function(payload, operation, carried, updated_at = NA, previo
   for (path in names(fields)) {
     value <- fields[[path]]
     if (path == "calendarDate" && !is_calendar_date(value)) add(path, "date")
-    if (path %in% c(spec$local, spec$utc) && is.na(strict_time(value))) add(path, "time")
+    if (path %in% spec$local && is.na(strict_time(value))) add(path, "time")
+    if (path %in% spec$utc && is.na(strict_time(without_z(value)))) add(path, "time")
     if (is.numeric(value) && value < 0 && !grepl(SIGNED_FIELDS, path)) add(path, "negative")
   }
   if (!is.na(updated_at) && !is.na(previous_update) && updated_at < previous_update) {
