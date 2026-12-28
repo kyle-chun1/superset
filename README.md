@@ -6,8 +6,8 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Current milestone: M2.2 and M2.3, storing and normalizing source records.** Built and tested with synthetic data, and
-in [review](docs/milestones/m2.3-report.md). No real record is stored. See the [roadmap](docs/roadmap.md).
+**Latest milestone: M2.4, original activity files**, [complete](docs/milestones/m2.4-report.md) and waiting for the owner's merge. Samples and laps
+can be [stored](docs/database/fit-recordings.md), tested with synthetic files. No real record is stored. See the [roadmap](docs/roadmap.md).
 
 ## What works today
 
@@ -21,6 +21,7 @@ in [review](docs/milestones/m2.3-report.md). No real record is stored. See the [
 | Running, Strength, Recovery, Body, Nutrition, Schedule, Analytics | Not built, pages describe the plan |
 | Garmin adapter | Built and tested with **synthetic responses only**, off by default |
 | Garmin live access | All six reads succeeded in the owner's check. Real activities and daily summaries seen. **Sleep, HRV and weight were empty** |
+| Original activity files (FIT) | Bounded check for the owner, used by the owner in two runs on real files. Storage of samples and laps tested with **synthetic files only** |
 | Garmin import | Not built |
 | Google Calendar | Not connected |
 | Login, HTTPS, deployment, backups | Not built |
@@ -35,7 +36,7 @@ RSQLite) and SQLite. `contracts/openapi.yaml` defines the API between them.
 | Tool | Requirement | Tested locally |
 |---|---|---|
 | R | 4.4.x | 4.4.1 |
-| Node.js | 24 LTS or newer | 24.24.0 |
+| Node.js, also used by the backend's file decoder | 24 LTS or newer | 24.24.0 |
 | npm | 11, included with Node.js 24 | 11.21.3 |
 | make, bash, git | any recent version | macOS |
 
@@ -69,6 +70,9 @@ options without contacting anyone, run this from `backend/`:
 Rscript garmin_check.R --help
 ```
 
+A second check inspects the original file of one activity and deletes it at once. See
+[original activity files](docs/integrations/garmin-files.md).
+
 See [docs/integrations/garmin.md](docs/integrations/garmin.md). Settings does not show the result of
 that check, because nothing is saved.
 
@@ -79,7 +83,7 @@ make check
 ```
 
 That runs everything CI runs except secret scanning. The parts are `make test-backend`,
-`make test-frontend`, `make test-e2e`, `make typecheck`, `make lint`, `make contract`,
+`make test-decoder`, `make test-frontend`, `make test-e2e`, `make typecheck`, `make lint`, `make contract`,
 `make build` and `make audit`. Run `make` to list every command.
 
 ## Layout
@@ -100,14 +104,14 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
   repository is not a safe place for health data.
 - The API accepts only loopback addresses and has no login. **It is a development server,
   not a production one.**
-- The running application makes no requests to outside services. Only the separate Garmin check
-  can, and only when the owner starts it.
+- The running application makes no requests to outside services. Only the two separate Garmin checks
+  can, and only when the owner starts them.
 - Tests cannot reach Garmin and need no credentials.
 
 ## Known limitations
 
 - Garmin sleep, HRV and weight have not been seen with real records. Several units, update behavior,
-  long history and original files are unverified. See
+  and long history are unverified. Original files were seen from one kind of device only. See
   [Garmin capabilities](docs/integrations/garmin-capabilities.md).
 - CI does not check R packages for known vulnerabilities, because the available tool needs
   a third-party account.

@@ -163,7 +163,9 @@ test_that("oversized, slow and refused connections are classified", {
   closed <- list(origin = paste0("http://127.0.0.1:", httpuv::randomPort()))
   error <- expect_garmin_error(local_request(closed, "/echo"), "network_failure")
   expect_null(error$parent)
-  expect_no_match(paste(utils::capture.output(utils::str(unclass(error)))), "SYNTHETIC|127")
+  # The whole address, because the output also has memory addresses such as 0x127f389b0.
+  shown <- utils::capture.output(utils::str(unclass(error)))
+  expect_no_match(shown, "SYNTHETIC|127[.]0[.]0[.]1")
 })
 
 test_that("a response that stalls halfway ends as a timeout", {

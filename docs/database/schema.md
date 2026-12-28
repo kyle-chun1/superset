@@ -1,6 +1,6 @@
 # Schema
 
-The design approved in M2.1. **Tables marked M2.2 and M2.3 [below](#table-properties) are built**, and the migrations in
+The design approved in M2.1. **Tables marked M2.2 to M2.4 [below](#table-properties) are built**, and the migrations in
 `backend/migrations/` are the authority for them. The others are design only. The entry point is the
 [data model](../data-model.md), and the reasons are in [decision 8](../decisions/0008-database-architecture.md).
 
@@ -14,6 +14,11 @@ The SQL is illustrative. It was run once in an in-memory database to check that 
 | `core_sleep_sessions.provider_score` | Left out | The approved allowlist does not store the score |
 | `core_body_measurements`: `time_zone`, `waist_m`, `method`, `notes` | Left out | Garmin gives none of them. Manual entry is M4 |
 | `core_activities.start_local`, `local_date` | May be `NULL` | The design required them. Under the owner's later decision [OD-06](open-decisions.md#od-06), two forms that disagree on the start give no value |
+| `core_activity_samples.cadence_spm`, `core_activity_laps.avg_cadence_spm` | `cadence_rpm`, `avg_cadence_rpm` | The unit in the file. Steps per minute would need an unproven doubling |
+| `core_activity_laps`: `duration_s`, `end_offset_ms` | `elapsed_s` and `timer_s`, no end | Two quantities, with and without pauses. Files hold no end. It follows from start and elapsed time |
+| `core_activity_laps` | Also `avg_speed_mps`, `elevation_loss_m` | Recorded summaries |
+| `core_activity_recordings` | Also `raw_revision_id`, `pipeline_version_id` | It names the exact blocks and rules it came from. Samples and laps belong to it |
+| `raw_sample_blocks` | Also the kind `timer_events` and `uncompressed_bytes` | Pauses cannot be told from gaps otherwise. The size bounds unpacking |
 
 ## Conventions
 
@@ -224,18 +229,9 @@ CREATE TABLE raw_validation_issues (
   issue_code         TEXT NOT NULL,  -- [R] a fixed code, never text from a provider
   PRIMARY KEY (raw_validation_id, field_path, issue_code)
 ) STRICT, WITHOUT ROWID;
-
--- M2.4. Samples and laps decoded from one original file, after privacy filtering.
-CREATE TABLE raw_sample_blocks (
-  raw_revision_id  INTEGER NOT NULL REFERENCES raw_record_revisions ON DELETE CASCADE, -- [P]
-  block_kind       TEXT NOT NULL CHECK (block_kind IN ('samples', 'laps')),            -- [P]
-  row_count        INTEGER NOT NULL CHECK (row_count >= 0),                            -- [P]
-  encoding         TEXT NOT NULL,                                                      -- [P]
-  content_sha256   TEXT NOT NULL CHECK (length(content_sha256) = 64),                  -- [P] before compression
-  content          BLOB NOT NULL,                                                      -- [P]
-  PRIMARY KEY (raw_revision_id, block_kind)
-) STRICT;
 ```
+
+`raw_sample_blocks` holds the compressed fields of a recording. It is built, in [migration 0004](../../backend/migrations/0004_activity_recordings.sql).
 
 ## Canonical: shared
 
@@ -355,50 +351,12 @@ CREATE TABLE core_running_activities (
   -- avg_vertical_ratio: [U] no unit stated
   -- fastest-split times: [D] M5 decides whether Garmin's or Superset's are used
 ) STRICT;
-
-CREATE TABLE core_activity_samples (
-  observation_id   INTEGER NOT NULL REFERENCES core_activities ON DELETE CASCADE, -- [P]
-  sample_sequence  INTEGER NOT NULL CHECK (sample_sequence >= 1),                 -- [P] order in the file
-  offset_ms        INTEGER,                                                       -- [P] from the time base
-  hr_bpm           REAL CHECK (hr_bpm > 0),                                       -- [P]
-  speed_mps        REAL CHECK (speed_mps >= 0),                                   -- [P]
-  cadence_spm      REAL CHECK (cadence_spm >= 0),                                 -- [P]
-  power_w          REAL CHECK (power_w >= 0),                                     -- [P]
-  distance_m       REAL CHECK (distance_m >= 0),                                  -- [P] cumulative
-  elevation_m      REAL,                                                          -- [P]
-  PRIMARY KEY (observation_id, sample_sequence)
-) STRICT, WITHOUT ROWID;
-
--- The time base and decoding facts for an activity's samples and laps.
-CREATE TABLE core_activity_recordings (
-  observation_id    INTEGER PRIMARY KEY REFERENCES core_activities ON DELETE CASCADE,  -- [P]
-  time_base_utc     TEXT CHECK (time_base_utc IS strftime('%Y-%m-%dT%H:%M:%SZ', time_base_utc)), -- [P]
-  time_resolution_ms INTEGER CHECK (time_resolution_ms > 0),                           -- [P]
-  sample_count      INTEGER NOT NULL CHECK (sample_count >= 0),                        -- [P]
-  lap_count         INTEGER NOT NULL CHECK (lap_count >= 0),                           -- [P]
-  parser_version    TEXT NOT NULL,                                                     -- [P]
-  fit_profile       TEXT                                                               -- [P]
-) STRICT;
-
-CREATE TABLE core_activity_laps (
-  observation_id    INTEGER NOT NULL REFERENCES core_activities ON DELETE CASCADE, -- [P]
-  lap_sequence      INTEGER NOT NULL CHECK (lap_sequence >= 1),                    -- [P]
-  start_offset_ms   INTEGER,                                                       -- [P]
-  end_offset_ms     INTEGER,                                                       -- [P]
-  duration_s        REAL CHECK (duration_s >= 0),                                  -- [P]
-  distance_m        REAL CHECK (distance_m >= 0),                                  -- [P]
-  avg_hr_bpm        REAL CHECK (avg_hr_bpm > 0),                                   -- [P]
-  avg_power_w       REAL CHECK (avg_power_w >= 0),                                 -- [P]
-  avg_cadence_spm   REAL CHECK (avg_cadence_spm >= 0),                             -- [P]
-  elevation_gain_m  REAL CHECK (elevation_gain_m >= 0),                            -- [P]
-  lap_trigger       TEXT,                                                          -- [P] if the file has one
-  PRIMARY KEY (observation_id, lap_sequence)
-) STRICT, WITHOUT ROWID;
 ```
 
-`core_activity_recordings` is an addition to the specified inventory. Samples store milliseconds from a
-time base, which keeps the exact recorded time in a small integer. The base, the clock's resolution and
-the parser belong to the recording and not to each sample or to the activity.
+`core_activity_recordings`, `core_activity_samples` and `core_activity_laps` are built, in
+[migration 0004](../../backend/migrations/0004_activity_recordings.sql). Samples store milliseconds from a
+time base, which keeps the exact recorded time in a small integer. The base, the clock's resolution, the source revision and
+the rules belong to the recording and not to each sample or to the activity.
 
 Which lap a sample belongs to is derived from times, not stored. Split summaries from the activity
 list and detail are never written to `core_activity_laps`.
@@ -733,12 +691,12 @@ measurements. Every table holds private data and is never logged or exported wit
 | `raw_record_revisions` | 50,000, 200 MB at 4 KB each | Current, history | Hash matches the payload | How often Garmin revises |
 | `raw_retrievals` | 2 to 5 million if every hourly read overlaps a week | Last seen, batch content | | M2.5: fewer or smaller overlaps |
 | `raw_validations` | 50,000 per rule set | Quarantine review | Codes and paths come from fixed lists | |
-| `raw_sample_blocks` | 8,000 | One recording | Hash and row count | [Whether to keep them](open-decisions.md#od-07) |
+| `raw_sample_blocks` | 12,000 | One recording | Size, hash, row count, types and ranges | |
 | `core_observations`, versions, lineage | 20,000, 60,000, 100,000 | Current by identity, by source revision | At least one lineage row, or a manual source | |
 | `core_measurement_status` | 50,000 | Coverage by metric | Status given exactly when the value is `NULL` for that reason | |
 | `core_activities` | 4,000 | Dates, type and dates, one | Local time agrees with UTC and offset | List and detail equality |
-| `core_activity_samples` | **20,000,000** (approved test size) | One activity in order | Sequence has no gaps | Everything, until M2.4 |
-| `core_activity_laps` | 40,000 | One activity in order | | Same |
+| `core_activity_samples` | **20,000,000** (approved test size) | One activity in order | Sequence has no gaps, counts match the recording | Units against Garmin's display |
+| `core_activity_laps` | 40,000 | One activity in order | Same | Same |
 | `core_daily_health` | 3,650 | Range of dates | Identity equals the date | Energy and respiration units |
 | `core_sleep_sessions`, `core_hrv_daily` | 3,650 each | Range of dates | Stages are not forced to add up | No real record seen |
 | `core_body_measurements` | 5,000 | Range of dates | Conflicting events flagged | No real record seen |
@@ -763,6 +721,7 @@ other index above supports a named query:
 | `raw_validations_problems` | Quarantine review. Small, because valid rows are left out |
 | `core_lineage_revision`, `core_status_revision` | What depends on a source revision, and safe deletion |
 | `core_status_metric` | Missing-value coverage |
+| `core_recordings_revision` | Safe deletion of a source revision |
 | `core_activities_date`, `core_activities_type_date` | History, recent runs |
 | Other `*_date` indexes | Ranges of dates |
 | `core_strength_exercise_history` | One exercise over time |

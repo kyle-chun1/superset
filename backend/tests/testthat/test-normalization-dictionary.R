@@ -138,5 +138,6 @@ test_that("a dictionary that has processed data is not edited", {
 test_that("the generated document is up to date", {
   # Run "make measurements" if this fails.
   file <- file.path(backend_root, "..", "docs", "database", "measurements.md")
-  expect_equal(readLines(file, encoding = "UTF-8"), enc2utf8(measurements_document(dictionary)))
+  document <- measurements_document(dictionary, load_fit_dictionary(definitions_dir, "fit/1"))
+  expect_equal(readLines(file, encoding = "UTF-8"), enc2utf8(document))
 })

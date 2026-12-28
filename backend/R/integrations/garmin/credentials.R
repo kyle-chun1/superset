@@ -9,9 +9,9 @@ garmin_file_credentials <- function(path, source_root) {
   force(path)
   force(source_root)
   function() {
-    problem <- garmin_key_file_problem(path, source_root)
+    problem <- private_file_problem(path, source_root, GARMIN_KEY_MAX_BYTES)
     if (!is.null(problem)) {
-      garmin_abort(problem)
+      garmin_abort(paste0("credential_", problem))
     }
     bytes <- tryCatch(
       suppressWarnings(readBin(path, "raw", GARMIN_KEY_MAX_BYTES + 1)),
@@ -30,31 +30,32 @@ garmin_file_credentials <- function(path, source_root) {
   }
 }
 
-# Check the file without opening it. NULL means it is acceptable. The checks and
-# the later read are separate steps, so they guard against mistakes and not
-# against another program that is already running as the same user.
-garmin_key_file_problem <- function(path, source_root) {
+# Check a file only its owner may use, without opening it. The answer is "missing",
+# "invalid" or, when it is acceptable, NULL. The checks and the later read are separate
+# steps, so they guard against mistakes and not against another program that is already
+# running as the same user.
+private_file_problem <- function(path, source_root, max_bytes) {
   if (is.null(path)) {
-    return("credential_missing")
+    return("missing")
   }
   link <- Sys.readlink(path)
   if (!is.na(link) && nzchar(link)) {
-    return("credential_invalid")
+    return("invalid")
   }
   info <- file.info(path, extra_cols = TRUE)
   if (is.na(info$size)) {
-    return("credential_missing")
+    return("missing")
   }
   folder <- normalizePath(dirname(path), mustWork = TRUE)
   root <- normalizePath(source_root, mustWork = TRUE)
   shared <- function(mode, mask) bitwAnd(as.integer(mode), strtoi(mask, 8L)) != 0
   unsafe <- c(
     info$isdir,
-    info$size == 0 || info$size > GARMIN_KEY_MAX_BYTES,
+    info$size == 0 || info$size > max_bytes,
     shared(info$mode, "077"),
     !identical(info$uname, Sys.info()[["effective_user"]]),
     shared(file.info(folder)$mode, "022"),
     startsWith(paste0(folder, "/"), paste0(root, "/"))
   )
-  if (!isFALSE(any(unsafe))) "credential_invalid" else NULL
+  if (!isFALSE(any(unsafe))) "invalid" else NULL
 }

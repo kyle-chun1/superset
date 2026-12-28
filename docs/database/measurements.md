@@ -1,6 +1,6 @@
 # Measurements
 
-Generated from `backend/definitions/dictionary/1/` by `make measurements`. Do not edit.
+Generated from `backend/definitions/dictionary/1/` and `fit/1/` by `make measurements`. Do not edit.
 The rules are in the [measurement dictionary](measurement-dictionary.md).
 
 **`documented` means that Garmin states the meaning and unit.** No value has been compared
@@ -198,6 +198,66 @@ One row is one main sleep, by the date Garmin assigns.
 | Identity. The date of the observation | `sleep_daily` | `calendarDate` |
 | Provenance. Stays with the source record | `sleep_daily` | `id`, `sleepVersion`, `sleepFromDevice` |
 | Documented, but the approved schema has no column | `sleep_daily` | `awakeCount` |
+
+## activity_samples
+
+One row is one recorded sample of one activity.
+
+| Metric | Meaning | Column | Unit | Origin | Sources | Checks | Evidence | Limits |
+|---|---|---|---|---|---|---|---|---|
+| `sample.time` | **Time.** When the sample was recorded, in milliseconds from the recording's time base. | `core_activity_samples.offset_ms` | ms | direct | `original_file.samples.timestamp` (s since 1989-12-31 UTC), fit_time | finite, whole | documented | Whole seconds in the file. Can repeat, go back or be missing. |
+| `sample.hr` | **Heart rate.** Heart rate as recorded. | `core_activity_samples.hr_bpm` | bpm | direct | `original_file.samples.heart_rate` (bpm), fit_scale | finite, positive | documented | Wrist or chest strap is not known. |
+| `sample.speed` | **Speed.** Speed as recorded. | `core_activity_samples.speed_mps` | m/s | direct | `original_file.samples.enhanced_speed` (m/s), fit_scale<br>`original_file.samples.speed` (m/s), fit_scale | finite, not negative | documented | Two forms of one quantity. If both are valid and differ, the value is empty. How the device smooths it is not stated. |
+| `sample.cadence` | **Cadence.** Cadence with its fraction, if there is one. | `core_activity_samples.cadence_rpm` | rpm | direct | `original_file.samples.cadence` (rpm), fit_scale<br>`original_file.samples.fractional_cadence` (rpm), fit_fraction | finite, not negative | documented | Not steps per minute. For running laps the profile says strides per minute, which would be half the steps. For samples it only says rpm. |
+| `sample.power` | **Power.** Power as recorded. | `core_activity_samples.power_w` | W | direct | `original_file.samples.power` (W), fit_scale | finite, not negative | documented | Running and cycling power are different estimates. |
+| `sample.distance` | **Distance.** Distance from the start of the recording. | `core_activity_samples.distance_m` | m | direct | `original_file.samples.distance` (m), fit_scale | finite, not negative | documented | Cumulative. Never calculated from speed. |
+| `sample.elevation` | **Elevation.** Elevation as recorded. | `core_activity_samples.elevation_m` | m | direct | `original_file.samples.enhanced_altitude` (m), fit_scale<br>`original_file.samples.altitude` (m), fit_scale | finite | documented | Two forms of one quantity, as for speed. |
+
+**Raw layer only.**
+
+| Why | Operation | Paths |
+|---|---|---|
+| Running form in the file's units: mm, ms, mm and percent. No column until an analysis needs one | `original_file` | `samples.vertical_oscillation`, `samples.stance_time`, `samples.step_length`, `samples.vertical_ratio` |
+| Distance per cycle in m. Its relation to step length is not stated | `original_file` | `samples.cycle_length16` |
+| A running total in W, not energy | `original_file` | `samples.accumulated_power` |
+| A code for the kind of movement | `original_file` | `samples.activity_type` |
+
+## activity_laps
+
+One row is one recorded lap of one activity.
+
+| Metric | Meaning | Column | Unit | Origin | Sources | Checks | Evidence | Limits |
+|---|---|---|---|---|---|---|---|---|
+| `lap.start` | **Start.** When the lap started, in milliseconds from the recording's time base. | `core_activity_laps.start_offset_ms` | ms | direct | `original_file.laps.start_time` (s since 1989-12-31 UTC), fit_time | finite, whole | documented | Whole seconds in the file. The lap ends at its start plus its elapsed time. |
+| `lap.elapsed` | **Elapsed time.** Duration of the lap with pauses. | `core_activity_laps.elapsed_s` | s | device aggregate | `original_file.laps.total_elapsed_time` (s), fit_scale | finite, not negative | documented | - |
+| `lap.timer` | **Timer time.** Duration of the lap without pauses. | `core_activity_laps.timer_s` | s | device aggregate | `original_file.laps.total_timer_time` (s), fit_scale | finite, not negative | documented | - |
+| `lap.distance` | **Distance.** Distance of the lap. | `core_activity_laps.distance_m` | m | device aggregate | `original_file.laps.total_distance` (m), fit_scale | finite, not negative | documented | The device's own summary. Not compared with the samples or with the activity's other summaries. |
+| `lap.avg_hr` | **Average heart rate.** Average heart rate of the lap. | `core_activity_laps.avg_hr_bpm` | bpm | device aggregate | `original_file.laps.avg_heart_rate` (bpm), fit_scale | finite, positive | documented | The device's own summary. Not compared with the samples or with the activity's other summaries. |
+| `lap.avg_speed` | **Average speed.** Average speed of the lap. | `core_activity_laps.avg_speed_mps` | m/s | device aggregate | `original_file.laps.enhanced_avg_speed` (m/s), fit_scale<br>`original_file.laps.avg_speed` (m/s), fit_scale | finite, not negative | documented | Two forms of one quantity, as for samples. Whether pauses count is not stated. |
+| `lap.avg_cadence` | **Average cadence.** Average cadence of the lap with its fraction, if there is one. | `core_activity_laps.avg_cadence_rpm` | rpm | device aggregate | `original_file.laps.avg_cadence` (rpm), fit_scale<br>`original_file.laps.avg_fractional_cadence` (rpm), fit_fraction | finite, not negative | documented | Not steps per minute. For running laps the profile says strides per minute, which would be half the steps. For samples it only says rpm. |
+| `lap.avg_power` | **Average power.** Average power of the lap. | `core_activity_laps.avg_power_w` | W | device aggregate | `original_file.laps.avg_power` (W), fit_scale | finite, not negative | documented | The device's own summary. Not compared with the samples or with the activity's other summaries. |
+| `lap.elevation_gain` | **Elevation gain.** Total ascent of the lap. | `core_activity_laps.elevation_gain_m` | m | device aggregate | `original_file.laps.total_ascent` (m), fit_scale | finite, not negative | documented | The device's own summary. Not compared with the samples or with the activity's other summaries. |
+| `lap.elevation_loss` | **Elevation loss.** Total descent of the lap. | `core_activity_laps.elevation_loss_m` | m | device aggregate | `original_file.laps.total_descent` (m), fit_scale | finite, not negative | documented | The device's own summary. Not compared with the samples or with the activity's other summaries. |
+| `lap.trigger` | **Trigger.** What ended the lap. | `core_activity_laps.lap_trigger` | - | direct | `original_file.laps.lap_trigger`, fit_code | - | documented | A code that the profile does not name leaves the value empty. |
+
+**Raw layer only.**
+
+| Why | Operation | Paths |
+|---|---|---|
+| When the message was written. Never the end of the lap | `original_file` | `laps.timestamp` |
+| The device's own maximum. Not the same as the largest sample | `original_file` | `laps.max_heart_rate`, `laps.enhanced_max_speed`, `laps.max_speed`, `laps.max_power` |
+| Estimates by the device in W and kcal, method not stated | `original_file` | `laps.normalized_power`, `laps.total_calories` |
+| Averages of running form in the units of the samples | `original_file` | `laps.avg_vertical_oscillation`, `laps.avg_stance_time`, `laps.avg_vertical_ratio`, `laps.avg_step_length` |
+
+## activity_timer_events
+
+One row is one start or stop of the timer.
+
+**Raw layer only.**
+
+| Why | Operation | Paths |
+|---|---|---|
+| Shows which gaps between samples were pauses | `original_file` | `timer_events.timestamp`, `timer_events.event`, `timer_events.event_type` |
 
 ## Activity types
 

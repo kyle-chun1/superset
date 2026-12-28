@@ -64,7 +64,8 @@ page_items <- function(operation, text) {
 
 save_record <- function(con, rules, pipeline, batch, record, retrieved_at) {
   operation <- batch$operation
-  domain <- RAW_OPERATIONS[[operation]]$domain
+  # The original file is a third form of an activity.
+  domain <- if (operation == RECORDING_OPERATION) "activity" else RAW_OPERATIONS[[operation]]$domain
   if (is_suppressed(con, batch$source_id, domain, record$known_key)) {
     return(list(status = "suppressed", quarantined = FALSE))
   }
@@ -95,7 +96,11 @@ save_record <- function(con, rules, pipeline, batch, record, retrieved_at) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING raw_revision_id",
       raw_record_id, max(0L, revisions$revision_number) + 1L, cause,
       if (late) "late" else "in_order", retrieved_at, record$updated_at,
-      paste0(GARMIN_SCHEMA, "#", GARMIN_OPERATIONS[[operation]]$schema), pipeline,
+      if (is.null(record$schema)) {
+        paste0(GARMIN_SCHEMA, "#", GARMIN_OPERATIONS[[operation]]$schema)
+      } else {
+        record$schema
+      }, pipeline,
       record$sha256, record$payload
     )$raw_revision_id
     if (!late) {
@@ -119,7 +124,10 @@ save_record <- function(con, rules, pipeline, batch, record, retrieved_at) {
   )
   outcome <- validate_revision(con, rules, pipeline, revision_id, record$issues)
   status <- if (is_new) "added" else if (repeated) "repeated" else "unchanged"
-  list(status = status, quarantined = status != "repeated" && outcome == "quarantined")
+  list(
+    status = status, quarantined = status != "repeated" && outcome == "quarantined",
+    revision_id = revision_id
+  )
 }
 
 is_suppressed <- function(con, source_id, domain, identity_key) {
@@ -165,8 +173,12 @@ change_cause <- function(con, rules, operation, current, record) {
   if (nrow(current) == 0) {
     return("initial")
   }
-  if (current$privacy_policy == rules$versions$privacy_policy &&
-        current$serialization == rules$versions$serialization) {
+  same_rules <- current$privacy_policy == rules$versions$privacy_policy &&
+    current$serialization == rules$versions$serialization
+  if (operation == RECORDING_OPERATION) {
+    return(if (same_rules && decoded_with(con, rules, current)) "provider" else "undetermined")
+  }
+  if (same_rules) {
     return("provider")
   }
   old_policy <- tryCatch(
@@ -189,6 +201,16 @@ change_cause <- function(con, rules, operation, current, record) {
   }
 }
 
+# Has the present decoder produced this revision too? Without the original file, a change
+# that comes together with another decoder cannot be told from a change by Garmin.
+decoded_with <- function(con, rules, current) {
+  nrow(db_query(
+    con, "SELECT 1 FROM raw_validations JOIN meta_pipeline_versions USING (pipeline_version_id)
+          WHERE raw_revision_id = ? AND validation = ?",
+    current$raw_revision_id, rules$versions$validation
+  )) > 0
+}
+
 stored_payload <- function(con, revision_id) {
   db_query(
     con, "SELECT payload FROM raw_record_revisions WHERE raw_revision_id = ?", revision_id
@@ -198,13 +220,15 @@ stored_payload <- function(con, revision_id) {
 # ---- Validation -----------------------------------------------------------------
 
 # Check a revision once for each version of the validation rules, and return the
-# outcome. Earlier results stay.
+# outcome. Earlier results stay. For a recording, the check includes its interpretation,
+# so there is one for each combination of rules.
 validate_revision <- function(con, rules, pipeline, revision_id, carried) {
   known <- db_query(
     con, "SELECT outcome FROM raw_validations v JOIN meta_pipeline_versions p
             USING (pipeline_version_id)
-          WHERE raw_revision_id = ? AND p.validation = ?",
-    revision_id, rules$versions$validation
+          WHERE raw_revision_id = ? AND
+            CASE WHEN ? = ? THEN pipeline_version_id = ? ELSE p.validation = ? END",
+    revision_id, rules$versions$serialization, BLOCK_ENCODING, pipeline, rules$versions$validation
   )
   if (nrow(known) > 0) {
     return(known$outcome[1])
@@ -252,7 +276,7 @@ revalidate_revisions <- function(con, rules, entity = NULL) {
   waiting <- "
     SELECT v.raw_revision_id AS id FROM raw_record_revisions v JOIN raw_records r
       USING (raw_record_id)
-    WHERE NOT EXISTS (
+    WHERE r.operation <> 'original_file' AND NOT EXISTS (
       SELECT 1 FROM raw_validations a JOIN meta_pipeline_versions p USING (pipeline_version_id)
       WHERE a.raw_revision_id = v.raw_revision_id AND p.validation = ?)"
   validation <- rules$versions$validation

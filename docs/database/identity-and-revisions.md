@@ -23,15 +23,15 @@ source, such as `garmin-2`.
 
 | Operation | Domain | Key | Status |
 |---|---|---|---|
-| `activity_list`, `activity_detail`, later the original file | `activity` | `id:` + `activityId` | Proposed. Stability after an edit is unverified |
+| `activity_list`, `activity_detail`, `original_file` | `activity` | `id:` + `activityId` | Proposed. Stability after an edit is unverified |
 | `daily_summary` | `daily_health` | `date:` + `calendarDate` | Proposed. `uuid` stays in the payload, because its stability is unknown |
 | `sleep_daily` | `sleep` | `date:` + `calendarDate` | Provisional. No real record seen |
 | `hrv_daily` | `hrv_daily` | `date:` + `calendarDate` | Provisional. No real record seen |
 | `weight` | `body_measurement` | `time:` + `timestampGMT` | Provisional. No real record seen |
 | Manual entries | Any | `new:` + UUID | Proposed |
 
-Raw records are unique by source, **operation** and key, so the list and detail forms of one activity
-stay two raw records. Observations are unique by source, **domain** and key, so both lead to one activity.
+Raw records are unique by source, **operation** and key, so the list, detail and file forms of one activity
+stay three raw records. Observations are unique by source, **domain** and key, so both lead to one activity.
 
 **Never merged:** records with equal values but different keys, and records from different sources. A manual
 strength session and a watch recording of it are linked, not merged.
@@ -193,7 +193,8 @@ erDiagram
   `core_measurement_status`.
 - **Manual entries** have no raw record in this proposal. Their versions are the original history. A version
   has at least one lineage row, or its source is manual. A rebuild must never drop manual versions.
-- **Samples** are not observations of their own. They belong to their activity's version.
+- **Samples and laps** are not observations of their own and have no versions. Their recording names its
+  [revision and rules](fit-recordings.md#revisions-and-rebuilding), from which any earlier state can be calculated.
 
 **Two forms of one activity.** The dictionary lists the paths for each metric in order, detail before list,
 and says which paths mean the same.

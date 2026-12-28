@@ -7,7 +7,9 @@ Part of the [database design](../data-model.md).
 ```
 backend/definitions/
   dictionary/1/activity.json, daily_health.json, …    measurements, by domain
+  dictionary/fit/1/recordings.json                    samples and laps
   storage-policy/1/garmin/activity_list.json, …       what may be stored, by operation
+  storage-policy/fit/1/original_file.json             what may be stored of an original file
 ```
 
 - **JSON**, because `jsonlite` is already a runtime dependency. YAML is easier to comment, but it would add a
@@ -125,8 +127,8 @@ A missing canonical value is `NULL`. `core_measurement_status` says why, only fo
 **Danger found in testing:** RSQLite stores `NaN` as `NULL` silently. The code must refuse `NaN` before writing,
 or a calculation error would look like a field Garmin did not send.
 
-Samples have no status table yet. M2.4 decides after real files are seen. A missing value in a
-sample is `NULL` and never zero.
+Samples and laps have no status rows. A missing value is `NULL` and never zero, and the block keeps the
+[exact reason](fit-recordings.md#storage-policy-for-fit-version-1) for each row.
 
 **As built:** `not_applicable` has one rule: a REM time of zero from a device that cannot detect REM sleep. No rule
 produces `unknown` yet. A running measurement of another sport has no row,

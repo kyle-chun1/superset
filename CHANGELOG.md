@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+### M2.4c Samples and laps
+
+Storage is tested with synthetic files only. No real recording is stored, and no command imports one yet.
+
+- Migration 0004: four tables for compressed blocks, recordings, samples and laps.
+- The [44 FIT fields](docs/database/fit-recordings.md) approved by the owner can be stored, as the exact numbers of the file. Everything
+  else is dropped in the decoder's process.
+- A recording is replaced as a whole. Earlier revisions stay, and their samples can be calculated again.
+- Which lap a sample is in is calculated. Exact, inferred and ambiguous cases are kept apart, also in the owner's check.
+- The owner's check now takes one activity, one download and one token request. The owner ran it once: samples are placed in their laps and
+  session correctly in that recording.
+- `fit-file-parser` 7.2.0 is accepted ([decision 9](docs/decisions/0009-fit-decoder.md)). `digest`, already installed, is now a direct dependency for a checksum.
+
+### M2.4b Check of real files
+
+The owner checked three past activities. The files were deleted and nothing is stored.
+
+- Fixed: samples were reported outside their laps and sessions, because the time of a summary message was taken as its
+  end. The end is now start plus elapsed time, Garmin's own rule.
+- The check reports whether summaries come first in a file and what their message times agree with.
+- Proposed [which FIT fields may be stored](docs/database/fit-recordings.md).
+
+### M2.4a Original activity files: check for the owner
+
+Tested with synthetic files only.
+
+- `backend/garmin_fit_check.R` inspects at most three original files, prints counts and field names, and deletes them.
+- Downloads go to a private file, with limits on size and time, and are never repeated.
+- Archives are checked before unpacking. FIT files are decoded in a restricted process with limits on memory and time.
+- New dependency: `fit-file-parser` 7.2.0, provisional ([decision 9](docs/decisions/0009-fit-decoder.md)).
+- The backend now needs Node.js for this check, and `make setup` installs the decoder.
+
 ### M2.3 Canonical normalization
 
 Tested with synthetic records only.

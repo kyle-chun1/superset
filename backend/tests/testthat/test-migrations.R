@@ -8,6 +8,9 @@ M2_3_TABLES <- c(
   "core_measurement_status", "core_activities", "core_running_activities", "core_daily_health",
   "core_sleep_sessions", "core_body_measurements"
 )
+M2_4_TABLES <- c(
+  "raw_sample_blocks", "core_activity_recordings", "core_activity_samples", "core_activity_laps"
+)
 
 test_that("a clean database initializes and records its migrations", {
   config <- test_config(local_dir())
@@ -15,7 +18,7 @@ test_that("a clean database initializes and records its migrations", {
   expect_equal(applied, read_migrations(migrations_dir)$name)
 
   with_database(config$db_path, function(con) {
-    expected <- c("app_metadata", "schema_migrations", M2_2_TABLES, M2_3_TABLES)
+    expected <- c("app_metadata", "schema_migrations", M2_2_TABLES, M2_3_TABLES, M2_4_TABLES)
     expect_equal(table_names(con), sort(expected))
     recorded <- DBI::dbGetQuery(con, "SELECT * FROM schema_migrations")
     expect_equal(recorded$version, seq_along(applied))
@@ -157,7 +160,12 @@ copies_of <- function(config) {
 
 test_that("applied migrations are never edited", {
   # Recorded when each migration was accepted.
-  accepted <- c("0001_app_metadata" = "704f4ce64f9b25b8de787149afa352d1")
+  accepted <- c(
+    "0001_app_metadata" = "704f4ce64f9b25b8de787149afa352d1",
+    "0002_raw_persistence" = "209d09ce5f1dd7f4be3cc539fc07df3b",
+    "0003_canonical_observations" = "5dafcc3968287ec2c86c1ff2fdaa31a0",
+    "0004_activity_recordings" = "7bef8279abd979b9eb47dc37e0c7ac55"
+  )
   migrations <- read_migrations(migrations_dir)
   expect_equal(stats::setNames(migrations$checksum, migrations$name)[names(accepted)], accepted)
 })
@@ -188,6 +196,36 @@ test_that("an upgrade keeps data, equals a new database and leaves a verified co
   # Nothing pending, so no other copy.
   initialize_database(config, migrations_dir)
   expect_length(copies_of(config), 1)
+})
+
+test_that("the upgrade for recordings adds four tables and changes nothing else", {
+  config <- older_database(3)
+  con <- open_database(config$db_path)
+  store <- list(con = con, path = config$db_path, rules = load_rules(definitions_dir),
+                source_id = ensure_source(con, "garmin"))
+  save_list(store, 0)
+  normalize(store)
+  tables <- c(M2_2_TABLES, M2_3_TABLES)
+  contents <- function(con) {
+    lapply(tables, function(table) DBI::dbGetQuery(con, sprintf("SELECT * FROM %s", table)))
+  }
+  before <- contents(con)
+  schema <- schema_of(config$db_path)
+  DBI::dbDisconnect(con)
+
+  expect_equal(initialize_database(config, migrations_dir), "0004_activity_recordings")
+  con <- open_database(config$db_path)
+  on.exit(DBI::dbDisconnect(con))
+  expect_equal(contents(con), before)
+  after <- schema_of(config$db_path)
+  added <- !after$name %in% schema$name
+  expect_equal(as.list(after[!added, ]), as.list(schema))
+  expect_setequal(after$name[added & after$type == "table"], M2_4_TABLES)
+  # The upgraded database takes a recording like a new one.
+  store$con <- con
+  save_file(store, "a.zip", 1)
+  expect_equal(recordings(store)$outcome, "created")
+  expect_sound_recordings(store)
 })
 
 test_that("no migration runs unless its copy was made and checked", {

@@ -179,15 +179,17 @@ the limits of the check stay as they are.
 
 ## Original files and FIT
 
-Nothing has been downloaded, no parser is installed, and none is chosen. The download route is
-documented, but not that it works here, that the file is a FIT file, or what it holds. M2.4 must
-establish:
+The owner checked three past activities with a [bounded tool](garmin-files.md). The route works, and each download
+held one readable FIT recording. What was seen is in the [report](../milestones/m2.4b-report.md), and what is stored is in
+[samples and laps](../database/fit-recordings.md).
 
-- **Download:** response, largest compressed and unpacked size, number and paths of files inside.
-- **Decoding:** real format, FIT version, parser options, license and upkeep, damaged files.
-- **Content:** units, sample times, gaps and uneven sampling, laps and sessions.
-- **Privacy:** removing GPS without harming other data, device identity, temporary files, how long
-  the original is kept, and its provenance.
+| Question | Level reached |
+|---|---|
+| Download, media type, archive, FIT version | D, three files |
+| Fields of samples and laps, their types, sample times, pauses | D, three files. One kind of device cannot show what others write |
+| Which samples lie in which laps | D, [one file](../milestones/m2.4-report.md#the-last-check). Summaries came first in it |
+| Units | A. Not compared with Garmin's display |
+| Multisport, swimming, strength, heart rate variability | A. Not supported |
 
 ## Privacy findings
 

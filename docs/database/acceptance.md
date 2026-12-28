@@ -4,7 +4,7 @@ Part of the [database design](../data-model.md). Nothing here authorizes work.
 
 ## Ready for M2.2?
 
-**Built.** See the [M2.2 report](../milestones/m2.2-report.md) and the [M2.3 report](../milestones/m2.3-report.md). This was the
+**Built.** See the reports of [M2.2](../milestones/m2.2-report.md), [M2.3](../milestones/m2.3-report.md) and [M2.4](../milestones/m2.4-report.md). This was the
 boundary proposed in M2.1.
 
 | Part | Content |
@@ -64,8 +64,9 @@ All use synthetic data. "Real" marks what also needs an owner-authorized check.
 
 ## Performance
 
-Approved: ten years of synthetic data, 20 million samples, ordinary indexed queries under 100 ms. **Nothing has been
-measured, and this section is a method.**
+Approved: ten years of synthetic data, 20 million samples, ordinary indexed queries under 100 ms. **This has not been
+measured, and the section is a method.** M2.4 measured [single recordings](../milestones/m2.4-report.md#performance) of up to
+10,000 samples.
 
 **Where.** The Ubuntu server decides acceptance. The owner's Mac is not used for the full test without asking.
 
@@ -74,8 +75,8 @@ with 10% uneven and gaps. Heart rate missing in 2%, power in 40% of activities. 
 revisions for each recent record, 50,000 sets and food entries. It is built in steps, only with 10 GB free, in a
 temporary folder, and never kept in Git.
 
-**Expected size, estimate:** in a trial with 200,000 invented rows, one sample took 48 bytes. For 20 million that is about
-1 GB, plus about 0.2 GB of raw blocks.
+**Expected size, estimate:** in synthetic recordings one sample took about 50 bytes as a row and 16 to 20 bytes in its block. For
+20 million that is about 1 GB, plus 0.3 to 0.4 GB of raw blocks.
 
 **Record:** hardware, disk, R, RSQLite and SQLite versions, database and index size, cache setting, commit, seed.
 

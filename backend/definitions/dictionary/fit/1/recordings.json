@@ -1,0 +1,680 @@
+{
+  "domains": [
+    {
+      "domain": "activity_samples",
+      "unit_of_observation": "one recorded sample of one activity",
+      "metrics": [
+        {
+          "metric": "sample.time",
+          "label": "Time",
+          "definition": "When the sample was recorded, in milliseconds from the recording's time base.",
+          "column": "core_activity_samples.offset_ms",
+          "origin": "direct",
+          "canonical": {
+            "type": "integer",
+            "unit": "ms"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "samples.timestamp",
+              "type": "number",
+              "unit": "s since 1989-12-31 UTC",
+              "conversion": "fit_time"
+            }
+          ],
+          "validation": [
+            "finite",
+            "whole"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Whole seconds in the file. Can repeat, go back or be missing."
+        },
+        {
+          "metric": "sample.hr",
+          "label": "Heart rate",
+          "definition": "Heart rate as recorded.",
+          "column": "core_activity_samples.hr_bpm",
+          "origin": "direct",
+          "canonical": {
+            "type": "real",
+            "unit": "bpm"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "samples.heart_rate",
+              "type": "number",
+              "unit": "bpm",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "positive"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Wrist or chest strap is not known."
+        },
+        {
+          "metric": "sample.speed",
+          "label": "Speed",
+          "definition": "Speed as recorded.",
+          "column": "core_activity_samples.speed_mps",
+          "origin": "direct",
+          "canonical": {
+            "type": "real",
+            "unit": "m/s"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "samples.enhanced_speed",
+              "type": "number",
+              "unit": "m/s",
+              "conversion": "fit_scale"
+            },
+            {
+              "operation": "original_file",
+              "path": "samples.speed",
+              "type": "number",
+              "unit": "m/s",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Two forms of one quantity. If both are valid and differ, the value is empty. How the device smooths it is not stated."
+        },
+        {
+          "metric": "sample.cadence",
+          "label": "Cadence",
+          "definition": "Cadence with its fraction, if there is one.",
+          "column": "core_activity_samples.cadence_rpm",
+          "origin": "direct",
+          "canonical": {
+            "type": "real",
+            "unit": "rpm"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "samples.cadence",
+              "type": "number",
+              "unit": "rpm",
+              "conversion": "fit_scale"
+            },
+            {
+              "operation": "original_file",
+              "path": "samples.fractional_cadence",
+              "type": "number",
+              "unit": "rpm",
+              "conversion": "fit_fraction"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Not steps per minute. For running laps the profile says strides per minute, which would be half the steps. For samples it only says rpm."
+        },
+        {
+          "metric": "sample.power",
+          "label": "Power",
+          "definition": "Power as recorded.",
+          "column": "core_activity_samples.power_w",
+          "origin": "direct",
+          "canonical": {
+            "type": "real",
+            "unit": "W"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "samples.power",
+              "type": "number",
+              "unit": "W",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Running and cycling power are different estimates."
+        },
+        {
+          "metric": "sample.distance",
+          "label": "Distance",
+          "definition": "Distance from the start of the recording.",
+          "column": "core_activity_samples.distance_m",
+          "origin": "direct",
+          "canonical": {
+            "type": "real",
+            "unit": "m"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "samples.distance",
+              "type": "number",
+              "unit": "m",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Cumulative. Never calculated from speed."
+        },
+        {
+          "metric": "sample.elevation",
+          "label": "Elevation",
+          "definition": "Elevation as recorded.",
+          "column": "core_activity_samples.elevation_m",
+          "origin": "direct",
+          "canonical": {
+            "type": "real",
+            "unit": "m"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "samples.enhanced_altitude",
+              "type": "number",
+              "unit": "m",
+              "conversion": "fit_scale"
+            },
+            {
+              "operation": "original_file",
+              "path": "samples.altitude",
+              "type": "number",
+              "unit": "m",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Two forms of one quantity, as for speed."
+        }
+      ],
+      "raw_only": [
+        {
+          "reason": "Running form in the file's units: mm, ms, mm and percent. No column until an analysis needs one",
+          "operation": "original_file",
+          "paths": [
+            "samples.vertical_oscillation",
+            "samples.stance_time",
+            "samples.step_length",
+            "samples.vertical_ratio"
+          ]
+        },
+        {
+          "reason": "Distance per cycle in m. Its relation to step length is not stated",
+          "operation": "original_file",
+          "paths": [
+            "samples.cycle_length16"
+          ]
+        },
+        {
+          "reason": "A running total in W, not energy",
+          "operation": "original_file",
+          "paths": [
+            "samples.accumulated_power"
+          ]
+        },
+        {
+          "reason": "A code for the kind of movement",
+          "operation": "original_file",
+          "paths": [
+            "samples.activity_type"
+          ]
+        }
+      ]
+    },
+    {
+      "domain": "activity_laps",
+      "unit_of_observation": "one recorded lap of one activity",
+      "metrics": [
+        {
+          "metric": "lap.start",
+          "label": "Start",
+          "definition": "When the lap started, in milliseconds from the recording's time base.",
+          "column": "core_activity_laps.start_offset_ms",
+          "origin": "direct",
+          "canonical": {
+            "type": "integer",
+            "unit": "ms"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.start_time",
+              "type": "number",
+              "unit": "s since 1989-12-31 UTC",
+              "conversion": "fit_time"
+            }
+          ],
+          "validation": [
+            "finite",
+            "whole"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Whole seconds in the file. The lap ends at its start plus its elapsed time."
+        },
+        {
+          "metric": "lap.elapsed",
+          "label": "Elapsed time",
+          "definition": "Duration of the lap with pauses.",
+          "column": "core_activity_laps.elapsed_s",
+          "origin": "device_aggregate",
+          "canonical": {
+            "type": "real",
+            "unit": "s"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.total_elapsed_time",
+              "type": "number",
+              "unit": "s",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented"
+        },
+        {
+          "metric": "lap.timer",
+          "label": "Timer time",
+          "definition": "Duration of the lap without pauses.",
+          "column": "core_activity_laps.timer_s",
+          "origin": "device_aggregate",
+          "canonical": {
+            "type": "real",
+            "unit": "s"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.total_timer_time",
+              "type": "number",
+              "unit": "s",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented"
+        },
+        {
+          "metric": "lap.distance",
+          "label": "Distance",
+          "definition": "Distance of the lap.",
+          "column": "core_activity_laps.distance_m",
+          "origin": "device_aggregate",
+          "canonical": {
+            "type": "real",
+            "unit": "m"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.total_distance",
+              "type": "number",
+              "unit": "m",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "The device's own summary. Not compared with the samples or with the activity's other summaries."
+        },
+        {
+          "metric": "lap.avg_hr",
+          "label": "Average heart rate",
+          "definition": "Average heart rate of the lap.",
+          "column": "core_activity_laps.avg_hr_bpm",
+          "origin": "device_aggregate",
+          "canonical": {
+            "type": "real",
+            "unit": "bpm"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.avg_heart_rate",
+              "type": "number",
+              "unit": "bpm",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "positive"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "The device's own summary. Not compared with the samples or with the activity's other summaries."
+        },
+        {
+          "metric": "lap.avg_speed",
+          "label": "Average speed",
+          "definition": "Average speed of the lap.",
+          "column": "core_activity_laps.avg_speed_mps",
+          "origin": "device_aggregate",
+          "canonical": {
+            "type": "real",
+            "unit": "m/s"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.enhanced_avg_speed",
+              "type": "number",
+              "unit": "m/s",
+              "conversion": "fit_scale"
+            },
+            {
+              "operation": "original_file",
+              "path": "laps.avg_speed",
+              "type": "number",
+              "unit": "m/s",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Two forms of one quantity, as for samples. Whether pauses count is not stated."
+        },
+        {
+          "metric": "lap.avg_cadence",
+          "label": "Average cadence",
+          "definition": "Average cadence of the lap with its fraction, if there is one.",
+          "column": "core_activity_laps.avg_cadence_rpm",
+          "origin": "device_aggregate",
+          "canonical": {
+            "type": "real",
+            "unit": "rpm"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.avg_cadence",
+              "type": "number",
+              "unit": "rpm",
+              "conversion": "fit_scale"
+            },
+            {
+              "operation": "original_file",
+              "path": "laps.avg_fractional_cadence",
+              "type": "number",
+              "unit": "rpm",
+              "conversion": "fit_fraction"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "Not steps per minute. For running laps the profile says strides per minute, which would be half the steps. For samples it only says rpm."
+        },
+        {
+          "metric": "lap.avg_power",
+          "label": "Average power",
+          "definition": "Average power of the lap.",
+          "column": "core_activity_laps.avg_power_w",
+          "origin": "device_aggregate",
+          "canonical": {
+            "type": "real",
+            "unit": "W"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.avg_power",
+              "type": "number",
+              "unit": "W",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "The device's own summary. Not compared with the samples or with the activity's other summaries."
+        },
+        {
+          "metric": "lap.elevation_gain",
+          "label": "Elevation gain",
+          "definition": "Total ascent of the lap.",
+          "column": "core_activity_laps.elevation_gain_m",
+          "origin": "device_aggregate",
+          "canonical": {
+            "type": "real",
+            "unit": "m"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.total_ascent",
+              "type": "number",
+              "unit": "m",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "The device's own summary. Not compared with the samples or with the activity's other summaries."
+        },
+        {
+          "metric": "lap.elevation_loss",
+          "label": "Elevation loss",
+          "definition": "Total descent of the lap.",
+          "column": "core_activity_laps.elevation_loss_m",
+          "origin": "device_aggregate",
+          "canonical": {
+            "type": "real",
+            "unit": "m"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.total_descent",
+              "type": "number",
+              "unit": "m",
+              "conversion": "fit_scale"
+            }
+          ],
+          "validation": [
+            "finite",
+            "not_negative"
+          ],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "limitations": "The device's own summary. Not compared with the samples or with the activity's other summaries."
+        },
+        {
+          "metric": "lap.trigger",
+          "label": "Trigger",
+          "definition": "What ended the lap.",
+          "column": "core_activity_laps.lap_trigger",
+          "origin": "direct",
+          "canonical": {
+            "type": "text"
+          },
+          "sources": [
+            {
+              "operation": "original_file",
+              "path": "laps.lap_trigger",
+              "type": "number",
+              "conversion": "fit_code"
+            }
+          ],
+          "validation": [],
+          "evidence": {
+            "level": "B",
+            "reference": "FIT profile 21.171"
+          },
+          "status": "documented",
+          "codes": {
+            "0": "manual",
+            "1": "time",
+            "2": "distance",
+            "3": "position_start",
+            "4": "position_lap",
+            "5": "position_waypoint",
+            "6": "position_marked",
+            "7": "session_end",
+            "8": "fitness_equipment"
+          },
+          "limitations": "A code that the profile does not name leaves the value empty."
+        }
+      ],
+      "raw_only": [
+        {
+          "reason": "When the message was written. Never the end of the lap",
+          "operation": "original_file",
+          "paths": [
+            "laps.timestamp"
+          ]
+        },
+        {
+          "reason": "The device's own maximum. Not the same as the largest sample",
+          "operation": "original_file",
+          "paths": [
+            "laps.max_heart_rate",
+            "laps.enhanced_max_speed",
+            "laps.max_speed",
+            "laps.max_power"
+          ]
+        },
+        {
+          "reason": "Estimates by the device in W and kcal, method not stated",
+          "operation": "original_file",
+          "paths": [
+            "laps.normalized_power",
+            "laps.total_calories"
+          ]
+        },
+        {
+          "reason": "Averages of running form in the units of the samples",
+          "operation": "original_file",
+          "paths": [
+            "laps.avg_vertical_oscillation",
+            "laps.avg_stance_time",
+            "laps.avg_vertical_ratio",
+            "laps.avg_step_length"
+          ]
+        }
+      ]
+    },
+    {
+      "domain": "activity_timer_events",
+      "unit_of_observation": "one start or stop of the timer",
+      "metrics": [],
+      "raw_only": [
+        {
+          "reason": "Shows which gaps between samples were pauses",
+          "operation": "original_file",
+          "paths": [
+            "timer_events.timestamp",
+            "timer_events.event",
+            "timer_events.event_type"
+          ]
+        }
+      ]
+    }
+  ]
+}

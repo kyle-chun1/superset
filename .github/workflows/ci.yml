@@ -22,7 +22,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - uses: ./.github/actions/setup-r
+      # The backend runs its file decoder with Node.js.
+      - uses: ./.github/actions/setup-node
       - run: make lint-backend
+      - run: make lint-decoder
+      - run: make test-decoder
       - run: make test-backend
 
   frontend:

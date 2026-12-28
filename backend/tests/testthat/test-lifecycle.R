@@ -7,7 +7,10 @@ test_that("synthetic records keep their meaning from the first page to a reopene
   earlier <- local_dir()
   file.copy(read_migrations(migrations_dir)$path[1:2], earlier)
   initialize_database(config, earlier)
-  expect_equal(initialize_database(config, migrations_dir), "0003_canonical_observations")
+  expect_equal(
+    initialize_database(config, migrations_dir),
+    c("0003_canonical_observations", "0004_activity_recordings")
+  )
   con <- open_database(config$db_path)
   withr::defer(if (DBI::dbIsValid(con)) DBI::dbDisconnect(con))
   # 3. Source.

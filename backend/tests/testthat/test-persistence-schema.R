@@ -47,6 +47,39 @@ test_that("every table is strict and has the planned columns", {
   expect_true(all(grepl("STRICT", tables$sql)))
 })
 
+test_that("recordings, samples and laps are constrained", {
+  store <- local_recording_store()
+  save_file(store, "a.zip", 1)
+  recordings(store)
+  numbers <- c("-1", "'x'")
+  expect_column_rules(store, "raw_sample_blocks", "block_kind = 'laps'", list(
+    raw_revision_id = c("99", "NULL"), block_kind = c("'sessions'", "'samples'", "NULL"),
+    row_count = c("-1", "1.5", "NULL"), encoding = "NULL", uncompressed_bytes = c("0", "NULL"),
+    content_sha256 = c("'x'", "NULL"), content = c("NULL", "'text'")
+  ))
+  expect_column_rules(store, "core_activity_recordings", "true", list(
+    observation_id = "99", raw_revision_id = c("99", "NULL"), pipeline_version_id = c("99", "NULL"),
+    time_base_utc = BAD_INSTANTS, time_resolution_ms = c("0", "'x'"),
+    sample_count = c("-1", "NULL"), lap_count = c("-1", "NULL"), parser_version = "NULL",
+    fit_profile = "NULL"
+  ))
+  expect_column_rules(store, "core_activity_samples", "sample_sequence = 1", list(
+    observation_id = c("99", "NULL"), sample_sequence = c("0", "2", "NULL"),
+    offset_ms = c("0.5", "'x'"), hr_bpm = c("0", numbers), speed_mps = numbers,
+    cadence_rpm = numbers, power_w = numbers, distance_m = numbers, elevation_m = "'x'"
+  ))
+  expect_column_rules(store, "core_activity_laps", "lap_sequence = 1", list(
+    observation_id = c("99", "NULL"), lap_sequence = c("0", "2", "NULL"), start_offset_ms = "0.5",
+    elapsed_s = numbers, timer_s = numbers, distance_m = numbers, avg_hr_bpm = c("0", numbers),
+    avg_speed_mps = numbers, avg_cadence_rpm = numbers, avg_power_w = numbers,
+    elevation_gain_m = numbers, elevation_loss_m = numbers
+  ))
+  # Offsets may be negative or missing, and the ground may be below the sea.
+  run_sql(store, "UPDATE core_activity_samples SET offset_ms = -1000, elevation_m = -400")
+  run_sql(store, "UPDATE core_activity_recordings
+    SET time_base_utc = NULL, time_resolution_ms = NULL")
+})
+
 test_that("sources and pipeline versions are constrained", {
   store <- local_rows()
   expect_column_rules(store, "meta_sources", "source_id = 1", list(

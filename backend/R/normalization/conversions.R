@@ -42,7 +42,7 @@ VALIDATION_RULES <- list(
   not_negative = function(x) x >= 0,
   positive = function(x) x > 0,
   # Up to the largest number that a double counts exactly.
-  whole = function(x) x == floor(x) && abs(x) < 2^53,
+  whole = function(x) x == floor(x) & abs(x) < 2^53,
   not_empty = function(x) nzchar(x),
   known_zone = function(x) x %in% OlsonNames()
 )

@@ -3,16 +3,18 @@ Title: Superset backend
 Description: Declares the direct R dependencies that renv locks.
 Imports:
     DBI,
+    digest,
     httr2,
     jsonlite,
     openssl,
     plumber,
+    processx,
+    ps,
     RSQLite
 Suggests:
     callr,
     httpuv,
     lintr,
-    processx,
     testthat,
     withr,
     yaml
