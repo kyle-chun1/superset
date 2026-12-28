@@ -53,4 +53,6 @@ service hardening, log retention, backups with a tested restore, and a security 
 
 Synchronization must be incremental, transactional, idempotent and free of duplicates, with
 retry limits, no overlapping runs, and visible status when a service or credential fails.
-Provider limits decide the real intervals.
+Provider limits decide the real intervals. **8 access tokens a day allow at most 8 executions with requests**, so every
+60 minutes is not possible with the [limits](integrations/synchronization.md#limits) of M2.5. The owner decides in M2.6
+([OD-33](database/open-decisions.md)).

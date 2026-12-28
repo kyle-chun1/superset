@@ -11,6 +11,10 @@ M2_3_TABLES <- c(
 M2_4_TABLES <- c(
   "raw_sample_blocks", "core_activity_recordings", "core_activity_samples", "core_activity_laps"
 )
+M2_5_TABLES <- c(
+  "sync_coordinator", "sync_runs", "sync_work", "sync_requests", "sync_coverage",
+  "sync_absence_checks", "core_recording_checks"
+)
 
 test_that("a clean database initializes and records its migrations", {
   config <- test_config(local_dir())
@@ -18,8 +22,9 @@ test_that("a clean database initializes and records its migrations", {
   expect_equal(applied, read_migrations(migrations_dir)$name)
 
   with_database(config$db_path, function(con) {
-    expected <- c("app_metadata", "schema_migrations", M2_2_TABLES, M2_3_TABLES, M2_4_TABLES)
-    expect_equal(table_names(con), sort(expected))
+    expected <- c("app_metadata", "schema_migrations", M2_2_TABLES, M2_3_TABLES, M2_4_TABLES,
+                  M2_5_TABLES, "core_recording_states")
+    expect_setequal(table_names(con), expected)
     recorded <- DBI::dbGetQuery(con, "SELECT * FROM schema_migrations")
     expect_equal(recorded$version, seq_along(applied))
     expect_match(recorded$applied_at, "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")
@@ -141,11 +146,14 @@ test_that("a database is refused by any other environment, unchanged", {
 # ---- Upgrading a database that already exists -----------------------------------
 
 # A database as an earlier version of Superset left it, with its first migrations.
-older_database <- function(count, env = parent.frame()) {
-  config <- test_config(local_dir(env))
+first_migrations <- function(count, env = parent.frame()) {
   dir <- local_dir(env)
   file.copy(read_migrations(migrations_dir)$path[seq_len(count)], dir)
-  initialize_database(config, dir)
+  dir
+}
+older_database <- function(count, env = parent.frame()) {
+  config <- test_config(local_dir(env))
+  initialize_database(config, first_migrations(count, env))
   with_database(config$db_path, function(con) set_metadata_once(con, "note", "SYNTHETIC kept"))
   config
 }
@@ -165,6 +173,7 @@ test_that("applied migrations are never edited", {
     "0002_raw_persistence" = "209d09ce5f1dd7f4be3cc539fc07df3b",
     "0003_canonical_observations" = "5dafcc3968287ec2c86c1ff2fdaa31a0",
     "0004_activity_recordings" = "7bef8279abd979b9eb47dc37e0c7ac55"
+    # 0005 is added here when M2.5 is accepted.
   )
   migrations <- read_migrations(migrations_dir)
   expect_equal(stats::setNames(migrations$checksum, migrations$name)[names(accepted)], accepted)
@@ -198,14 +207,37 @@ test_that("an upgrade keeps data, equals a new database and leaves a verified co
   expect_length(copies_of(config), 1)
 })
 
+# An older database with everything that its version stores. The rows are those that a new
+# database gets, without what later migrations have added.
+filled_database <- function(count, tables, env = parent.frame()) {
+  new <- local_recording_store()
+  save_recorded_detail(new, 1)
+  ingest(new, "daily_summary", daily_page(daily_day(heartRate.restingValue = "50")), 1)
+  normalize(new)
+  if ("raw_sample_blocks" %in% tables) {
+    save_file(new, "a.zip", 2)
+    recordings(new)
+  }
+  config <- older_database(count, env)
+  con <- DBI::dbConnect(RSQLite::SQLite(), config$db_path)
+  on.exit(DBI::dbDisconnect(con), add = TRUE, after = FALSE)
+  DBI::dbExecute(con, "ATTACH ? AS new", params = list(new$path))
+  for (table in tables) {
+    columns <- paste(DBI::dbListFields(con, table), collapse = ", ")
+    DBI::dbExecute(
+      con, sprintf("INSERT INTO main.%s (%s) SELECT %s FROM new.%s", table, columns, columns, table)
+    )
+  }
+  config
+}
+accepted_database <- function(env = parent.frame()) {
+  filled_database(4, c(M2_2_TABLES, M2_3_TABLES, M2_4_TABLES), env)
+}
+
 test_that("the upgrade for recordings adds four tables and changes nothing else", {
-  config <- older_database(3)
-  con <- open_database(config$db_path)
-  store <- list(con = con, path = config$db_path, rules = load_rules(definitions_dir),
-                source_id = ensure_source(con, "garmin"))
-  save_list(store, 0)
-  normalize(store)
   tables <- c(M2_2_TABLES, M2_3_TABLES)
+  config <- filled_database(3, tables)
+  con <- open_database(config$db_path)
   contents <- function(con) {
     lapply(tables, function(table) DBI::dbGetQuery(con, sprintf("SELECT * FROM %s", table)))
   }
@@ -213,7 +245,7 @@ test_that("the upgrade for recordings adds four tables and changes nothing else"
   schema <- schema_of(config$db_path)
   DBI::dbDisconnect(con)
 
-  expect_equal(initialize_database(config, migrations_dir), "0004_activity_recordings")
+  expect_equal(initialize_database(config, first_migrations(4)), "0004_activity_recordings")
   con <- open_database(config$db_path)
   on.exit(DBI::dbDisconnect(con))
   expect_equal(contents(con), before)
@@ -221,11 +253,80 @@ test_that("the upgrade for recordings adds four tables and changes nothing else"
   added <- !after$name %in% schema$name
   expect_equal(as.list(after[!added, ]), as.list(schema))
   expect_setequal(after$name[added & after$type == "table"], M2_4_TABLES)
-  # The upgraded database takes a recording like a new one.
-  store$con <- con
-  save_file(store, "a.zip", 1)
-  expect_equal(recordings(store)$outcome, "created")
+})
+
+stored_in <- function(con) {
+  tables <- c(M2_2_TABLES, M2_3_TABLES, M2_4_TABLES)
+  lapply(stats::setNames(nm = tables), function(table) {
+    content <- DBI::dbGetQuery(con, sprintf("SELECT * FROM %s", table))
+    content[setdiff(names(content), "sync_work_id")]
+  })
+}
+
+test_that("G1.3 to G1.5 and G1.9 the upgrade to M2.5 keeps every row and recording", {
+  config <- accepted_database()
+  before <- with_database(config$db_path, stored_in)
+  expect_true(all(vapply(before[c("raw_sample_blocks", "core_activity_samples",
+                                  "core_observation_lineage")], nrow, 1L) > 0))
+  schema <- schema_of(config$db_path)
+  expect_equal(initialize_database(config, migrations_dir), "0005_synchronization")
+  con <- open_database(config$db_path)
+  on.exit(DBI::dbDisconnect(con))
+  expect_equal(stored_in(con), before)
+  expect_equal(nrow(DBI::dbGetQuery(con, "PRAGMA foreign_key_check")), 0)
+  expect_equal(DBI::dbGetQuery(con, "PRAGMA integrity_check")[[1]], "ok")
+  after <- schema_of(config$db_path)
+  # Only the table of batches has another column. Everything else is as it was.
+  same <- after$name %in% setdiff(schema$name, "meta_ingestion_batches")
+  expect_equal(as.list(after[same, ]), as.list(schema[schema$name != "meta_ingestion_batches", ]))
+  expect_setequal(setdiff(after$name[after$type == "table"], schema$name), M2_5_TABLES)
+  expect_length(copies_of(config), 1)
+
+  # The recording stays in use. Nobody has checked yet whether it belongs to the activity, and
+  # that is what is stated until the next interpretation.
+  store <- list(
+    con = con, path = config$db_path, rules = load_rules(definitions_dir), source_id = 1L
+  )
+  expect_equal(sql(store, "SELECT outcome FROM core_recording_states")$outcome, "unchecked")
+  samples <- sql(store, "SELECT * FROM core_activity_samples")
+  recordings(store)
+  expect_equal(
+    sql(store, "SELECT outcome FROM core_recording_states")$outcome, "partially_verified"
+  )
+  expect_equal(sql(store, "SELECT * FROM core_activity_samples"), samples)
   expect_sound_recordings(store)
+})
+
+test_that("G1.6 and G1.7 an upgrade that is killed leaves the old database, and can be repeated", {
+  config <- accepted_database()
+  before <- with_database(config$db_path, stored_in)
+  # The same migration with a last statement that takes too long.
+  slow <- local_dir()
+  file.copy(read_migrations(migrations_dir)$path, slow)
+  cat(
+    "--> statement\nCREATE TABLE slow AS SELECT max(x) AS x FROM (WITH RECURSIVE c (x) AS",
+    "(SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 1e11) SELECT x FROM c);\n",
+    file = file.path(slow, "0005_synchronization.sql"), append = TRUE
+  )
+  process <- callr::r_bg(function(root, config, dir) {
+    source(file.path(root, "R", "load.R"))
+    load_backend(root)
+    initialize_database(config, dir)
+  }, list(backend_root, config, slow), env = c(SUPERSET_ENV = "test"))
+  withr::defer(process$kill())
+  until <- Sys.time() + 20
+  while (length(copies_of(config)) == 0 && Sys.time() < until) Sys.sleep(0.05)
+  Sys.sleep(0.7)
+  expect_true(process$is_alive())
+  process$kill()
+  process$wait(5000)
+  with_database(config$db_path, function(con) {
+    expect_equal(applied_migrations(con)$version, 1:4)
+    expect_length(intersect(table_names(con), c(M2_5_TABLES, "slow")), 0)
+    expect_equal(stored_in(con), before)
+  })
+  expect_equal(initialize_database(config, migrations_dir), "0005_synchronization")
+  with_database(config$db_path, function(con) expect_equal(stored_in(con), before))
 })
 
 test_that("no migration runs unless its copy was made and checked", {

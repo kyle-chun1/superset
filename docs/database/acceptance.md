@@ -35,7 +35,7 @@ wants to store real data earlier, those parts must move forward with it.
 | M2.2 | Above | 10 |
 | M2.3 | Dictionary, normalization, versions, lineage, statuses | `meta_metrics`, shared `core_` tables, activities, running, health, sleep, HRV, body |
 | M2.4 | Files, samples, laps | `raw_sample_blocks`, `core_activity_recordings`, samples, laps |
-| M2.5 | Synchronization | `meta_sync_checkpoints` |
+| M2.5 | Synchronization | Six `sync_` tables, `core_recording_checks` |
 | M2.6 | Deletion, backup, restore, benchmarks, authorized import | None expected |
 | M4, M5, M6 | Manual logging, analysis, plans | Their own |
 
@@ -57,7 +57,7 @@ All use synthetic data. "Real" marks what also needs an owner-authorized check.
 | Normalization | Each conversion against an independent calculation, unresolved units have no value, zero stays zero, each missing status, partial records, list and detail, rebuild gives the same result. **Real:** OD-26, OD-27 | M2.3 |
 | Time | Travel, both changes of daylight saving, ambiguous hour, no zone, offset and zone disagree, date only, sleep over midnight | M2.3 |
 | Files | Oversized, bomb, unsafe names, links, damaged, crash and cleanup, no coordinates or devices afterwards, equal times, gaps. **Real:** OD-30 | M2.4 |
-| Synchronization | Resume, overlap, checkpoint never ahead, deadline, budget. **Real:** OD-32 | M2.5 |
+| Synchronization | Resume, overlap, coverage never ahead of saved data, deadline, budget, killed processes. **[Tested](../milestones/m2.5-report.md) with synthetic data. Real:** OD-32 | M2.5 |
 | Deletion | Every table, dependent runs, suppression, crash at each step, bytes of a marker gone from the file | M2.6 |
 | Recovery | Restore, wrong key, damaged and incomplete backup, ledger newer than the backup, missing ledger, failed migration, recovery key drill | M2.6 |
 | Analysis | Runs become stale, exact inputs after a change, invalidated after deletion | M5 |

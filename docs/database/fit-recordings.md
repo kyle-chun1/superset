@@ -202,8 +202,10 @@ raw layer and creates nothing.
 `raw_validation_issues` records what could not be used, as a listed path and a fixed code. There is no status row for each sample.
 Each combination of rules that interprets a revision has its own result, so new rules also record the problems they find.
 
-**Not checked:** a file whose times are days away from the start of its activity is accepted, because no tolerance was approved. The schema alone
-would let a recording name a revision of another operation. The code cannot.
+**Before the canonical step** it is checked whether the file [belongs to its activity](../integrations/synchronization.md#does-a-file-belong-to-its-activity).
+A file that contradicts it stays in the raw layer and is not used. Each result is a row in `core_recording_checks`.
+
+The schema alone would let a recording name a revision of another operation. The code cannot.
 
 ## Not supported
 

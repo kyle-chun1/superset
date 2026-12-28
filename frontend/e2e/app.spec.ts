@@ -43,6 +43,29 @@ test('talks to the real backend and draws the synthetic chart', async ({ page, r
   expect((await line.getAttribute('d'))?.match(/M/g)?.length).toBe(4)
 })
 
+test('shows the real state of synchronization, which has never run', async ({ page, request }) => {
+  const status = await request.get('/api/v1/sync/status')
+  expect(status.status()).toBe(200)
+  expect(await status.json()).toMatchObject({
+    state: 'never_run',
+    last_run: null,
+    last_success_at: null,
+    backfill: { state: 'not_configured', days_done: 0 },
+  })
+  await page.goto('/settings')
+  const sync = page.getByRole('region', { name: 'Synchronization' })
+  await expect(sync).toContainText('Never run')
+  await expect(sync).toContainText('The earliest day is not set')
+  await expect(sync).toContainText('Reading from Garmin is not enabled')
+  await expect(sync.getByRole('row')).toHaveCount(6)
+  // Nothing sticks out of the page at any size.
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true)
+})
+
 test('shows the real Garmin setup state, which is off', async ({ page, request }) => {
   const status = await request.get('/api/v1/integrations/garmin/status')
   expect(status.status()).toBe(200)

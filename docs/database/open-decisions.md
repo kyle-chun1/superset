@@ -65,7 +65,7 @@ authorization of M2.3.
   stay in the raw layer. A later revision that resolves it makes a new version, and the unresolved one stays in history.
 - **Never:** a silent preference for the detail or the latest, an average, or a tolerance chosen for a provider.
 - **As built:** values must be exactly equal after conversion. Both forms use the same units and conversions, so no tolerance was needed.
-- **Later:** reading again from Garmin belongs to M2.5. How often real records disagree is still open (OD-26).
+- **Later:** synchronization reads the detail again when the list has changed (M2.5). How often real records disagree is still open (OD-26).
 - **Alternative not taken:** use the detail and mark it. Fewer gaps, but a doubtful value could enter statistics.
 
 ### OD-07
@@ -84,6 +84,22 @@ authorization of M2.3.
 - **Why:** the approved flow goes from raw to canonical. For something typed into Superset, a raw copy would repeat the entry.
 - **Proposal:** their full history is in `core_observation_versions`, and the raw layer is for outside sources.
 - **Alternative:** a raw record for each entry. Uniform, but doubles the write path.
+
+### OD-33
+
+**How often to synchronize.** Policy. In M2.6.
+
+- **Why:** the plan was every 60 minutes. The approved 8 access tokens in 24 hours allow 8 executions with requests.
+- **Proposal:** every 4 hours, which leaves two for the owner's own use.
+- **Alternative:** more tokens a day. The token itself is never stored.
+
+### OD-34
+
+**An activity shortened in Garmin Connect.** Policy. In M2.6, if real cases appear.
+
+- **Why:** its original file is longer than the activity, so the [approved rule](../integrations/synchronization.md#does-a-file-belong-to-its-activity) quarantines it.
+- **Proposal:** look at real cases first. Then perhaps a reviewed release of one file, with a record of who decided and why.
+- **Risk:** a release that is too easy would let a wrong file into statistics.
 
 ## Technical, approved with the design
 
@@ -108,16 +124,16 @@ authorization of M2.3.
 
 | ID | Question | Why it matters | Evidence needed | Milestone |
 |---|---|---|---|---|
-| OD-23 | Is `activityId` stable after an edit? | Otherwise duplicates | Owner edits an activity and reads it before and after | M2.5 |
-| OD-24 | Does the daily `uuid` change on recalculation? | Could become a better key | Two reads of a recent day | M2.5 |
-| OD-25 | Does every change move `lastUpdateDate`? | Finding changes cheaply | Same as OD-23 | M2.5 |
+| OD-23 | Is `activityId` stable after an edit? | Otherwise duplicates | Owner edits an activity and reads it before and after. Synchronization handles both answers | M2.6 |
+| OD-24 | Does the daily `uuid` change on recalculation? | Could become a better key | Two reads of a recent day. It is not used as a key | M2.6 |
+| OD-25 | Does every change move `lastUpdateDate`? | Finding changes cheaply | Same as OD-23. Until then the detail is also read again after 90 days | M2.6 |
 | OD-26 | Do list and detail agree, and how closely? | Precedence and tolerance | Real pairs. The rule is built (OD-06), and only synthetic pairs were tested | M2.6 |
 | OD-27 | Units: daily energy, respiration, HRV, VO₂ max, training load, vertical ratio, body composition | No canonical column until settled | Comparison with Garmin's display by the owner, or official text. M2.3 left all of them without a column | M2.6 |
 | OD-28 | Sleep: time format, dates, naps, whether stages add up | Table may change | One real record | When available |
 | OD-29 | HRV and weight: identity, method, measured or typed | Same | One real record of each | When available |
 | OD-30 | Original file: format, size, units, laps, sample times | All of M2.4 | **Mostly answered** by files of the owner ([first run](../milestones/m2.4b-report.md), [last run](../milestones/m2.4-report.md#the-last-check)). Open: units against Garmin's display (M2.6), and other devices | M2.4 |
 | OD-31 | FIT parser: options, license, safety, profile version | Trust in samples | **Decided:** `fit-file-parser` 7.2.0, [decision 9](../decisions/0009-fit-decoder.md) | M2.4 |
-| OD-32 | Largest page, retention at Garmin, rate limits | Backfill and budget | Official text first, then careful authorized reads | M2.5 |
+| OD-32 | Largest page, retention at Garmin, rate limits | Backfill and budget | No official number was found. Careful authorized reads, within the owner's [limits](../integrations/synchronization.md#limits) | M2.6 |
 
 **Real data is needed to settle most of these.** M2.3 was built and tested with synthetic records, and
 its units and precedence stay `documented`, not `verified`, until the owner authorizes a comparison.

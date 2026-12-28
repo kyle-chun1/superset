@@ -1,0 +1,135 @@
+# One execution, the same for a person and for a later scheduler.
+
+SYNC_WORKLOADS <- list(
+  full = c("incremental", "reconciliation", "backfill"), incremental = "incremental",
+  backfill = "backfill", reconciliation = "reconciliation", local = character()
+)
+# What the owner can name, and the operations it stands for.
+SYNC_DOMAINS <- list(
+  activities = c("activity_list", "activity_detail"), recordings = "original_file",
+  daily = "daily_summary", sleep = "sleep_daily", hrv = "hrv_daily", body = "weight"
+)
+
+# `request` is list(mode, domains, activities, retry). Mode "local" contacts nobody. With
+# `activities`, identifiers as text, only those are read. `open_client(limit, clock)` creates
+# the client and is not called before the first request is due. The rest is for tests.
+# Returns list(state, reason, run_id).
+synchronize <- function(path, definitions_dir, settings, request, open_client,
+                        clock = sync_clock(), decode = run_decoder,
+                        check_decoder = decoder_available, base = dirname(tempdir()),
+                        source_root = "..") {
+  rules <- load_rules(definitions_dir)
+  recording_rules <- load_recording_rules(definitions_dir)
+  with_coordinator(path, settings, request$mode, function(sync) {
+    sync$rules <- rules
+    sync$recording_rules <- recording_rules
+    sync$open_client <- open_client
+    sync$decode <- decode
+    sync$check_decoder <- check_decoder
+    domains <- if (is.null(request$domains)) names(SYNC_DOMAINS) else request$domains
+    sync$operations <- unlist(SYNC_DOMAINS[domains], use.names = FALSE)
+    sync$workloads <- SYNC_WORKLOADS[[request$mode]]
+    sync$today <- local_day(clock)
+    # The last item of the executions before this one.
+    sync$left_over <- db_query(sync$con, "SELECT coalesce(max(work_id), 0) AS id FROM sync_work")$id
+
+    if (isTRUE(request$retry)) retry_failed(sync)
+    if (request$mode == "local") {
+      revalidate_stored(sync)
+    } else if (!is.null(request$activities)) {
+      plan_targets(sync, request$activities)
+    } else {
+      plan_execution(sync)
+    }
+    work_through(sync)
+  }, clock, base, source_root)
+}
+
+# Until nothing is left that can be done now. Everything that has to stop the execution is a
+# sync_stop from somewhere below.
+work_through <- function(sync) {
+  repeat {
+    check_not_cancelled(sync)
+    note_memory(sync)
+    if (time_left(sync) <= 0) sync_stop("deadline")
+    work <- next_local(sync)
+    if (is.null(work) && length(sync$workloads) > 0) {
+      if (is.null(sync$targets)) plan_next(sync)
+      work <- next_provider(sync)
+    }
+    if (is.null(work)) break
+    do_work(sync, work)
+  }
+  sync$note <- what_is_missing(sync)
+  sync$up_to_date <- length(not_up_to_date(sync, WINDOW_OPERATIONS)) == 0
+}
+
+# Nothing is left that can be done now. That is not all right if the provider does not allow a
+# kind of data, if the latest days were not read, for example because they wait after a failure, or
+# if files wait for a decoder that is not installed. Returns the reason, or NULL.
+what_is_missing <- function(sync) {
+  if (length(sync$workloads) == 0) {
+    return(NULL)
+  }
+  windows <- if (is.null(sync$targets)) intersect(WINDOW_OPERATIONS, sync$operations)
+  wanted <- c(windows, setdiff(sync$operations, WINDOW_OPERATIONS))
+  if (any(wanted %in% blocked_operations(sync$con))) {
+    "provider_refused"
+  } else if ("incremental" %in% sync$workloads && length(not_up_to_date(sync, windows)) > 0) {
+    "recent_days_unread"
+  } else if (isFALSE(sync$decoder) && length(ready_work(sync, RECORDING_OPERATION)) > 0) {
+    "decoder_missing"
+  }
+}
+
+# Which of these kinds have a day among the latest that this execution itself has not read? The
+# database only knows when a day was read, and a clock that is changed would make that wrong.
+not_up_to_date <- function(sync, operations) {
+  Filter(function(operation) {
+    latest <- days_between(lookback_start(sync, operation), sync$today)
+    !all(latest %in% sync$days_read[[operation]])
+  }, operations)
+}
+
+# Single activities that the owner has listed. Every safeguard applies to them too.
+plan_targets <- function(sync, ids) {
+  ingest_transaction(sync$con, function() {
+    # Never NULL, which would mean that there is no selection.
+    sync$targets <- as.integer(unlist(lapply(paste0("id:", ids), function(key) {
+      detail <- if ("activity_detail" %in% sync$operations) {
+        add_activity(sync, "activity_detail", key, "incremental", sync$today, reopen = TRUE)
+      }
+      recording <- if (RECORDING_OPERATION %in% sync$operations) {
+        add_activity(
+          sync, RECORDING_OPERATION, key, "incremental", sync$today,
+          depends_on = c(detail, NA_integer_)[1], reopen = TRUE
+        )
+      }
+      c(detail, recording)
+    })))
+  })
+  sync$workloads <- unlist(SYNC_WORKLOADS$full)
+}
+
+# Check and interpret everything stored again with the present rules, without the provider. It
+# can stop at any time: what has already been done is found unchanged or is skipped.
+revalidate_stored <- function(sync) {
+  con <- sync$con
+  entities <- db_query(con, "
+    SELECT DISTINCT source_id, domain, identity_key FROM raw_records
+    WHERE source_id = ? AND operation <> 'original_file' ORDER BY 1, 2, 3", sync$source_id)
+  recordings <- recordings_of(sync, unchecked = TRUE)
+  in_steps <- function(rows, step) {
+    for (row in seq_len(nrow(rows))) {
+      if (time_left(sync) <= 0) sync_stop("deadline")
+      results <- step(rows[row, ])
+      ingest_transaction(con, function() settle_interpretations(sync, results))
+    }
+  }
+  in_steps(entities, function(entity) normalize_entities(con, sync$rules, entity))
+  in_steps(recordings, function(entity) {
+    found <- normalize_recording_entities(con, sync$recording_rules, entity)
+    found$domain <- RECORDING_OPERATION
+    found
+  })
+}

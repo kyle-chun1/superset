@@ -6,8 +6,8 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Latest milestone: M2.4, original activity files**, [complete](docs/milestones/m2.4-report.md) and waiting for the owner's merge. Samples and laps
-can be [stored](docs/database/fit-recordings.md), tested with synthetic files. No real record is stored. See the [roadmap](docs/roadmap.md).
+**Latest milestone: M2.5, synchronization**, [complete](docs/milestones/m2.5-report.md) with synthetic data and waiting for the owner's
+review. No real record is stored, and synchronization refuses to contact Garmin. See the [roadmap](docs/roadmap.md).
 
 ## What works today
 
@@ -15,14 +15,14 @@ can be [stored](docs/database/fit-recordings.md), tested with synthetic files. N
 |---|---|
 | R API with a health endpoint | Works |
 | SQLite database with versioned migrations | Works |
-| [Raw and canonical storage](docs/data-model.md) | Built and tested with **synthetic data only**. Nothing in the application fills it yet |
+| [Raw and canonical storage](docs/data-model.md) | Built and tested with **synthetic data only** |
 | Dashboard shell, nine pages, light/dark/system themes | Works |
 | Example chart on Overview | Works, **synthetic data only** |
 | Running, Strength, Recovery, Body, Nutrition, Schedule, Analytics | Not built, pages describe the plan |
 | Garmin adapter | Built and tested with **synthetic responses only**, off by default |
 | Garmin live access | All six reads succeeded in the owner's check. Real activities and daily summaries seen. **Sleep, HRV and weight were empty** |
 | Original activity files (FIT) | Bounded check for the owner, used by the owner in two runs on real files. Storage of samples and laps tested with **synthetic files only** |
-| Garmin import | Not built |
+| [Synchronization](docs/integrations/synchronization.md) | History, recent days and later checks with limits and recovery. Tested with **synthetic data only. Contacting Garmin is refused** |
 | Google Calendar | Not connected |
 | Login, HTTPS, deployment, backups | Not built |
 
@@ -75,6 +75,9 @@ A second check inspects the original file of one activity and deletes it at once
 
 See [docs/integrations/garmin.md](docs/integrations/garmin.md). Settings does not show the result of
 that check, because nothing is saved.
+
+Settings and `Rscript garmin_sync.R --status` show the state of [synchronization](docs/integrations/synchronization.md).
+There is nothing to synchronize before M2.6.
 
 ## Test it
 

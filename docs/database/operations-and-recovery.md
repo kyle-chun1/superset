@@ -21,7 +21,7 @@ RSQLite turns synchronization off by default, which the existing code already co
 ## Writing and reading
 
 SQLite in WAL mode allows many readers and one writer. The plan has two R processes: the Plumber API,
-which handles one request at a time, and a synchronization worker started by a timer. The API alone therefore
+which handles one request at a time, and [synchronization](../integrations/synchronization.md), later started by a timer. The API alone therefore
 does not make writes safe.
 
 - **All writes use `with_transaction()`**, which exists and takes the write lock at once with `BEGIN IMMEDIATE`.
@@ -38,7 +38,9 @@ does not make writes safe.
 - **Interrupted** work is rolled back by SQLite. The worker finds the unfinished batch and starts a new one from the last
   checkpoint.
 
-No message broker, distributed lock or write server is needed.
+No message broker, distributed lock or write server is needed. Only one synchronization can run: a lock of the operating system and a
+lease in the database see to that, and every transaction of synchronization checks that it still owns the lease
+([decision 10](../decisions/0010-synchronization.md)). Reading and other writers are not affected.
 
 ## Limits
 
@@ -51,7 +53,7 @@ To be set with evidence by the owning milestone. Each needs a test that exceeds 
 | Rows in one transaction | One recording: at most 50,000 samples, 5,000 laps. Built | M2.4 |
 | Block, unpacked | 32 MiB, enforced while unpacking. Built, with a test | M2.4 |
 | Packed, unpacked size and entries of an archive | [Built](../integrations/garmin-files.md#limits) | M2.4 |
-| Requests and total time of a synchronization | From Garmin's documents, careful by default. **Not** the live check's 7 days | M2.5 |
+| Requests and total time of a synchronization | [Set by the owner](../integrations/synchronization.md#limits). Built, with a test for each | M2.5 |
 | Free disk space before import, migration and backup | At least twice the database | M2.2, M2.6 |
 | Memory | Read samples by activity, never all | M2.4 |
 
@@ -175,9 +177,9 @@ provisionally 30 minutes to restore.
 | Changes in Garmin's schema noticed by counting unlisted fields | M2.2 |
 | Production database never opened by development | Exists. Keep the test |
 | Archive and parser safety | M2.4. Built. The decoder is not isolated by the operating system, which production should add |
-| Deadline for a whole run, and a request budget | M2.5 |
-| Saved client object would hold key and token. The worker must never save its workspace | M2.5, the first background worker |
+| Deadline for a whole run, and a request budget | M2.5. **Built** |
+| Saved client object would hold key and token. The worker must never save its workspace | M2.5. **Built:** nothing saves an object, and a test searches the database and every file for invented credentials |
 | Encrypted backups, ledger, restore and deletion | **M2.6, before real data is kept** |
-| Proxy settings from the environment | Before unattended network use in M2.5. Moved forward from M7 |
+| Proxy settings from the environment | M2.5. **Built:** they are ignored, with a test |
 | R packages not checked for known vulnerabilities | M7 |
 | Service account, permissions on the server, key renewal | M7 |

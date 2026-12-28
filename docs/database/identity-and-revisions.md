@@ -154,8 +154,7 @@ stateDiagram-v2
   interrupted --> [*]
 ```
 
-`planned` is left out: planned work can be calculated from checkpoints, and a stored plan could disagree
-with them. Final states never change. A retry is a new batch.
+`planned` is left out: planned work is in the [queue](../integrations/synchronization.md), where one item can take several batches. Final states never change. A retry is a new batch.
 
 | Situation | Recorded as |
 |---|---|
@@ -166,12 +165,10 @@ with them. Final states never change. A retry is a new batch.
 | Record refused by the privacy rules | Counted. Nothing about its content is saved |
 | Database failure | Page rolled back, then `failed` or `partial` |
 
-Each page is saved in one short transaction together with the batch counts and, in M2.5, the checkpoint. A
-checkpoint can therefore never be ahead of saved data. The network is used only between transactions.
+Each page is saved in one short transaction together with the batch counts, the position in the queue and the days it covers.
+What is noted as read can therefore never be ahead of saved data. The network is used only between transactions.
 
-A batch is `interrupted` when it is `running` but its last progress is older than the longest time one step
-may take. That limit needs the global deadline from M2.5. Until then only a restart of the single writer
-marks it.
+A batch is `interrupted` when it is still `running` although its owner is gone. The next synchronization finds and marks it.
 
 ## Canonical lineage
 
@@ -202,7 +199,7 @@ and says which paths mean the same.
 1. Only one has the value: use it.
 2. Both have it, and they are equal after conversion: use it.
 3. They disagree: `NULL`, `unresolved`, reason `source_disagreement`. Both values stay in the raw layer. This is the
-   owner's decision [OD-06](open-decisions.md#od-06). Reading the older form again belongs to M2.5.
+   owner's decision [OD-06](open-decisions.md#od-06). Synchronization reads the detail again when the list has changed.
 4. The dictionary has not confirmed that both mean the same: treat only the first path as the source.
 
 **As built in M2.3**, in `backend/R/normalization/`:
@@ -229,6 +226,7 @@ and says which paths mean the same.
 | Invalid record becomes readable | New validation row, then normalization |
 | Allowlist becomes wider | Old revisions stay without the new field. Only another read can add it |
 | Allowlist becomes narrower | See [removing a field](privacy-and-retention.md#removing-a-field) |
+| Normalization fails | The last good interpretation stays in use and is shown as outdated. Repairing it needs no request |
 | Identity conflict resolved | The record gets its real key, and its observation a new version |
 
 Domain tables hold the current values. `core_observation_versions` keeps a full snapshot of each

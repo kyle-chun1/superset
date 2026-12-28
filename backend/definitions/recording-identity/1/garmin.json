@@ -1,0 +1,50 @@
+{
+  "note": "When a FIT recording belongs to the Garmin activity it was requested for. The limits and outcomes are the owner's decisions E1 to E4 for M2.5. They decide about this association only and never about the values of a measurement.",
+  "start": {
+    "pass_s": 5,
+    "review_s": 60
+  },
+  "elapsed": {
+    "pass_s": 5,
+    "pass_share": 0.01,
+    "review_s": 30,
+    "review_share": 0.05
+  },
+  "sport": {
+    "note": "FIT profile 21.171, record field activity_type, against the Garmin type keys that Superset knows. A name that is in no list proves nothing in either direction.",
+    "codes": {
+      "0": "generic",
+      "1": "running",
+      "2": "cycling",
+      "3": "transition",
+      "4": "fitness_equipment",
+      "5": "swimming",
+      "6": "walking",
+      "8": "sedentary",
+      "254": "all"
+    },
+    "unsupported": ["transition"],
+    "types": {
+      "running": {
+        "equivalent": ["running"],
+        "hierarchical": [],
+        "conflict": ["cycling", "swimming"]
+      },
+      "trail_running": {
+        "equivalent": [],
+        "hierarchical": ["running"],
+        "conflict": ["cycling", "swimming"]
+      },
+      "cycling": {
+        "equivalent": ["cycling"],
+        "hierarchical": [],
+        "conflict": ["running", "swimming", "walking"]
+      },
+      "road_cycling": {
+        "equivalent": [],
+        "hierarchical": ["cycling"],
+        "conflict": ["running", "swimming", "walking"]
+      }
+    }
+  }
+}

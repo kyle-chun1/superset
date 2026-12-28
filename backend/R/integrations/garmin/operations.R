@@ -136,15 +136,7 @@ garmin_list_activities <- function(client, start, end, page_size = 20L, max_page
 
   for (page in seq_len(max_pages)) {
     body <- tryCatch(
-      client$get(
-        operation, GARMIN_OPERATIONS$activity_list$path,
-        list(
-          start = offset, limit = page_size, startDate = range$start, endDate = range$end,
-          # Oldest first, so an activity uploaded during the read is added at the
-          # end and does not shift the pages still to come.
-          sortOrder = "asc", excludeChildren = "true"
-        )
-      ),
+      do.call(client$get, garmin_range_request(operation, range, offset, page_size)),
       garmin_error = identity
     )
     if (inherits(body, "garmin_error")) {
@@ -178,6 +170,23 @@ garmin_list_activities <- function(client, start, end, page_size = 20L, max_page
   finish(FALSE, "page_limit", max_pages)
 }
 
+# Operation, path and query of one read of a range of dates. Only activities have pages.
+garmin_range_request <- function(operation, range, offset = 0, page_size = NULL) {
+  spec <- GARMIN_OPERATIONS[[operation]]
+  if (operation == "activity_list") {
+    return(list(operation, spec$path, list(
+      start = offset, limit = page_size, startDate = range$start, endDate = range$end,
+      # Oldest first, so an activity uploaded during the read is added at the
+      # end and does not shift the pages still to come.
+      sortOrder = "asc", excludeChildren = "true"
+    )))
+  }
+  if (spec$dates == "path") {
+    return(list(operation, sprintf(spec$path, range$start, range$end)))
+  }
+  list(operation, spec$path, list(startDate = range$start, endDate = range$end))
+}
+
 is_activity_id <- function(id) !is.na(id) && grepl("^[1-9][0-9]*$", id)
 
 garmin_get_activity <- function(client, activity_id) {
@@ -204,13 +213,8 @@ garmin_get_activity <- function(client, activity_id) {
 garmin_daily <- function(client, operation = c("sleep_daily", "hrv_daily", "daily_summary",
                                                "weight"), start, end) {
   operation <- match.arg(operation)
-  spec <- GARMIN_OPERATIONS[[operation]]
-  range <- garmin_date_range(operation, start, end, spec$max_days)
-  body <- if (spec$dates == "path") {
-    client$get(operation, sprintf(spec$path, range$start, range$end))
-  } else {
-    client$get(operation, spec$path, list(startDate = range$start, endDate = range$end))
-  }
+  range <- garmin_date_range(operation, start, end, GARMIN_OPERATIONS[[operation]]$max_days)
+  body <- do.call(client$get, garmin_range_request(operation, range))
   items <- garmin_items(operation, body)
   garmin_result(
     operation, lapply(items, garmin_record, operation = operation, client = client, range = range)

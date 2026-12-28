@@ -3,8 +3,10 @@
 
 # `text` is the unparsed answer, or NULL for "no data". It must be the text itself:
 # an identifier that was parsed as a number before cannot be repaired here.
-# Returns the counts of this page.
-ingest_page <- function(con, rules, batch_id, text, retrieved_at) {
+# Returns the counts of this page. `then(records, counts)` runs inside the same transaction, with
+# the identity, status and revision of each record, so that what follows from a page is saved
+# with it or not at all.
+ingest_page <- function(con, rules, batch_id, text, retrieved_at, then = NULL) {
   if (!identical(retrieved_at, paste0(strict_time(sub("Z$", "", retrieved_at)), "Z"))) {
     ingest_abort("invalid_argument")
   }
@@ -43,6 +45,13 @@ ingest_page <- function(con, rules, batch_id, text, retrieved_at) {
       counts$records_quarantined, counts$records_suppressed, counts$unlisted_fields,
       utc_now(), batch_id
     )
+    if (!is.null(then)) {
+      records <- data.frame(
+        identity_key = vapply(page$records, `[[`, "", "identity_key"), status = status,
+        revision_id = vapply(results, function(r) as.integer(c(r$revision_id, NA))[1], 0L)
+      )
+      then(records, counts)
+    }
     counts
   })
 }

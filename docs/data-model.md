@@ -10,8 +10,9 @@
 A database file is stamped with its environment on creation. A process running as another
 environment refuses to use it.
 
-Migrations `0002` to `0004` add 24 tables, listed under [tables](#tables) as built. **They hold no real data.** Nothing
-in the running application writes to them yet: synchronization is M2.5 and the first authorized import is M2.6.
+Migrations `0002` to `0005` add 31 tables, listed under [tables](#tables) as built. **They hold no real data.**
+[Synchronization](integrations/synchronization.md) can fill them, and reading from Garmin is refused in the code until the first
+authorized import in M2.6.
 
 ## Database design
 
@@ -56,17 +57,19 @@ observations or mix with them.
 
 ## Tables
 
-39 in the design, besides the two above. **Built: M2.2 to M2.4**, except `core_hrv_daily`. The rest is design only.
+45 in the design, besides the two above. **Built: M2.2 to M2.5**, except `core_hrv_daily`. The rest is design only.
 
 | Group | Tables | Milestone |
 |---|---|---|
 | Infrastructure | `meta_sources`, `meta_pipeline_versions`, `meta_ingestion_batches`, `meta_deletions`, `meta_deletion_suppressions` | M2.2 |
-| | `meta_metrics`, `meta_sync_checkpoints` | M2.3, M2.5 |
+| | `meta_metrics` | M2.3 |
+| Synchronization | `sync_coordinator`, `sync_runs`, `sync_work`, `sync_requests`, `sync_coverage`, `sync_absence_checks` | M2.5 |
 | Raw | `raw_records`, `raw_record_revisions`, `raw_retrievals`, `raw_validations`, `raw_validation_issues` | M2.2 |
 | | `raw_sample_blocks` | M2.4 |
 | Shared canonical | `core_observations`, `core_observation_versions`, `core_observation_lineage`, `core_measurement_status` | M2.3 |
 | Activities | `core_activities`, `core_running_activities` | M2.3 |
 | | `core_activity_recordings`, `core_activity_samples`, `core_activity_laps` | M2.4 |
+| | `core_recording_checks` | M2.5 |
 | Health | `core_daily_health`, `core_sleep_sessions`, `core_body_measurements` | M2.3 |
 | | `core_hrv_daily` | [Waits for a stated unit](database/schema.md#differences-from-the-built-tables) |
 | Strength | `core_exercise_library`, `core_strength_sessions`, `core_strength_exercises`, `core_strength_sets` | M4 |

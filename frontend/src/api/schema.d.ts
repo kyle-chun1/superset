@@ -41,10 +41,164 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sync/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report what synchronization has read and what it is waiting for
+         * @description Read-only and from the local database alone. It contains counts, times and fixed codes, and no measurement or identifier. An execution that finished has done what was possible then. How much history is there is stated by the coverage.
+         */
+        get: operations["getSyncStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SyncStatus: {
+            /**
+             * @description never_run, running, or how the latest execution ended. finished: nothing was left to do at that time. suspended: it stopped at a limit and goes on next time. interrupted: it ended without a trace and is continued next time.
+             * @enum {string}
+             */
+            state: "never_run" | "running" | "finished" | "suspended" | "failed" | "cancelled" | "interrupted";
+            /** @description A fixed code, if there is something to explain. */
+            reason: string | null;
+            /** @description False if the settings file is refused. Nothing can run then. */
+            settings_valid: boolean;
+            last_run: components["schemas"]["SyncRun"] | null;
+            /**
+             * Format: date-time
+             * @description End of the latest execution that read the latest days of every kind of data and finished without any failure. One for a part of the data does not count.
+             */
+            last_success_at: string | null;
+            domains: components["schemas"]["SyncDomain"][];
+            backfill: components["schemas"]["SyncBackfill"];
+            activities: components["schemas"]["SyncActivities"];
+            recordings: components["schemas"]["SyncRecordings"];
+            work: components["schemas"]["SyncWork"];
+            /** @description Observations whose newest data could not be used. An earlier version is shown. */
+            outdated_interpretations: number;
+            /** @description Records that the last complete reads no longer had. Garmin may have deleted them. None is deleted here. */
+            absent_records: number;
+            budgets: components["schemas"]["SyncBudget"][];
+            /**
+             * Format: date-time
+             * @description No request before this time.
+             */
+            cooldown_until: string | null;
+            cooldown_reason: string | null;
+            /** @description Garmin refused the API key. Nothing is requested until the owner retries. */
+            credential_refused: boolean;
+        };
+        SyncRun: {
+            /** @enum {string} */
+            mode: "full" | "incremental" | "backfill" | "reconciliation" | "local";
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            work_completed: number;
+            /** @description Items that could not be done, also those that are tried again later. */
+            work_failed: number;
+            /** @description Every physical attempt, with those for access tokens. */
+            requests: number;
+        };
+        /** @description Coverage of one kind of daily data. Days in no count were never asked for. */
+        SyncDomain: {
+            /** @enum {string} */
+            operation: "activity_list" | "daily_summary" | "sleep_daily" | "hrv_daily" | "weight";
+            /**
+             * Format: date-time
+             * @description End of the latest complete read.
+             */
+            last_read_at: string | null;
+            /**
+             * Format: date
+             * @description The latest day that was read completely. Earlier days can be missing.
+             */
+            newest_day_read: string | null;
+            days_complete: number;
+            /** @description Complete days for which Garmin sent nothing. Part of days_complete. A day for which this is not certain is not counted here. */
+            days_empty: number;
+            /** @description Never read completely. A part was read. */
+            days_partial: number;
+            /** @description Never read completely. The latest attempt failed. */
+            days_failed: number;
+            /** @description Ranges of days that are waiting or being read. */
+            windows_open: number;
+            /** @description Complete days that should be checked again by now. */
+            days_overdue: number;
+            /** @description Garmin does not allow this kind of data. It is not asked for again until the owner retries. */
+            refused: boolean;
+        };
+        SyncBackfill: {
+            /**
+             * @description not_configured: the earliest day is not set. incomplete: some days failed or are too much for one read, and nothing else is left.
+             * @enum {string}
+             */
+            state: "not_configured" | "not_started" | "in_progress" | "incomplete" | "complete";
+            /** Format: date */
+            history_start: string | null;
+            /** @description Days of all kinds of daily data together. */
+            days_total: number;
+            days_done: number;
+        };
+        SyncActivities: {
+            stored: number;
+            with_detail: number;
+            /** @description Activities for which the content of an original file is stored. */
+            with_file: number;
+            /** @description Activities for which Garmin had no original file. */
+            without_file: number;
+            details_overdue: number;
+            /** @description Garmin refused the details of many activities, also of the newest ones, and sent none since. No details are asked for until the owner retries. */
+            details_refused: boolean;
+            files_overdue: number;
+            /** @description The same for original files. */
+            files_refused: boolean;
+        };
+        /** @description Stored files by whether they belong to their activity. Only the first two are used. */
+        SyncRecordings: {
+            verified: number;
+            partially_verified: number;
+            review_required: number;
+            conflict: number;
+            unsupported: number;
+            unchecked: number;
+            /** @description Activities that still use an earlier file, because a newer one was not accepted. */
+            outdated: number;
+        };
+        SyncWork: {
+            ready: number;
+            /** @description For another item, or for the time of the next attempt. */
+            waiting: number;
+            running: number;
+            /** @description Not repeated by itself. */
+            failed: number;
+            /** @description Needs the owner or new data. */
+            review: number;
+        };
+        SyncBudget: {
+            /**
+             * @description Files and tokens are part of the requests.
+             * @enum {string}
+             */
+            category: "requests" | "files" | "tokens";
+            hour_left: number;
+            hour_limit: number;
+            day_left: number;
+            day_limit: number;
+        };
         GarminStatus: {
             /**
              * @description disabled: turned off, the default. not_configured: turned on without an API key file. configuration_invalid: a setting is invalid or the key file is unsafe. live_unverified: set up locally, but never checked against Garmin.
@@ -134,6 +288,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GarminStatus"];
+                };
+            };
+            /** @description Any failure. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getSyncStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStatus"];
                 };
             };
             /** @description Any failure. */
