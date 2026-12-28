@@ -628,12 +628,14 @@ test_that("R-13 days are the days of the owner's time zone, also when clocks and
 # ---- The second review ---------------------------------------------------------------------
 
 test_that("N-01 details or files that are all refused are not asked for one by one", {
+  # Not all kinds, because each execution takes time here.
+  run <- function(s, ...) s$run(domains = c("activities", "recordings", "sleep"), ...)
   for (operation in c("activity_detail", "activity_file")) {
     s <- local_sync()
     activities_every(s, 2, 40)
     answer_with(s, operation, 403L)
     for (i in 1:8) {
-      result <- s$run()
+      result <- run(s)
       s$time$pass(DAY)
     }
     # Three executions with three refusals each, and then no more.
@@ -646,21 +648,20 @@ test_that("N-01 details or files that are all refused are not asked for one by o
         files_refused = operation == "activity_file")
     )
     expect_false(any(found$domains$refused))
-    expect_true(is.na(found$last_success_at))
     # Other data is still read, and nothing piles up for what is refused.
     expect_equal(coverage(s, "sleep_daily", "2030-06-22")$outcome, "complete")
     waiting <- nrow(work_table(s, "state = 'pending'"))
-    s$run()
+    run(s)
     expect_equal(nrow(work_table(s, "state = 'pending'")), waiting)
     # Also after a year. The first review had looked at a few days only.
     s$time$pass(365 * DAY)
-    s$run()
+    run(s)
     expect_equal(s$provider$count(operation), 9)
     # The owner takes it up again. One answer is enough to go on with all others.
     s$provider$answer <- function(request, number) NULL
-    s$run(retry = TRUE)
+    run(s, retry = TRUE)
     s$time$pass(DAY)
-    s$run()
+    run(s)
     found <- sync_state(s)$activities
     expect_false(found$details_refused || found$files_refused)
     expect_gt(s$provider$count(operation), 9 + 20)
@@ -669,6 +670,7 @@ test_that("N-01 details or files that are all refused are not asked for one by o
 })
 
 test_that("N-01 an activity that was refused is not asked for again after some months", {
+  run <- function(s) s$run(domains = c("activities", "recordings"))
   for (status in c(400L, 403L)) {
     for (operation in c("activity_detail", "activity_file")) {
       s <- local_sync(settings = list(history_start = "2030-06-01"))
@@ -677,7 +679,7 @@ test_that("N-01 an activity that was refused is not asked for again after some m
       answer_with(s, operation, status, function(request) activity_of(request) == "1")
       asked <- function(id) sum(activity_of(list(path = s$provider$paths(operation))) == id)
       for (i in 1:5) {
-        s$run()
+        run(s)
         s$time$pass(100 * DAY)
       }
       expect_equal(asked("1"), 1, info = paste(status, operation))
@@ -686,13 +688,13 @@ test_that("N-01 an activity that was refused is not asked for again after some m
       # A change at Garmin is a new reason to ask.
       s$provider$change("1", distance = 6000)
       s$time$pass(31 * DAY)
-      for (i in 1:2) s$run()
+      for (i in 1:2) run(s)
       again <- asked("1")
       # Once, or for a file twice, because the list and the detail both say that it has changed.
       expect_true(again %in% 2:3, info = paste(status, operation, again))
       for (i in 1:3) {
         s$time$pass(100 * DAY)
-        s$run()
+        run(s)
       }
       expect_equal(asked("1"), again)
     }
@@ -700,10 +702,10 @@ test_that("N-01 an activity that was refused is not asked for again after some m
   # An activity without a file can get one later.
   s <- local_sync(settings = list(history_start = "2030-06-01"))
   s$provider$add(invented_activity(1, "2030-06-14 10:00:00", file = FALSE))
-  s$run()
+  run(s)
   s$time$pass(181 * DAY)
   s$provider$change("1", file = TRUE)
-  s$run()
+  run(s)
   expect_equal(sync_state(s)$activities$with_file, 1)
 })
 

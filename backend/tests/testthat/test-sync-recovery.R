@@ -92,6 +92,8 @@ test_that("G8.10 without the decoder everything else goes on, and files wait", {
 })
 
 test_that("G8.11 and G8.12 a problem of the installation stops the execution, and it has an end", {
+  # The numbers depend on when a new day begins.
+  withr::local_envvar(TZ = "America/Los_Angeles")
   s <- local_sync(settings = list())
   add_story(s)
   run_sql(s, "CREATE TRIGGER broken BEFORE INSERT ON raw_records
