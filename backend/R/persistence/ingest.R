@@ -171,7 +171,7 @@ same_content <- function(con, rules, revisions, record) {
     if (same && (revision$privacy_policy != rules$versions$privacy_policy ||
                    issue_text(filter_issues(con, revision$raw_revision_id)) ==
                      issue_text(record$issues)) &&
-          payload_intact(con, revision$raw_revision_id)) {
+          revision_intact(con, revision$raw_revision_id)) {
       return(revision$raw_revision_id)
     }
   }
@@ -185,13 +185,11 @@ change_cause <- function(con, rules, operation, current, record) {
   if (nrow(current) == 0) {
     return("initial")
   }
-  same_rules <- current$privacy_policy == rules$versions$privacy_policy &&
-    current$serialization == rules$versions$serialization
-  # Between different hashes under the same rules, the content is not needed to see a change.
-  if ((!same_rules || current$payload_sha256 == record$sha256) &&
-        !payload_intact(con, current$raw_revision_id)) {
+  if (!revision_intact(con, current$raw_revision_id)) {
     return("undetermined")
   }
+  same_rules <- current$privacy_policy == rules$versions$privacy_policy &&
+    current$serialization == rules$versions$serialization
   if (operation == RECORDING_OPERATION) {
     return(if (same_rules && decoded_with(con, rules, current)) "provider" else "undetermined")
   }
@@ -228,8 +226,9 @@ decoded_with <- function(con, rules, current) {
   )) > 0
 }
 
-# The text of a revision, exactly as it was saved. Everything that interprets stored records reads
-# them here. The hash shows damage, but not a change by somebody who also changes the hash.
+# The text of a revision, exactly as it was saved. Whatever interprets stored records reads them
+# here or asks payload_intact() first. For recordings, read_manifest() does the same. The hash
+# shows damage, but not a change by somebody who also changes the hash.
 stored_payload <- function(con, revision_id) {
   row <- db_query(
     con, "SELECT payload, payload_sha256 FROM raw_record_revisions WHERE raw_revision_id = ?",
@@ -245,6 +244,16 @@ payload_intact <- function(con, revision_id) {
   tryCatch(
     is.character(stored_payload(con, revision_id)), ingest_payload_damaged = function(e) FALSE
   )
+}
+
+# Also the samples and laps, if the revision is a recording.
+revision_intact <- function(con, revision_id) {
+  recording <- nrow(db_query(
+    con, "SELECT 1 FROM raw_sample_blocks WHERE raw_revision_id = ?", revision_id
+  )) > 0
+  payload_intact(con, revision_id) && (!recording || tryCatch(
+    is.list(read_blocks(con, revision_id)), ingest_block_damaged = function(e) FALSE
+  ))
 }
 
 # ---- Validation -----------------------------------------------------------------

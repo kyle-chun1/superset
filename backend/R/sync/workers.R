@@ -132,6 +132,7 @@ read_window <- function(sync, work) {
   con <- sync$con
   operation <- work$operation
   paged <- operation == "activity_list"
+  if (work$next_offset > 0 && !pages_intact(con, work$work_id)) work$next_offset <- 0L
   sync$first_day <- if (work$next_offset == 0) {
     local_day(sync$clock)
   } else {
@@ -146,6 +147,7 @@ read_window <- function(sync, work) {
         con, "UPDATE meta_ingestion_batches SET sync_work_id = NULL WHERE sync_work_id = ?",
         work$work_id
       )
+      db_execute(con, "UPDATE sync_work SET next_offset = 0 WHERE work_id = ?", work$work_id)
     })
   }
   open_batch(sync, work)
@@ -160,6 +162,16 @@ read_window <- function(sync, work) {
     work <- work_now(sync)
     if (work$state != "running") break
   }
+}
+
+# Are the pages that an earlier execution has saved still what they were? The coverage is counted
+# from them. If not, the window is read from its start again, which also replaces what is damaged.
+pages_intact <- function(con, work_id) {
+  saved <- db_query(
+    con, "SELECT DISTINCT raw_revision_id AS id FROM raw_retrievals
+            JOIN meta_ingestion_batches USING (batch_id) WHERE sync_work_id = ?", work_id
+  )$id
+  all(vapply(saved, function(id) payload_intact(con, id), TRUE))
 }
 
 # Only an empty page proves the end of a list with pages, because Garmin may send fewer records
@@ -349,16 +361,17 @@ entered_by_hand <- function(sync, identity_key) {
 }
 
 # Compared with the revision before, unless this one is an older state that arrived late. If the
-# one before is damaged and this one has other content, that is reason enough to look.
+# one before is damaged, the same text or the same hash still shows that nothing is new. Else that
+# is reason enough to look.
 recording_may_differ <- function(con, operation, revision_id) {
   compared <- db_query(
-    con, "SELECT v.raw_revision_id AS id, v.payload_sha256 AS hash
+    con, "SELECT v.raw_revision_id AS id, v.payload_sha256 AS hash, v.payload
           FROM raw_record_revisions n JOIN raw_record_revisions v USING (raw_record_id)
           WHERE n.raw_revision_id = ? AND n.arrival = 'in_order' AND v.arrival = 'in_order'
             AND v.revision_number <= n.revision_number
           ORDER BY v.revision_number DESC LIMIT 2", revision_id
   )
-  if (length(unique(compared$hash)) < 2) {
+  if (nrow(compared) < 2 || anyDuplicated(compared$hash) || anyDuplicated(compared$payload)) {
     return(FALSE)
   }
   if (!payload_intact(con, compared$id[2])) {

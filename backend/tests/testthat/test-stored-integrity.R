@@ -72,7 +72,8 @@ test_that("F02 a later revision replaces a damaged one", {
   normalize(store)
   damage(store, "5000.5", "9000.5")
   save_list(store, 2, distance = "6000")
-  expect_equal(history(store)$cause, c("initial", "provider"))
+  # What the damaged one was before is not known for certain any more.
+  expect_equal(history(store)$cause, c("initial", "undetermined"))
   expect_equal(normalize(store)$outcome, "changed")
   expect_equal(current(store)$distance_m, 6000)
   expect_equal(versions(store)$n, 1:2)
@@ -96,6 +97,31 @@ test_that("F02 the same content, read again, is saved once more and used", {
   save_list(store, 4, distance = "6000")
   save_list(store, 5)
   expect_equal(history(store)$cause, c("initial", "undetermined", "provider", "provider"))
+})
+
+test_that("F02 a damaged hash makes the cause unknown as well", {
+  store <- local_store()
+  save_list(store, 1)
+  run_sql(store, "UPDATE raw_record_revisions SET payload_sha256 = '%s'", strrep("0", 64))
+  save_list(store, 2)
+  expect_equal(history(store)$cause, c("initial", "undetermined"))
+  expect_equal(normalize(store)$outcome, "created")
+})
+
+test_that("F02 damaged samples are replaced when the same file is read again", {
+  store <- local_recording_store()
+  save_file(store, "a.zip", 1)
+  expect_equal(recordings(store)$outcome, "created")
+  samples <- sql(store, "SELECT * FROM core_activity_samples")
+  run_sql(store, "UPDATE raw_sample_blocks SET content = zeroblob(length(content))
+                  WHERE block_kind = 'samples'")
+  expect_equal(save_file(store, "a.zip", 2)$status, "added")
+  expect_equal(recordings(store)$outcome, "changed")
+  expect_equal(sql(store, "SELECT * FROM core_activity_samples"), samples)
+  causes <- sql(store, "SELECT change_cause AS c FROM raw_record_revisions
+    JOIN raw_records USING (raw_record_id) WHERE operation = 'original_file'")$c
+  expect_equal(causes, c("initial", "undetermined"))
+  expect_equal(save_file(store, "a.zip", 3)$status, "unchanged")
 })
 
 test_that("F02 new rules never fall back to a revision before the damaged one", {
