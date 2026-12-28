@@ -244,8 +244,8 @@ components:
         details_refused:
           type: boolean
           description: >
-            Garmin refused the details of many activities and sent none since. They are not asked
-            for again until the owner retries.
+            Garmin refused the details of many activities, also of the newest ones, and sent none
+            since. No details are asked for until the owner retries.
         files_overdue:
           type: integer
         files_refused:

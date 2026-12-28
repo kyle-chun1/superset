@@ -164,7 +164,7 @@ sport it was.
 |---|---|
 | Lost connection, timeout, 429, 502, 503, 504 | Tried again in this execution. Then 15 minutes later, and each time four times as long, up to a day. After 5 tries it has failed, also if a part of its pages was saved. The count goes on when a new day begins, and then only that new day is asked for, once |
 | 400, 403 | Failed at once. This item is not asked for again, unless the activity changes at Garmin or the owner uses `--retry`. The latest days are a new item each day. The others of the same kind go on. After three in a row, this kind is left alone until the next execution |
-| 403 for the latest days, or 400 and 403 for nine items without any answer since | Garmin does not allow this kind of data. It is not asked for again until the owner uses `--retry`, and it is shown |
+| A whole kind of data is refused | It is not asked for again until the owner uses `--retry`, and it is shown. See below |
 | 404 | Failed at once. For a detail or a file, asked again after its interval |
 | Garmin access is off or not set up | The execution fails. No item is to blame, and everything stays in its place |
 | An answer that cannot be read | Waits for the owner |
@@ -172,6 +172,19 @@ sport it was.
 | The database or a definition is broken | The execution ends |
 | Interpretation fails, or the newest answer cannot be used | The last good one stays in use and counts as out of date. The answer is stored, so repairing it needs no request |
 | Decoder not installed | Files wait. Everything else goes on |
+
+**When does a whole kind count as refused?** Old data that is refused, however much it is, says nothing about the rest. So the
+newest data has to be refused as well:
+
+| Kind | Counts as refused after |
+|---|---|
+| Data by day | 403 for the latest days. Or 400 for them and for other ranges, nine in all, if no day was ever read |
+| Details, files | 400 or 403 for nine activities without any answer since, and for the three newest activities that there was an answer for |
+
+**A day that is too large** is found by dividing the range, in each execution again, because the other latest days are read each
+time. One such day costs 9 requests for activities and 7 for sleep, instead of one, and 27 and 13 if every day is too large. The usual
+limits hold, and the days count as unread. It ends when the day is no longer among
+the latest.
 
 **A killed process** leaves ownership for up to 180 seconds, because its last request may still arrive. Then the next execution
 takes over, puts back what was open, and removes leftover files from its own private folders only.
@@ -188,7 +201,8 @@ Optional: the path of a JSON file in `SUPERSET_SYNC_SETTINGS_FILE`, outside the 
 ```
 
 All names, defaults and allowed ranges are in [settings.R](../../backend/R/sync/settings.R). **No setting can raise a limit on
-requests, attempts or time.** How many days are read again can be chosen. An unknown name, a wrong value, or times that leave no room for one file stop everything with a message that does not repeat the value.
+requests, attempts or time.** How many days are read again can be chosen, up to what fits into one request: 28 for HRV, 31 for sleep, 90 for the others. An
+unknown name, a wrong value, or times that leave no room for one file stop everything with a message that does not repeat the value.
 
 ## What is kept about it
 
@@ -206,6 +220,11 @@ The state is also in **Settings** and at `GET /api/v1/sync/status`. Both only re
   missed. The next lookback or check finds it.
 - An activity without an original file at Garmin is asked for again after 180 days.
 - A file is read after the details of its activity. If Garmin does not allow details at all, new files wait too.
+- If Garmin takes away the access to details or files while old ones are still being loaded, this is noticed when three new
+  activities are refused. Until then, old ones are asked for once each, three in each execution.
+- If at least nine neighbouring activities and also the three newest ones are refused, others that are allowed wait too. After
+  the next activity that Garmin gives, `--retry` helps.
+- If Garmin never allows a kind of data, no execution of everything counts as a success. No setting leaves a kind out yet.
 - A range of history that is interrupted five times has failed, also if it got further each time. It is shown and waits for
   `--retry`.
 - On a computer where two copies of the database file exist, each copy has its own ownership and limits. **Use one.**

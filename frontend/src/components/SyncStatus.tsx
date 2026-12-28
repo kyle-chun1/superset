@@ -39,7 +39,7 @@ const count = (n: number, one: string, many = `${one}s`) =>
 function attention(status: Status): string[] {
   const { activities, recordings, work } = status
   const found: [number, string][] = [
-    [work.failed, `${count(work.failed, 'task')} failed and will not be repeated unless you ask`],
+    [work.failed, `${count(work.failed, 'task')} failed and will not be repeated soon unless you ask`],
     [work.review, `${count(work.review, 'task')} need${work.review === 1 ? 's' : ''} a decision`],
     [
       recordings.conflict,
@@ -70,7 +70,7 @@ function attention(status: Status): string[] {
   return [
     ...(status.settings_valid ? [] : ['The settings file is not valid. Check the server log']),
     ...(status.credential_refused ? ['Garmin refused the API key'] : []),
-    ...refused.map((kind) => `${kind}: Garmin refused access. Nothing is read`),
+    ...refused.map((kind) => `${kind}: Garmin refuses the requests. Nothing is read`),
     ...found.filter(([n]) => n > 0).map(([, text]) => text),
   ]
 }

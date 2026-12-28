@@ -957,6 +957,182 @@ test_that("N-05 a pause that Garmin asks for is kept, also if the lease is lost"
   }
 })
 
+test_that("Q-01 a group of old activities that are refused does not stop the others", {
+  run <- function(s, ...) s$run(domains = c("activities", "recordings"), ...)
+  for (operation in c("activity_detail", "activity_file")) {
+    s <- local_sync()
+    activities_every(s, 4, 30)
+    # More than nine, one after the other.
+    refused <- as.character(8:18)
+    answer_with(s, operation, 403L, function(request) activity_of(request) %in% refused)
+    days <- function(n) {
+      for (i in seq_len(n)) {
+        run(s)
+        s$time$pass(DAY)
+      }
+    }
+    read <- function() {
+      sync_state(s)$activities[[if (operation == "activity_detail") "with_detail" else "with_file"]]
+    }
+    shown <- function() unlist(sync_state(s)$activities[c("details_refused", "files_refused")])
+    days(5)
+    expect_equal(read(), 19, info = operation)
+    expect_false(any(shown()))
+    asked <- activity_of(list(path = s$provider$paths(operation)))
+    expect_true(all(table(asked[asked %in% refused]) == 1))
+    # The same after the owner has tried again, and what is new is read too.
+    run(s, retry = TRUE)
+    s$provider$add(invented_activity(99, garmin_clock(s$time$wall + 3600)))
+    s$time$pass(DAY)
+    days(5)
+    expect_equal(read(), 20, info = operation)
+    expect_false(any(shown()))
+    expect_sound_sync(s)
+  }
+})
+
+test_that("Q-01 old activities that the owner has listed say nothing about the others", {
+  s <- local_sync()
+  activities_every(s, 4, 20, file = FALSE)
+  s$run("incremental", domains = "activities")
+  answer_with(s, "activity_detail", 403L, function(request) activity_of(request) %in% 8:18)
+  for (some in list(8:10, 11:13, 14:16, 17:18)) {
+    s$time$pass(DAY)
+    s$run(domains = "activities", activities = as.character(some))
+  }
+  expect_equal(sync_state(s)$work$failed, 11)
+  expect_false(sync_state(s)$activities$details_refused)
+  s$time$pass(DAY)
+  expect_true(is.na(s$run("incremental", domains = "activities")$reason))
+})
+
+test_that("Q-01 the newest activities alone do not decide either", {
+  s <- local_sync()
+  activities_every(s, 4, 30, file = FALSE)
+  # Eleven in all, but there were answers between them.
+  answer_with(s, "activity_detail", 403L, function(request) activity_of(request) %in% c(1:3, 10:17))
+  for (i in 1:6) {
+    s$run(domains = "activities")
+    s$time$pass(DAY)
+  }
+  found <- sync_state(s)
+  expect_equal(found$activities$with_detail, 19)
+  expect_equal(found$work$failed, 11 * 2) # with their files
+  expect_false(found$activities$details_refused)
+})
+
+test_that("Q-01 many refused years of history do not stop the latest days", {
+  for (status in c(400L, 403L)) {
+    s <- local_sync(settings = list(history_start = "2027-01-01"))
+    answer_with(s, "hrv_daily", status, function(request) first_day(request) < "2030-02-01")
+    s$run(domains = "hrv")
+    for (i in 1:5) {
+      s$time$pass(DAY / 5)
+      s$run("backfill", domains = "hrv")
+    }
+    expect_gt(sync_state(s)$work$failed, 9)
+    s$time$pass(DAY)
+    expect_true(is.na(s$run("incremental", domains = "hrv")$reason), info = paste(status))
+    hrv <- sync_state(s)$domains
+    hrv <- hrv[hrv$operation == "hrv_daily", ]
+    expect_equal(hrv$newest_day_read, local_day(s$time$clock))
+    expect_false(hrv$refused)
+    # Each part was asked for once.
+    asked <- s$provider$paths("hrv_daily")
+    old <- vapply(asked, function(path) first_day(list(path = path)), "") < "2030-02-01"
+    expect_equal(anyDuplicated(asked[old]), 0)
+  }
+})
+
+test_that("Q-01 one invalid request for the latest days adds nothing to the old ones", {
+  s <- local_sync(settings = list(history_start = "2027-01-01"))
+  answer_with(s, "hrv_daily", 400L, function(request) first_day(request) < "2030-02-01")
+  s$run(domains = "hrv")
+  for (i in 1:5) {
+    s$time$pass(DAY / 5)
+    s$run("backfill", domains = "hrv")
+  }
+  s$time$pass(DAY)
+  answer_with(s, "hrv_daily", 400L)
+  expect_equal(s$run("incremental", domains = "hrv")$reason, "recent_days_unread")
+  s$provider$answer <- function(request, number) NULL
+  s$time$pass(DAY)
+  expect_true(is.na(s$run("incremental", domains = "hrv")$reason))
+})
+
+test_that("Q-01 the newest activities are those that there was an answer for", {
+  s <- local_sync()
+  activities_every(s, 3, 20)
+  # Garmin has no file for the newest ones, which says nothing about the others.
+  s$provider$answer <- function(request, number) {
+    if (request$operation == "activity_file") {
+      respond("", if (activity_of(request) %in% 1:3) 404L else 403L)
+    }
+  }
+  for (i in 1:5) {
+    s$run(domains = c("activities", "recordings"))
+    s$time$pass(DAY)
+  }
+  expect_true(sync_state(s)$activities$files_refused)
+  expect_equal(s$provider$count("activity_file"), 3 + 9)
+})
+
+test_that("Q-01 the latest days are asked for, also if the history was tried and refused before", {
+  s <- local_sync(settings = list(history_start = "2027-01-01"))
+  answer_with(s, "hrv_daily", 403L, function(request) first_day(request) < "2030-06-09")
+  for (i in 1:5) {
+    s$run("backfill", domains = "hrv")
+    s$time$pass(3600)
+  }
+  expect_gt(sync_state(s)$work$failed, 9)
+  expect_equal(nrow(sql(s, "SELECT 1 FROM sync_coverage WHERE completed_at IS NOT NULL")), 0)
+  expect_true(is.na(s$run("incremental", domains = "hrv")$reason))
+  expect_equal(coverage(s, "hrv_daily", "2030-06-15")$outcome, "complete")
+})
+
+test_that("Q-02 the latest days fit into one request, whatever the settings are", {
+  highest <- lapply(SYNC_LIMITS[paste0("lookback_", WINDOW_OPERATIONS)], `[[`, 3)
+  expect_true(all(unlist(highest) <= vapply(WINDOW_OPERATIONS, sync_window_days, 1)))
+  s <- local_sync(settings = highest)
+  s$provider$add(invented_activity(1, "2030-06-14 10:00:00"))
+  expect_true(is.na(s$run()$reason))
+  found <- sync_state(s)
+  expect_equal(found$last_success_at, utc_text(s$time$wall))
+  expect_equal(found$domains$days_complete, unname(unlist(highest)))
+  expect_error(sync_settings(list(lookback_hrv_daily = 29)), "from 1 to 28",
+               class = "superset_config_error")
+})
+
+test_that("Q-03 a kind for which every request is invalid is left alone too", {
+  for (operation in c("activity_detail", "activity_file", "hrv_daily")) {
+    s <- local_sync(settings = list(history_start = "2027-01-01"))
+    if (operation != "hrv_daily") activities_every(s, 2, 30)
+    answer_with(s, operation, 400L)
+    domains <- if (operation == "hrv_daily") "hrv" else c("activities", "recordings")
+    for (i in 1:5) {
+      s$run(domains = domains)
+      s$time$pass(DAY)
+    }
+    asked <- s$provider$count(operation)
+    expect_true(asked %in% 9:12, info = paste(operation, asked))
+    for (i in 1:3) {
+      expect_equal(s$run(domains = domains)$reason, "provider_refused")
+      s$time$pass(DAY)
+    }
+    expect_equal(s$provider$count(operation), asked)
+  }
+})
+
+test_that("Q-07 the last success is that of the latest execution, also if a clock was ahead", {
+  s <- local_sync(settings = list())
+  s$time$wall <- s$time$wall + 20 * 3600
+  s$run()
+  s$time$wall <- s$time$wall - 20 * 3600
+  s$time$pass(3600)
+  expect_true(is.na(s$run()$reason))
+  expect_equal(sync_state(s)$last_success_at, utc_text(s$time$wall))
+})
+
 test_that("O-7 showing the status does not ask the system about its start", {
   s <- local_sync()
   s$run()

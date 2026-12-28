@@ -161,7 +161,7 @@ export interface components {
             /** @description Activities for which Garmin had no original file. */
             without_file: number;
             details_overdue: number;
-            /** @description Garmin refused the details of many activities and sent none since. They are not asked for again until the owner retries. */
+            /** @description Garmin refused the details of many activities, also of the newest ones, and sent none since. No details are asked for until the owner retries. */
             details_refused: boolean;
             files_overdue: number;
             /** @description The same for original files. */

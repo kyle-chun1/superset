@@ -183,9 +183,12 @@ recover <- function(sync) {
   })
 }
 
-# An execution that read the latest days of everything, and in which nothing failed or was missing.
-SYNC_SUCCESS <- "
-  WHERE state = 'finished' AND stop_reason IS NULL AND work_failed = 0 AND up_to_date = 1"
+# The last execution that read the latest days of everything, and in which nothing failed or was
+# missing. By number and not by time, because the clock could have been ahead.
+LAST_SUCCESS <- "
+  FROM sync_runs
+  WHERE state = 'finished' AND stop_reason IS NULL AND work_failed = 0 AND up_to_date = 1
+  ORDER BY run_id DESC LIMIT 1"
 
 # Operational history goes after 30 days, except for the last success. Waiting work, work that
 # needs the owner, coverage, absence checks and recording checks are not history and stay.
@@ -203,8 +206,7 @@ remove_old_logs <- function(sync) {
       con, paste(
         "DELETE FROM sync_runs WHERE started_at < ? AND run_id <> ?
            AND run_id NOT IN (SELECT run_id FROM sync_requests)
-           AND run_id NOT IN (SELECT run_id FROM sync_runs", SYNC_SUCCESS,
-        "ORDER BY finished_at DESC, run_id DESC LIMIT 1)"
+           AND run_id NOT IN (SELECT run_id", LAST_SUCCESS, ")"
       ), before, sync$run_id
     )
   })

@@ -21,9 +21,9 @@ SYNC_LIMITS <- list(
   shutdown_seconds = c(30, 30, 120),
   # Ownership. The lease outlasts every single operation.
   heartbeat_seconds = c(10, 1, 10), lease_seconds = c(180, 180, 3600),
-  # How many days are read again, today included.
+  # How many days are read again, today included. Never more than fit into one request.
   lookback_activity_list = c(14, 1, 90), lookback_daily_summary = c(7, 1, 90),
-  lookback_sleep_daily = c(7, 1, 90), lookback_hrv_daily = c(7, 1, 90),
+  lookback_sleep_daily = c(7, 1, 31), lookback_hrv_daily = c(7, 1, 28),
   lookback_weight = c(14, 1, 90),
   # After how many days history is read again. Targets, not promises.
   reconcile_activity_list = c(30, 7, 3650), reconcile_daily_summary = c(30, 7, 3650),

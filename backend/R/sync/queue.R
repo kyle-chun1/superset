@@ -240,29 +240,55 @@ furthest_behind <- function(sync, workloads) {
   order(used / shares, -shares)[1]
 }
 
-# Kinds of data that the provider does not allow at all: it has refused the latest days, or many
-# different items without giving any answer since. Only the owner takes them up again. One old
-# window or a few activities that are refused say nothing about the others.
+# Kinds of data that the provider does not allow at all. Only the owner takes them up again.
+#
+# Many refusals are not enough, because old data that is refused, however much it is, says nothing
+# about the rest. The newest data has to be refused as well:
+# - Data by day: access to the latest days is refused. Or the requests for them and for many
+#   other ranges are invalid, and no day was ever read.
+# - Details and files: many are refused without any answer since, and so are those of the newest
+#   activities that there was an answer for.
 REFUSALS_IN_ALL <- 9L
+REFUSALS_IN_A_ROW <- 3L
+REFUSED <- "state = 'failed' AND reason IN ('authorization_denied', 'invalid_request')"
 blocked_operations <- function(con) {
-  db_query(
-    con, "SELECT operation FROM sync_work WHERE state = 'failed' AND kind = 'window'
-            AND workload = 'incremental' AND reason = 'authorization_denied'
-          UNION
-          SELECT operation FROM sync_work w
-          WHERE state = 'failed' AND reason IN ('authorization_denied', 'invalid_request')
-            AND NOT EXISTS (
-              SELECT 1 FROM meta_ingestion_batches b
-              WHERE b.operation = w.operation AND b.state = 'complete' AND b.batch_id > (
-                SELECT max(c.batch_id) FROM meta_ingestion_batches c
-                WHERE c.sync_work_id = w.work_id))
-          GROUP BY operation HAVING count(*) >= ?", REFUSALS_IN_ALL
+  by_day <- db_query(
+    con, paste("SELECT operation FROM sync_work w WHERE kind = 'window' AND", REFUSED, "
+      GROUP BY operation
+      HAVING max(workload = 'incremental' AND reason = 'authorization_denied')
+        OR max(workload = 'incremental') AND count(*) >= ? AND NOT EXISTS (
+          SELECT 1 FROM sync_coverage c
+          WHERE c.operation = w.operation AND c.completed_at IS NOT NULL)"), REFUSALS_IN_ALL
   )$operation
+  single <- db_query(
+    con, paste("SELECT operation FROM sync_work w WHERE kind IN ('detail', 'recording') AND",
+               REFUSED, "
+        AND NOT EXISTS (
+          SELECT 1 FROM meta_ingestion_batches b
+          WHERE b.operation = w.operation AND b.state = 'complete' AND b.batch_id > (
+            SELECT max(c.batch_id) FROM meta_ingestion_batches c WHERE c.sync_work_id = w.work_id))
+      GROUP BY operation HAVING count(*) >= ?"), REFUSALS_IN_ALL
+  )$operation
+  c(by_day, Filter(function(operation) newest_refused(con, operation), single))
+}
+
+newest_refused <- function(con, operation) {
+  db_query(
+    con, paste("SELECT count(*) AS n FROM (
+        SELECT EXISTS (
+          SELECT 1 FROM sync_work w WHERE w.source_id = o.source_id AND w.operation = ?1
+            AND w.identity_key = o.identity_key AND", REFUSED, ") AS refused
+        FROM core_activities a JOIN core_observations o USING (observation_id)
+        WHERE refused OR EXISTS (
+          SELECT 1 FROM raw_records r WHERE r.source_id = o.source_id AND r.operation = ?1
+            AND r.identity_key = o.identity_key)
+        ORDER BY a.local_date DESC, a.observation_id DESC LIMIT ?2)
+      WHERE refused"), operation, REFUSALS_IN_A_ROW
+  )$n == REFUSALS_IN_A_ROW
 }
 
 # And what was refused several times in a row is left alone until the next execution. By then
 # each refused item has failed, so the next execution gets further.
-REFUSALS_IN_A_ROW <- 3L
 set_aside <- function(sync) {
   c(blocked_operations(sync$con), names(which(sync$refusals >= REFUSALS_IN_A_ROW)))
 }
