@@ -53,7 +53,7 @@ is approved or built. Its three dashboard sketches are ideas for M3, and none of
 
 ## D. What is guaranteed now
 
-- **Every interpretation of a stored record checks the hash first.** The rules are in
+- **Every interpretation of a stored record checks the hash first.** The pages of a window are checked when it is resumed. The rules are in
   [identity and revisions](../database/identity-and-revisions.md#hashing).
 - **Damage is never repaired by guessing.** Text and hash stay as they are. The last good value stays in use and counts as out of date.
 - **Recovery needs no special step.** When the record is next read, it is saved as a new revision, also with the same content. If it lies outside the
@@ -76,11 +76,11 @@ Of the 19 new tests, 16 fail without the repairs. The other three guard what has
 | 2. All findings | PASS | Section C |
 | 3. Raw integrity | PASS | 12 tests in `test-stored-integrity.R` and 5 in `test-sync-integrity.R` |
 | 4. Clock and outdated state | PASS | 2 tests in `test-sync-integrity.R` |
-| 5. Nothing accepted before is broken | @GATE5@ |
+| 5. Nothing accepted before is broken | PASS | On this Mac: all backend tests (17,181 expectations), 38 decoder, 45 component and 25 browser tests, lint, types, build and `npm audit`. No earlier test was removed or changed |
 | 6. Privacy | PASS | No message contains content, tested with markers. No request to Garmin |
 | 7. Documents and contract | PASS | `make contract`, types generated again |
 | 8. Test speed | PASS | Section F |
-| 9. Independent review | @GATE9@ |
+| 9. Independent review | PASS | Section G. Final verdict: accept |
 
 **Do the tests notice a fault?** 18 faults were planted one at a time in a copy, such as no comparison of hashes or falling back to an older
 revision. The first round missed one, a damaged earlier source under new normalization rules. A test was added, and now all 18 are noticed.
@@ -89,12 +89,12 @@ revision. The first round missed one, a damaged earlier source under new normali
 
 | Measure | Before | After |
 |---|---:|---:|
-| Backend tests, one process, this Mac | 482 s, 463 tests, 16,855 expectations | 456 s, 478 tests, 17,146 expectations |
+| Backend tests, one process, this Mac | 482 s, 463 tests, 16,855 expectations | 448 s, 482 tests, 17,181 expectations |
 | Preparing one test database | 89 ms | 10 ms |
 | Reading one payload, with the hash | 0.13 ms | 0.16 ms |
 | Interpreting one of 500 activities | 6.1 ms | 6.4 ms |
 | Hash of the largest payload, 64 KB | - | 0.06 ms |
-| Largest memory of the tests | 431 MB, in two runs one after the other | 520 MB, in one run |
+| Largest memory of the tests | 431 MB, in two runs one after the other | 589 MB, in one run |
 
 - **Where the time goes:** many small SQL statements in whole synchronizations. One file, `test-sync-review.R`, takes 40% of the total. Creating a
   database by migration was the only large cost that tests do not need. Each test now copies an empty one that was migrated once.
@@ -108,17 +108,19 @@ A reviewer that had not written the change worked in its own copy, with its own 
 
 | Finding | Severity | Reproduced | Result |
 |---|---|---|---|
-| Days were counted from pages of an interrupted window without checking them: a day with 20 activities was called empty, or damaged text stopped five executions | Should fix | Yes | Fixed: such a window is read from its start again |
+| Days were counted from pages of an interrupted window without checking them: a day with 20 activities was called empty, or damaged text made four executions fail | Should fix | Yes | Fixed: such a window is read from its start again |
 | The corrected text in Settings said that only synthetic answers were ever read. The owner's check has read real ones | Should fix | Read | Fixed |
 | Damaged samples were refused, but never replaced when the same file was read again | Should fix | Yes | Fixed |
 | A damaged hash gave a revision the wrong cause and one needless download | Minor | Yes | Fixed |
 | Three statements in the documents went too far | Minor | Partly | Corrected |
 
-@REREVIEW@
+The same reviewer then tried to break the corrections: a crash right after a restart of a window, new damage in every execution, divided windows,
+notes about absent records, and eight kinds of damage to recordings. Final verdict: **accept**. One of the eight, a recording that lost all its
+samples, was not replaced yet. That is fixed as well, with a test that failed before.
 
 ## H. Size of the change
 
-@SIZE@ No new dependency, service, migration or setting.
+Backend code: 118 lines added and 42 removed, in 5 files. Tests: 390 added, almost all in two new files. No new dependency, service, migration or setting.
 
 ## I. Before M2.6
 

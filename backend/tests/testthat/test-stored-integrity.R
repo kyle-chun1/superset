@@ -108,20 +108,23 @@ test_that("F02 a damaged hash makes the cause unknown as well", {
   expect_equal(normalize(store)$outcome, "created")
 })
 
-test_that("F02 damaged samples are replaced when the same file is read again", {
-  store <- local_recording_store()
-  save_file(store, "a.zip", 1)
-  expect_equal(recordings(store)$outcome, "created")
-  samples <- sql(store, "SELECT * FROM core_activity_samples")
-  run_sql(store, "UPDATE raw_sample_blocks SET content = zeroblob(length(content))
-                  WHERE block_kind = 'samples'")
-  expect_equal(save_file(store, "a.zip", 2)$status, "added")
-  expect_equal(recordings(store)$outcome, "changed")
-  expect_equal(sql(store, "SELECT * FROM core_activity_samples"), samples)
-  causes <- sql(store, "SELECT change_cause AS c FROM raw_record_revisions
-    JOIN raw_records USING (raw_record_id) WHERE operation = 'original_file'")$c
-  expect_equal(causes, c("initial", "undetermined"))
-  expect_equal(save_file(store, "a.zip", 3)$status, "unchanged")
+test_that("F02 damaged or lost samples are replaced when the same file is read again", {
+  for (damage in c("UPDATE raw_sample_blocks SET content = zeroblob(length(content))",
+                   "DELETE FROM raw_sample_blocks")) {
+    store <- local_recording_store()
+    save_file(store, "a.zip", 1)
+    expect_equal(recordings(store)$outcome, "created")
+    samples <- sql(store, "SELECT * FROM core_activity_samples")
+    run_sql(store, damage)
+    expect_equal(recordings(store)$reason, "block_damaged")
+    expect_equal(save_file(store, "a.zip", 2)$status, "added")
+    expect_equal(recordings(store)$outcome, "changed")
+    expect_equal(sql(store, "SELECT * FROM core_activity_samples"), samples)
+    causes <- sql(store, "SELECT change_cause AS c FROM raw_record_revisions
+      JOIN raw_records USING (raw_record_id) WHERE operation = 'original_file'")$c
+    expect_equal(causes, c("initial", "undetermined"))
+    expect_equal(save_file(store, "a.zip", 3)$status, "unchanged")
+  }
 })
 
 test_that("F02 new rules never fall back to a revision before the damaged one", {

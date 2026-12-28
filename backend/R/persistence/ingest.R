@@ -248,10 +248,11 @@ payload_intact <- function(con, revision_id) {
 
 # Also the samples and laps, if the revision is a recording.
 revision_intact <- function(con, revision_id) {
-  recording <- nrow(db_query(
-    con, "SELECT 1 FROM raw_sample_blocks WHERE raw_revision_id = ?", revision_id
-  )) > 0
-  payload_intact(con, revision_id) && (!recording || tryCatch(
+  operation <- db_query(
+    con, "SELECT operation FROM raw_record_revisions JOIN raw_records USING (raw_record_id)
+          WHERE raw_revision_id = ?", revision_id
+  )$operation
+  payload_intact(con, revision_id) && (operation != RECORDING_OPERATION || tryCatch(
     is.list(read_blocks(con, revision_id)), ingest_block_damaged = function(e) FALSE
   ))
 }
