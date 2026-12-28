@@ -56,7 +56,8 @@ export function GarminStatus() {
         </div>
       </dl>
       <p>
-        This application has only read synthetic responses. No Garmin data is imported or stored.
+        Synchronization has only been tested with synthetic responses. No Garmin data is imported or
+        stored.
       </p>
     </section>
   )
