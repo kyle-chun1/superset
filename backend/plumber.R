@@ -31,11 +31,17 @@ main <- function(args) {
     log_event("warn", "garmin_config_invalid", reason = garmin$problem)
   }
 
+  sync <- load_sync_config()
+  if (!is.null(sync$problem)) {
+    log_event("warn", "sync_config_invalid", reason = sync$problem)
+  }
+
   migrations_dir <- normalizePath("migrations")
   source_root <- normalizePath("..")
   api <- build_api(
     function() database_is_healthy(config, migrations_dir),
-    function() garmin_status(garmin, source_root)
+    function() garmin_status(garmin, source_root),
+    function() with_database(config$db_path, function(con) sync_status(con, sync))
   )
   api <- plumber::pr_hook(api, "exit", function() log_event("info", "server_stopped"))
   log_event(

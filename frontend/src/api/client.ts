@@ -2,6 +2,7 @@ import type { components } from './schema'
 
 type Health = components['schemas']['Health']
 export type GarminState = components['schemas']['GarminStatus']['status']
+export type SyncStatus = components['schemas']['SyncStatus']
 
 /**
  * - connected: the API answered and its database is usable
@@ -52,6 +53,21 @@ export async function fetchGarminState(): Promise<GarminState | null> {
     })
     const body = (await response.json()) as { status?: unknown } | null
     return GARMIN_STATES.find((state) => response.ok && state === body?.status) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** What synchronization has done, or null when the API gives no valid answer. */
+export async function fetchSyncStatus(): Promise<SyncStatus | null> {
+  try {
+    const response = await fetch('/api/v1/sync/status', {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    const body = (await response.json()) as SyncStatus | null
+    // The backend checks the whole answer against the contract in its tests.
+    return response.ok && Array.isArray(body?.domains) && Array.isArray(body.budgets) ? body : null
   } catch {
     return null
   }

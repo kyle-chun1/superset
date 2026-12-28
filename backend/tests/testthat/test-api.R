@@ -85,10 +85,12 @@ test_that("errors share one shape and never leak details", {
 test_that("the contract documents exactly the implemented routes", {
   routes <- build_api(function() TRUE)$routes
   expect_setequal(
-    names(contract$paths), c("/api/v1/health", "/api/v1/integrations/garmin/status")
+    names(contract$paths),
+    c("/api/v1/health", "/api/v1/integrations/garmin/status", "/api/v1/sync/status")
   )
   expect_equal(names(routes), "api")
-  expect_setequal(names(routes$api$v1), c("health", "integrations"))
+  expect_setequal(names(routes$api$v1), c("health", "integrations", "sync"))
+  expect_equal(names(routes$api$v1$sync), "status")
   expect_equal(names(routes$api$v1$integrations), "garmin")
   expect_equal(names(routes$api$v1$integrations$garmin), "status")
 })

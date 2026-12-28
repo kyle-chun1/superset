@@ -342,7 +342,28 @@ summary {
 
 .table-scroll {
   max-height: 280px;
-  overflow-y: auto;
+  overflow: auto;
+}
+
+.panel > .table-scroll {
+  width: 100%;
+}
+
+.panel h3,
+.panel ul {
+  margin: 0;
+}
+
+.panel h3 {
+  font-size: 15px;
+}
+
+.table-scroll :is(th, td) {
+  white-space: nowrap;
+}
+
+.table-scroll :is(th, td) + :is(th, td) {
+  padding-left: var(--space-4);
 }
 
 table {

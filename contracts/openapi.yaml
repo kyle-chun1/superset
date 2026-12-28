@@ -51,8 +51,242 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/sync/status:
+    get:
+      operationId: getSyncStatus
+      summary: Report what synchronization has read and what it is waiting for
+      description: >
+        Read-only and from the local database alone. It contains counts, times and fixed
+        codes, and no measurement or identifier. An execution that finished has done what
+        was possible then. How much history is there is stated by the coverage.
+      responses:
+        '200':
+          description: The current state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncStatus'
+        default:
+          description: Any failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   schemas:
+    SyncStatus:
+      type: object
+      additionalProperties: false
+      required:
+        [state, reason, settings_valid, last_run, last_success_at, domains, backfill, activities,
+         recordings, work, outdated_interpretations, absent_records, budgets, cooldown_until,
+         cooldown_reason, credential_refused]
+      properties:
+        state:
+          type: string
+          description: >
+            never_run, running, or how the latest execution ended. finished: nothing was left
+            to do at that time. suspended: it stopped at a limit and goes on next time.
+            interrupted: it ended without a trace and is continued next time.
+          enum: [never_run, running, finished, suspended, failed, cancelled, interrupted]
+        reason:
+          type: [string, 'null']
+          description: A fixed code, if there is something to explain.
+        settings_valid:
+          type: boolean
+          description: False if the settings file is refused. Nothing can run then.
+        last_run:
+          oneOf:
+            - $ref: '#/components/schemas/SyncRun'
+            - type: 'null'
+        last_success_at:
+          type: [string, 'null']
+          format: date-time
+          description: End of the latest execution with Garmin that finished without any failure.
+        domains:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncDomain'
+        backfill:
+          $ref: '#/components/schemas/SyncBackfill'
+        activities:
+          $ref: '#/components/schemas/SyncActivities'
+        recordings:
+          $ref: '#/components/schemas/SyncRecordings'
+        work:
+          $ref: '#/components/schemas/SyncWork'
+        outdated_interpretations:
+          type: integer
+          description: Observations whose newest data could not be interpreted.
+        absent_records:
+          type: integer
+          description: Records that several complete later reads no longer had. None is deleted.
+        budgets:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncBudget'
+        cooldown_until:
+          type: [string, 'null']
+          format: date-time
+          description: No request before this time.
+        cooldown_reason:
+          type: [string, 'null']
+        credential_refused:
+          type: boolean
+          description: Garmin refused the API key. Nothing is requested until the owner retries.
+    SyncRun:
+      type: object
+      additionalProperties: false
+      required: [mode, started_at, finished_at, work_completed, work_failed, requests]
+      properties:
+        mode:
+          type: string
+          enum: [full, incremental, backfill, reconciliation, local]
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        work_completed:
+          type: integer
+        work_failed:
+          type: integer
+          description: Items that could not be done, also those that are tried again later.
+        requests:
+          type: integer
+          description: Every physical attempt, with those for access tokens.
+    SyncDomain:
+      type: object
+      additionalProperties: false
+      description: Coverage of one kind of daily data. Days in no count were never asked for.
+      required:
+        [operation, last_read_at, complete_through, days_complete, days_empty, days_partial,
+         days_failed, windows_open, days_overdue]
+      properties:
+        operation:
+          type: string
+          enum: [activity_list, daily_summary, sleep_daily, hrv_daily, weight]
+        last_read_at:
+          type: [string, 'null']
+          format: date-time
+          description: End of the latest complete read.
+        complete_through:
+          type: [string, 'null']
+          format: date
+          description: The latest day that was read completely.
+        days_complete:
+          type: integer
+        days_empty:
+          type: integer
+          description: Complete days for which Garmin sent nothing. Part of days_complete.
+        days_partial:
+          type: integer
+          description: Never read completely. A part was read.
+        days_failed:
+          type: integer
+          description: Never read completely. The latest attempt failed.
+        windows_open:
+          type: integer
+          description: Ranges of days that are waiting or being read.
+        days_overdue:
+          type: integer
+          description: Complete days that should be checked again by now.
+    SyncBackfill:
+      type: object
+      additionalProperties: false
+      required: [state, history_start, days_total, days_done]
+      properties:
+        state:
+          type: string
+          description: >
+            not_configured: the earliest day is not set. incomplete: some days failed or are too
+            much for one read, and nothing else is left.
+          enum: [not_configured, not_started, in_progress, incomplete, complete]
+        history_start:
+          type: [string, 'null']
+          format: date
+        days_total:
+          type: integer
+          description: Days of all kinds of daily data together.
+        days_done:
+          type: integer
+    SyncActivities:
+      type: object
+      additionalProperties: false
+      required: [stored, with_detail, with_file, without_file, details_overdue, files_overdue]
+      properties:
+        stored:
+          type: integer
+        with_detail:
+          type: integer
+        with_file:
+          type: integer
+          description: Activities for which the content of an original file is stored.
+        without_file:
+          type: integer
+          description: Activities for which Garmin had no original file.
+        details_overdue:
+          type: integer
+        files_overdue:
+          type: integer
+    SyncRecordings:
+      type: object
+      additionalProperties: false
+      description: Stored files by whether they belong to their activity. Only the first two are used.
+      required:
+        [verified, partially_verified, review_required, conflict, unsupported, unchecked, outdated]
+      properties:
+        verified:
+          type: integer
+        partially_verified:
+          type: integer
+        review_required:
+          type: integer
+        conflict:
+          type: integer
+        unsupported:
+          type: integer
+        unchecked:
+          type: integer
+        outdated:
+          type: integer
+          description: Activities that still use an earlier file, because a newer one was not accepted.
+    SyncWork:
+      type: object
+      additionalProperties: false
+      required: [ready, waiting, running, failed, review]
+      properties:
+        ready:
+          type: integer
+        waiting:
+          type: integer
+          description: For another item, or for the time of the next attempt.
+        running:
+          type: integer
+        failed:
+          type: integer
+          description: Not repeated by itself.
+        review:
+          type: integer
+          description: Needs the owner or new data.
+    SyncBudget:
+      type: object
+      additionalProperties: false
+      required: [category, hour_left, hour_limit, day_left, day_limit]
+      properties:
+        category:
+          type: string
+          description: Files and tokens are part of the requests.
+          enum: [requests, files, tokens]
+        hour_left:
+          type: integer
+        hour_limit:
+          type: integer
+        day_left:
+          type: integer
+        day_limit:
+          type: integer
     GarminStatus:
       type: object
       additionalProperties: false
