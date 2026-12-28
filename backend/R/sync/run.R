@@ -61,29 +61,34 @@ work_through <- function(sync) {
     do_work(sync, work)
   }
   sync$note <- what_is_missing(sync)
+  sync$up_to_date <- length(not_up_to_date(sync, WINDOW_OPERATIONS)) == 0
 }
 
-# Nothing is left that can be done now. That is not a success if the provider does not allow a
+# Nothing is left that can be done now. That is not all right if the provider does not allow a
 # kind of data, if the latest days were not read, for example because they wait after a failure, or
-# if files wait for a decoder that is not installed. Returns the reason, or NULL for a success.
+# if files wait for a decoder that is not installed. Returns the reason, or NULL.
 what_is_missing <- function(sync) {
-  operations <- intersect(WINDOW_OPERATIONS, sync$operations)
-  if (length(sync$workloads) == 0 || !is.null(sync$targets)) {
+  if (length(sync$workloads) == 0) {
     return(NULL)
   }
-  if (any(operations %in% blocked_operations(sync$con))) {
-    return("provider_refused")
-  }
-  read <- db_query(
-    sync$con, "SELECT operation FROM sync_coverage WHERE source_id = ? AND local_date = ?
-                 AND completed_at >= (SELECT started_at FROM sync_runs WHERE run_id = ?)",
-    sync$source_id, sync$today, sync$run_id
-  )$operation
-  if ("incremental" %in% sync$workloads && !all(operations %in% read)) {
+  windows <- if (is.null(sync$targets)) intersect(WINDOW_OPERATIONS, sync$operations)
+  wanted <- c(windows, setdiff(sync$operations, WINDOW_OPERATIONS))
+  if (any(wanted %in% blocked_operations(sync$con))) {
+    "provider_refused"
+  } else if ("incremental" %in% sync$workloads && length(not_up_to_date(sync, windows)) > 0) {
     "recent_days_unread"
   } else if (isFALSE(sync$decoder) && length(ready_work(sync, RECORDING_OPERATION)) > 0) {
     "decoder_missing"
   }
+}
+
+# Which of these kinds have a day among the latest that this execution itself has not read? The
+# database only knows when a day was read, and a clock that is changed would make that wrong.
+not_up_to_date <- function(sync, operations) {
+  Filter(function(operation) {
+    latest <- days_between(lookback_start(sync, operation), sync$today)
+    !all(latest %in% sync$days_read[[operation]])
+  }, operations)
 }
 
 # Single activities that the owner has listed. Every safeguard applies to them too.

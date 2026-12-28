@@ -24,7 +24,7 @@ CREATE TABLE sync_coordinator (
 --> statement
 INSERT INTO sync_coordinator (id, fence, held) VALUES (1, 0, 0);
 --> statement
--- One execution. Kept for 30 days.
+-- One execution. Kept for 30 days, and the last success until there is a newer one.
 CREATE TABLE sync_runs (
   run_id            INTEGER PRIMARY KEY,
   fence             INTEGER NOT NULL UNIQUE,
@@ -38,6 +38,8 @@ CREATE TABLE sync_runs (
   finished_at       TEXT CHECK (finished_at IS strftime('%Y-%m-%dT%H:%M:%SZ', finished_at)),
   work_completed    INTEGER NOT NULL DEFAULT 0 CHECK (work_completed >= 0),
   work_failed       INTEGER NOT NULL DEFAULT 0 CHECK (work_failed >= 0),
+  -- 1 if nothing was left to do and it had read the latest days of every kind of data itself.
+  up_to_date        INTEGER NOT NULL DEFAULT 0 CHECK (up_to_date IN (0, 1)),
   recovery_s        REAL,
   elapsed_s         REAL,
   peak_memory_mib   REAL,
@@ -156,6 +158,10 @@ ALTER TABLE meta_ingestion_batches
 --> statement
 CREATE INDEX meta_batches_work ON meta_ingestion_batches (sync_work_id)
   WHERE sync_work_id IS NOT NULL;
+--> statement
+-- When was there last an answer for this kind of data?
+CREATE INDEX meta_batches_complete ON meta_ingestion_batches (operation, batch_id)
+  WHERE state = 'complete';
 --> statement
 -- Does a recording belong to its activity? One row for each revision of the file, each version
 -- of the activity it was compared with, and each version of the rules. Never updated.

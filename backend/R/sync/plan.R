@@ -31,7 +31,9 @@ plan_execution <- function(sync) {
     }
   }
   if ("reconciliation" %in% sync$workloads) {
-    for (operation in setdiff(sync$operations, WINDOW_OPERATIONS)) plan_activities(sync, operation)
+    for (operation in setdiff(sync$operations, c(WINDOW_OPERATIONS, set_aside(sync)))) {
+      plan_activities(sync, operation)
+    }
   }
 }
 
@@ -187,14 +189,17 @@ open_days <- function(sync, operation) {
     sync$source_id, operation
   )
   unlist(lapply(seq_len(nrow(open)), function(row) {
-    format(seq(as.Date(open$window_start[row]), as.Date(open$window_end[row]), by = 1))
+    days_between(open$window_start[row], open$window_end[row])
   }))
 }
+
+days_between <- function(first, last) format(seq(as.Date(first), as.Date(last), by = 1))
 
 # ---- Single activities -------------------------------------------------------------------
 
 # Activities whose detail or file was never read, or longer ago than the interval. One that has
-# failed is taken up again after the same interval, for example because Garmin had no file.
+# failed is taken up again after the same interval, for example because Garmin had no file then.
+# But not if Garmin refused the request itself.
 DUE_ACTIVITIES <- "
   FROM (
     SELECT o.identity_key, coalesce(a.local_date, substr(v.created_at, 1, 10)) AS day,
@@ -214,7 +219,8 @@ DUE_ACTIVITIES <- "
       WHERE w.source_id = ?2 AND w.operation = ?1 AND w.identity_key = d.identity_key
         AND w.kind <> 'interpret'
         AND (w.state IN ('pending', 'running', 'review')
-             OR w.state = 'failed' AND w.updated_at >= ?3))
+             OR w.state = 'failed' AND (w.updated_at >= ?3
+               OR w.reason IN ('authorization_denied', 'invalid_request'))))
     AND NOT EXISTS (
       SELECT 1 FROM meta_deletion_suppressions s
       WHERE s.source_id = ?2 AND s.domain = 'activity' AND s.identity_key = d.identity_key)"

@@ -157,19 +157,20 @@ fake_provider <- function(time) {
       from = c(query$startDate, NA)[1], to = c(query$endDate, NA)[1]
     ))
     time$pass(p$latency)
-    tryCatch(
-      {
-        answer <- p$answer(request, nrow(p$log))
-        if (is.null(answer)) answer <- p$ordinary(request)
-        if (inherits(answer, "condition")) stop(answer)
-        answer
-      },
-      error = function(e) {
-        # A mistake of the test, or an expectation that failed here. See unexpected().
-        if (!inherits(e, c("garmin_error", "ingest_error", "sync_stop", "invented"))) p$problem <- e
-        stop(e)
-      }
-    )
+    p$noticing({
+      answer <- p$answer(request, nrow(p$log))
+      if (is.null(answer)) answer <- p$ordinary(request)
+      if (inherits(answer, "condition")) stop(answer)
+      answer
+    })
+  }
+  # For what a test does in the middle of an execution. A mistake of the test, or an expectation
+  # that fails there, is kept for unexpected().
+  p$noticing <- function(code) {
+    tryCatch(code, error = function(e) {
+      if (!inherits(e, c("garmin_error", "ingest_error", "sync_stop", "invented"))) p$problem <- e
+      stop(e)
+    })
   }
   p
 }
@@ -231,16 +232,16 @@ local_sync <- function(env = parent.frame(), settings = list(history_start = "20
     s$provider$problem <- NULL
     result <- synchronize(
       s$path, definitions_dir, sync_settings(s$settings), list(mode = mode, ...), s$open_client,
-      time$clock, decode = function(...) s$decode(...),
+      time$clock, decode = function(...) s$provider$noticing(s$decode(...)),
       check_decoder = function() s$decoder_available, base = s$base,
       source_root = file.path(backend_root, "..")
     )
     unexpected(s$provider$problem)
     result
   }
-  # Own the synchronization without running anything, to look at single steps. If the steps end it
-  # themselves, the test has to say so. Else the expectations after that would silently not run.
-  s$own <- function(fn, mode = "full", settings = s$settings, stops = FALSE) {
+  # Own the synchronization without running anything, to look at single steps. The steps must not
+  # end it. Else the expectations after that would silently not run.
+  s$own <- function(fn, mode = "full", settings = s$settings) {
     problem <- NULL
     result <- with_coordinator(s$path, sync_settings(settings), mode, function(sync) {
       sync$rules <- load_rules(definitions_dir)
@@ -252,7 +253,7 @@ local_sync <- function(env = parent.frame(), settings = list(history_start = "20
       sync$workloads <- SYNC_WORKLOADS[[mode]]
       sync$today <- local_day(time$clock)
       tryCatch(fn(sync), error = function(e) {
-        if (!stops || !inherits(e, "sync_stop")) problem <<- e # nolint: assignment_linter.
+        problem <<- e # nolint: assignment_linter.
         stop(e)
       })
     }, time$clock, s$base, file.path(backend_root, ".."))

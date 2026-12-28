@@ -240,13 +240,23 @@ furthest_behind <- function(sync, workloads) {
   order(used / shares, -shares)[1]
 }
 
-# Kinds of data that the provider does not allow at all: it has refused the latest days. Only the
-# owner takes them up again. One old window or one activity that is refused says nothing about
-# the others.
+# Kinds of data that the provider does not allow at all: it has refused the latest days, or many
+# different items without giving any answer since. Only the owner takes them up again. One old
+# window or a few activities that are refused say nothing about the others.
+REFUSALS_IN_ALL <- 9L
 blocked_operations <- function(con) {
   db_query(
-    con, "SELECT DISTINCT operation FROM sync_work WHERE state = 'failed' AND kind = 'window'
-            AND workload = 'incremental' AND reason = 'authorization_denied'"
+    con, "SELECT operation FROM sync_work WHERE state = 'failed' AND kind = 'window'
+            AND workload = 'incremental' AND reason = 'authorization_denied'
+          UNION
+          SELECT operation FROM sync_work w
+          WHERE state = 'failed' AND reason IN ('authorization_denied', 'invalid_request')
+            AND NOT EXISTS (
+              SELECT 1 FROM meta_ingestion_batches b
+              WHERE b.operation = w.operation AND b.state = 'complete' AND b.batch_id > (
+                SELECT max(c.batch_id) FROM meta_ingestion_batches c
+                WHERE c.sync_work_id = w.work_id))
+          GROUP BY operation HAVING count(*) >= ?", REFUSALS_IN_ALL
   )$operation
 }
 

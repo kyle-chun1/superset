@@ -43,6 +43,8 @@ with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
     sync$started <- sync$beat <- clock$uptime()
     sync$completed <- sync$failed <- sync$failures <- 0L
     sync$refusals <- integer()
+    sync$days_read <- list()
+    sync$up_to_date <- FALSE
     limit <- if (mode == "backfill") settings$backfill_seconds else settings$incremental_seconds
     sync$seconds <- limit - settings$shutdown_seconds
     if (!take_lease(sync, con)) {
@@ -181,8 +183,12 @@ recover <- function(sync) {
   })
 }
 
-# Operational history goes after 30 days. Waiting work, work that needs the owner, coverage,
-# absence checks and recording checks are not history and stay.
+# An execution that read the latest days of everything, and in which nothing failed or was missing.
+SYNC_SUCCESS <- "
+  WHERE state = 'finished' AND stop_reason IS NULL AND work_failed = 0 AND up_to_date = 1"
+
+# Operational history goes after 30 days, except for the last success. Waiting work, work that
+# needs the owner, coverage, absence checks and recording checks are not history and stay.
 remove_old_logs <- function(sync) {
   con <- sync$con
   before <- utc_text(sync$clock$now() - SYNC_LOG_DAYS * 86400)
@@ -194,8 +200,12 @@ remove_old_logs <- function(sync) {
       before
     )
     db_execute(
-      con, "DELETE FROM sync_runs WHERE started_at < ? AND run_id <> ?
-              AND run_id NOT IN (SELECT run_id FROM sync_requests)", before, sync$run_id
+      con, paste(
+        "DELETE FROM sync_runs WHERE started_at < ? AND run_id <> ?
+           AND run_id NOT IN (SELECT run_id FROM sync_requests)
+           AND run_id NOT IN (SELECT run_id FROM sync_runs", SYNC_SUCCESS,
+        "ORDER BY finished_at DESC, run_id DESC LIMIT 1)"
+      ), before, sync$run_id
     )
   })
 }
@@ -221,11 +231,13 @@ finish_run <- function(sync, outcome) {
       db_execute(
         con, "UPDATE sync_runs SET state = ?, stop_reason = ?, finished_at = ?, elapsed_s = ?,
                 peak_memory_mib = ?, database_growth_bytes = ?, work_completed = ?, work_failed = ?,
+                up_to_date = ?,
                 open_work_after = (SELECT count(*) FROM sync_work WHERE state = 'pending')
               WHERE run_id = ?",
         outcome$state, outcome$reason, utc_text(sync$clock$now()),
         sync$clock$uptime() - sync$started, sync$peak_memory,
-        database_bytes(con) - sync$bytes_before, sync$completed, sync$failed, sync$run_id
+        database_bytes(con) - sync$bytes_before, sync$completed, sync$failed,
+        as.integer(sync$up_to_date), sync$run_id
       )
       db_execute(con, "UPDATE sync_coordinator SET held = 0 WHERE fence = ?", sync$fence)
     }),

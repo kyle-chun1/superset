@@ -133,11 +133,24 @@ count_request <- function(sync, category, operation, now) {
 # ---- Answers -------------------------------------------------------------------------
 
 record_answer <- function(sync, request_id, operation, response, seconds) {
+  save <- function(con) save_answer(sync, con, request_id, operation, response, seconds)
+  tryCatch(save(sync$con), sync_stop = function(e) {
+    # The computer slept for longer than the lease, so nothing may be saved as data any more. But
+    # a pause that the provider asks for makes every later owner more careful, and must not be
+    # lost.
+    unguarded <- sync$con
+    attr(unguarded, "write_guard") <- NULL
+    save(unguarded)
+    stop(e)
+  })
+}
+
+save_answer <- function(sync, con, request_id, operation, response, seconds) {
   status <- as.integer(c(response$status, NA)[1])
-  ingest_transaction(sync$con, function() {
+  ingest_transaction(con, function() {
     # The clock can have been changed while the request was on its way. A pause must not begin at
     # a time that is corrected once more later.
-    now <- correct_clock(sync$con, sync$clock, sync$settings$lease_seconds)
+    now <- correct_clock(con, sync$clock, sync$settings$lease_seconds)
     problem <- if (inherits(response, "garmin_error")) {
       response
     } else if (!response$status %in% c(200L, 204L)) {
@@ -145,18 +158,18 @@ record_answer <- function(sync, request_id, operation, response, seconds) {
     }
     bytes <- if (is.null(problem)) c(response$size, length(response$body))[1] else NA_real_
     db_execute(
-      sync$con, "UPDATE sync_requests SET outcome = ?, http_status = ?, seconds = ?, bytes = ?
+      con, "UPDATE sync_requests SET outcome = ?, http_status = ?, seconds = ?, bytes = ?
                  WHERE request_id = ?",
       if (is.null(problem)) "ok" else problem$category, status, seconds, as.integer(bytes),
       request_id
     )
-    if (!is.null(problem)) start_cooldown(sync, problem, now)
+    if (!is.null(problem)) start_cooldown(sync, problem, now, con)
   })
 }
 
 # A provider that asks for time gets it, for every kind of request and across executions. A
 # cooldown never becomes shorter. Without a usable time, a rate limit means 15 minutes.
-start_cooldown <- function(sync, problem, now) {
+start_cooldown <- function(sync, problem, now, con = sync$con) {
   asked <- problem$retry_after_seconds
   usable <- !is.na(asked) && asked > 0
   if (!usable && problem$category != "rate_limited") {
@@ -165,7 +178,7 @@ start_cooldown <- function(sync, problem, now) {
   # Nobody asks for more than a month on purpose.
   seconds <- if (usable) min(asked, 30 * 86400) else sync$settings$rate_limit_cooldown
   db_execute(
-    sync$con, "UPDATE sync_coordinator SET cooldown_set_at = ?, cooldown_until = ?,
+    con, "UPDATE sync_coordinator SET cooldown_set_at = ?, cooldown_until = ?,
                  cooldown_reason = ? WHERE cooldown_until IS NULL OR cooldown_until < ?",
     now, now + seconds, problem$category, now + seconds
   )

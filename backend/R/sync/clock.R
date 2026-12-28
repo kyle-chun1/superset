@@ -1,9 +1,9 @@
 # Two clocks. The wall clock gives dates and can be changed at any time. The uptime of the
 # computer only runs forward, also while it sleeps, and is used for everything that is measured.
 
-# Tests replace all five.
-sync_clock <- function() {
-  boot <- computer_boot()
+# Tests replace all five. R asks the system for `boot` when it is needed for the first time, so
+# not to show the status.
+sync_clock <- function(boot = computer_boot()) {
   list(
     now = function() as.numeric(Sys.time()), uptime = computer_uptime,
     boot = function() boot, sleep = Sys.sleep, random = function() stats::runif(1)

@@ -37,7 +37,7 @@ const count = (n: number, one: string, many = `${one}s`) =>
 
 /** What is not in order, in the words of the owner. */
 function attention(status: Status): string[] {
-  const { recordings, work } = status
+  const { activities, recordings, work } = status
   const found: [number, string][] = [
     [work.failed, `${count(work.failed, 'task')} failed and will not be repeated unless you ask`],
     [work.review, `${count(work.review, 'task')} need${work.review === 1 ? 's' : ''} a decision`],
@@ -62,12 +62,15 @@ function attention(status: Status): string[] {
       `${count(status.absent_records, 'record')} not found at Garmin in the last checks. Nothing was deleted here`,
     ],
   ]
+  const refused = [
+    ...status.domains.filter((domain) => domain.refused).map((domain) => kinds[domain.operation]),
+    ...(activities.details_refused ? ['Details of activities'] : []),
+    ...(activities.files_refused ? ['Original files'] : []),
+  ]
   return [
     ...(status.settings_valid ? [] : ['The settings file is not valid. Check the server log']),
     ...(status.credential_refused ? ['Garmin refused the API key'] : []),
-    ...status.domains
-      .filter((domain) => domain.refused)
-      .map((domain) => `${kinds[domain.operation]}: Garmin refused access. Nothing is read`),
+    ...refused.map((kind) => `${kind}: Garmin refused access. Nothing is read`),
     ...found.filter(([n]) => n > 0).map(([, text]) => text),
   ]
 }

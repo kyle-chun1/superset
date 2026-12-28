@@ -78,7 +78,7 @@ export interface components {
             last_run: components["schemas"]["SyncRun"] | null;
             /**
              * Format: date-time
-             * @description End of the latest execution with Garmin that finished without any failure and left no recent day unread.
+             * @description End of the latest execution that read the latest days of every kind of data and finished without any failure. One for a part of the data does not count.
              */
             last_success_at: string | null;
             domains: components["schemas"]["SyncDomain"][];
@@ -128,7 +128,7 @@ export interface components {
              */
             newest_day_read: string | null;
             days_complete: number;
-            /** @description Complete days for which Garmin sent nothing. Part of days_complete. */
+            /** @description Complete days for which Garmin sent nothing. Part of days_complete. A day for which this is not certain is not counted here. */
             days_empty: number;
             /** @description Never read completely. A part was read. */
             days_partial: number;
@@ -161,7 +161,11 @@ export interface components {
             /** @description Activities for which Garmin had no original file. */
             without_file: number;
             details_overdue: number;
+            /** @description Garmin refused the details of many activities and sent none since. They are not asked for again until the owner retries. */
+            details_refused: boolean;
             files_overdue: number;
+            /** @description The same for original files. */
+            files_refused: boolean;
         };
         /** @description Stored files by whether they belong to their activity. Only the first two are used. */
         SyncRecordings: {

@@ -36,6 +36,11 @@ do_work <- function(sync, work) {
   )
   now <- work_now(sync)
   if (now$kind != "interpret") note_refusal(sync, now$operation, now$state, now$reason)
+  if (now$kind == "window" && now$state == "completed") {
+    sync$days_read[[now$operation]] <- c(
+      sync$days_read[[now$operation]], days_between(now$window_start, now$window_end)
+    )
+  }
   sync$completed <- sync$completed + (now$state == "completed")
   # An item that was only put back for now counts too, and one that was released does not.
   sync$failed <- sync$failed + (

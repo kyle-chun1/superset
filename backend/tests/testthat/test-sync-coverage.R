@@ -91,10 +91,11 @@ test_that("G5.6, G5.7 and G5.11 a part of the pages is not a complete window", {
   s$provider$answer <- function(request, number) NULL
   s$time$pass(3600)
   before <- s$provider$count()
-  s$run("incremental", domains = "activities")
+  result <- s$run("incremental", domains = "activities")
   later <- s$provider$log[-seq_len(before), ]
   expect_equal(as.integer(later$offset[later$operation == "activity_list"]), c(40, 45))
-  expect_equal(sync_state(s)$last_success_at, utc_text(s$time$wall))
+  # Now all of the latest days were read. It is no "last success", because sleep was not asked for.
+  expect_true(is.na(result$reason))
   day <- coverage(s, "activity_list", "2030-06-10")
   expect_equal(day[c("outcome", "records")], list(outcome = "complete", records = 45L))
   expect_equal(count_rows(s, "core_activities"), 45)

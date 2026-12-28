@@ -25,9 +25,7 @@ sync_status <- function(con, sync_config, clock = sync_clock()) {
     reason = if (is.null(run)) NA_character_ else run$reason,
     settings_valid = is.null(sync_config$problem),
     last_run = run[setdiff(names(run), c("state", "reason"))],
-    last_success_at = one("SELECT max(finished_at) AS at FROM sync_runs
-      WHERE state = 'finished' AND stop_reason IS NULL AND work_failed = 0
-        AND mode <> 'local'")$at,
+    last_success_at = one(paste("SELECT max(finished_at) AS at FROM sync_runs", SYNC_SUCCESS))$at,
     domains = domain_coverage(view),
     backfill = backfill_progress(view),
     activities = activity_counts(view),
@@ -139,12 +137,14 @@ activity_counts <- function(view) {
              AND w.kind = 'recording' AND w.state = 'failed' AND w.reason = 'not_found'
              LIMIT 1)) AS without_file
     FROM core_observations o WHERE o.source_id = ? AND o.domain = 'activity'", view$source_id))
-  for (operation in c("activity_detail", RECORDING_OPERATION)) {
-    due <- db_query(
+  refused <- blocked_operations(view$con)
+  labels <- c(activity_detail = "details", original_file = "files")
+  for (operation in names(labels)) {
+    counts[[paste0(labels[[operation]], "_overdue")]] <- db_query(
       view$con, paste("SELECT count(*) AS n", DUE_ACTIVITIES), operation, view$source_id,
       reconcile_before(view, operation)
     )$n
-    counts[[if (operation == RECORDING_OPERATION) "files_overdue" else "details_overdue"]] <- due
+    counts[[paste0(labels[[operation]], "_refused")]] <- operation %in% refused
   }
   counts
 }

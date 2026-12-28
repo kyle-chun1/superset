@@ -654,7 +654,7 @@ measurements. Every table holds private data and is never logged or exported wit
 | `meta_metrics` | One metric | M2.3 | None | Retired, not removed | Not deleted |
 | `meta_ingestion_batches` | One bounded read | M2.2 | Dates | State moves forward | Kept as provenance |
 | `sync_coordinator` | One row: ownership, clocks, pause | M2.5 | None | Updated | Never |
-| `sync_runs`, `sync_requests` | One execution, one physical attempt | M2.5 | Low | Result is added once | After 30 days |
+| `sync_runs`, `sync_requests` | One execution, one physical attempt | M2.5 | Low | Result is added once | After 30 days, except the last success |
 | `sync_work` | One thing to do | M2.5 | Identifier, dates | State moves | Finished: after 30 days |
 | `sync_coverage` | One day and kind of data | M2.5 | Dates | Updated with committed data | With its source |
 | `sync_absence_checks` | One complete check without a stored record | M2.5 | Low | Never | With its record |
@@ -716,6 +716,7 @@ other index above supports a named query:
 |---|---|
 | `meta_batches_one_running` | Rule: one running batch per kind |
 | `meta_batches_history` | Latest batches of a kind |
+| `meta_batches_complete` | Was there an answer for a kind of data since a refusal? |
 | `raw_records_entity` | All operations of one entity, for matching and deletion |
 | `raw_retrievals_batch` | Content of a batch |
 | `raw_validations_problems` | Quarantine review. Small, because valid rows are left out |

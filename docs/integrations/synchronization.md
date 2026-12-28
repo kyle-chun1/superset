@@ -42,11 +42,12 @@ Exit status: 0 done, 2 stopped at a limit or by the owner, 1 refused, failed, or
 
 | Reason of a finished execution | Meaning |
 |---|---|
-| `recent_days_unread` | The latest days of some kind of data could not be read, for example because they wait after a failure |
+| `recent_days_unread` | Some of the latest days of a kind of data could not be read, for example because they wait after a failure |
 | `provider_refused` | Garmin does not allow a kind of data |
 | `decoder_missing` | Files wait, because the decoder is not installed here |
 
-An execution with such a reason is never shown as the last success.
+**The last success** is the end of the last execution that read the latest days of every kind of data and had no failure and no
+such reason. One for a part, such as `--backfill` or `--only sleep`, can end with status 0 and still does not move it.
 
 ## Limits
 
@@ -81,6 +82,9 @@ in between, the attempt stays counted.
 Limits use the time since the computer started, so setting the clock back or forward releases nothing. A random text that the
 system makes at every start says whether the computer was started again. **One case cannot be noticed:** the clock is changed
 while the computer is off. Then an attempt that seems to lie in the future counts as made now.
+
+If the clock is ahead by a day, a new access token looks as if it had expired. Then everything stops as with a refused key.
+After the clock is right, `--retry` goes on.
 
 ## Which days
 
@@ -159,8 +163,9 @@ sport it was.
 | Problem | What happens |
 |---|---|
 | Lost connection, timeout, 429, 502, 503, 504 | Tried again in this execution. Then 15 minutes later, and each time four times as long, up to a day. After 5 tries it has failed, also if a part of its pages was saved. The count goes on when a new day begins, and then only that new day is asked for, once |
-| 400, 403, 404 | Failed at once, and not repeated. The others of the same kind go on. After three in a row, this kind is left alone until the next execution |
-| 403 for the latest days | Garmin does not allow this kind of data. It is not asked for again until the owner uses `--retry`, and it is shown |
+| 400, 403 | Failed at once. This item is not asked for again, unless the activity changes at Garmin or the owner uses `--retry`. The latest days are a new item each day. The others of the same kind go on. After three in a row, this kind is left alone until the next execution |
+| 403 for the latest days, or 400 and 403 for nine items without any answer since | Garmin does not allow this kind of data. It is not asked for again until the owner uses `--retry`, and it is shown |
+| 404 | Failed at once. For a detail or a file, asked again after its interval |
 | Garmin access is off or not set up | The execution fails. No item is to blame, and everything stays in its place |
 | An answer that cannot be read | Waits for the owner |
 | Three failures in a row | The execution ends |
@@ -171,7 +176,8 @@ sport it was.
 **A killed process** leaves ownership for up to 180 seconds, because its last request may still arrive. Then the next execution
 takes over, puts back what was open, and removes leftover files from its own private folders only.
 
-An owner that was replaced, or that slept too long, can neither request nor save: every transaction checks this first.
+An owner that was replaced, or that slept too long, can neither request nor save data: every transaction checks this first. The one
+exception is how its last request ended, with a pause that Garmin has asked for. That only makes the next owner wait.
 
 ## Settings
 
@@ -186,7 +192,8 @@ requests, attempts or time.** How many days are read again can be chosen. An unk
 
 ## What is kept about it
 
-Requests, executions and finished items for 30 days. Coverage, open items, checks of recordings and noted absences for good.
+Requests, executions and finished items for 30 days, and the last success until there is a newer one. Coverage, open items,
+checks of recordings and noted absences for good.
 There are no addresses, headers, bodies, tokens or messages in any of it. See
 [privacy](../database/privacy-and-retention.md).
 
@@ -198,4 +205,7 @@ The state is also in **Settings** and at `GET /api/v1/sync/status`. Both only re
 - Garmin's list of activities has pages but no snapshot. If an activity is added or deleted while pages are read, one can be
   missed. The next lookback or check finds it.
 - An activity without an original file at Garmin is asked for again after 180 days.
+- A file is read after the details of its activity. If Garmin does not allow details at all, new files wait too.
+- A range of history that is interrupted five times has failed, also if it got further each time. It is shown and waits for
+  `--retry`.
 - On a computer where two copies of the database file exist, each copy has its own ownership and limits. **Use one.**

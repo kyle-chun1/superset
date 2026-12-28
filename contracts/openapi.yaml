@@ -103,8 +103,8 @@ components:
           type: [string, 'null']
           format: date-time
           description: >
-            End of the latest execution with Garmin that finished without any failure and left no
-            recent day unread.
+            End of the latest execution that read the latest days of every kind of data and finished
+            without any failure. One for a part of the data does not count.
         domains:
           type: array
           items:
@@ -183,7 +183,9 @@ components:
           type: integer
         days_empty:
           type: integer
-          description: Complete days for which Garmin sent nothing. Part of days_complete.
+          description: >
+            Complete days for which Garmin sent nothing. Part of days_complete. A day for which this
+            is not certain is not counted here.
         days_partial:
           type: integer
           description: Never read completely. A part was read.
@@ -223,7 +225,9 @@ components:
     SyncActivities:
       type: object
       additionalProperties: false
-      required: [stored, with_detail, with_file, without_file, details_overdue, files_overdue]
+      required:
+        [stored, with_detail, with_file, without_file, details_overdue, details_refused,
+         files_overdue, files_refused]
       properties:
         stored:
           type: integer
@@ -237,8 +241,16 @@ components:
           description: Activities for which Garmin had no original file.
         details_overdue:
           type: integer
+        details_refused:
+          type: boolean
+          description: >
+            Garmin refused the details of many activities and sent none since. They are not asked
+            for again until the owner retries.
         files_overdue:
           type: integer
+        files_refused:
+          type: boolean
+          description: The same for original files.
     SyncRecordings:
       type: object
       additionalProperties: false

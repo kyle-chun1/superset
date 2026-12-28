@@ -1,6 +1,7 @@
 # What the independent review of M2.5 found. The first part has one test for each defect (R-01 to
 # R-12), and each failed before the defect was removed. The second part protects rules that held,
-# but that no test would have missed (R-13). The report of the milestone lists the findings.
+# but that no test would have missed (R-13). The third part is the same for the second review
+# (N-01 to N-05). The report of the milestone lists the findings.
 
 answer_with <- function(s, operation, status, when = function(request) TRUE, ...) {
   s$provider$answer <- function(request, number) {
@@ -127,7 +128,7 @@ test_that("R-03 a refused part of the history does not stop the latest days", {
     s$run()
     found <- sync_state(s)$domains
     hrv <- found[found$operation == "hrv_daily", ]
-    expect_equal(hrv$newest_day_read, local_day(s$time$clock), info = status)
+    expect_equal(hrv$newest_day_read, local_day(s$time$clock), info = paste(status))
     expect_false(hrv$refused)
     # Each refused window was asked for once. What lies after them was read.
     asked <- s$provider$log[s$provider$log$operation == "hrv_daily", ]
@@ -214,7 +215,7 @@ test_that("R-05 a clock that is set back during an answer does not shorten the p
     expect_equal(s$run()$reason, "cooldown")
     answered <- s$time$up
     s$time$pass(7100)
-    expect_equal(s$run()$reason, "cooldown", info = jump)
+    expect_equal(s$run()$reason, "cooldown", info = paste(jump))
     expect_equal(s$provider$count(), 2)
     # And it does not become longer either.
     s$time$pass(answered + 7201 - s$time$up)
@@ -302,7 +303,7 @@ test_that("R-09 a first lap that does not say when it began contradicts nothing"
 
 test_that("R-10 an execution that could not read the latest days is no success", {
   s <- local_sync()
-  only_daily(s)
+  s$run()
   success <- sync_state(s)$last_success_at
   expect_equal(success, utc_text(s$time$wall))
   s$time$pass(DAY)
@@ -516,7 +517,7 @@ test_that("R-13 a changed clock does not end an execution that still owns everyt
       if (number == 3) s$time$wall <- s$time$wall + jump
       NULL
     }
-    expect_equal(s$run()$state, "finished", info = jump)
+    expect_equal(s$run()$state, "finished", info = paste(jump))
     expect_gt(s$provider$count(), 5)
   }
 })
@@ -622,4 +623,350 @@ test_that("R-13 days are the days of the owner's time zone, also when clocks and
                    expected)
     }
   }
+})
+
+# ---- The second review ---------------------------------------------------------------------
+
+test_that("N-01 details or files that are all refused are not asked for one by one", {
+  for (operation in c("activity_detail", "activity_file")) {
+    s <- local_sync()
+    activities_every(s, 2, 40)
+    answer_with(s, operation, 403L)
+    for (i in 1:8) {
+      result <- s$run()
+      s$time$pass(DAY)
+    }
+    # Three executions with three refusals each, and then no more.
+    expect_equal(s$provider$count(operation), 9)
+    expect_equal(result[1:2], list(state = "finished", reason = "provider_refused"))
+    found <- sync_state(s)
+    expect_equal(
+      unlist(found$activities[c("details_refused", "files_refused")]),
+      c(details_refused = operation == "activity_detail",
+        files_refused = operation == "activity_file")
+    )
+    expect_false(any(found$domains$refused))
+    expect_true(is.na(found$last_success_at))
+    # Other data is still read, and nothing piles up for what is refused.
+    expect_equal(coverage(s, "sleep_daily", "2030-06-22")$outcome, "complete")
+    waiting <- nrow(work_table(s, "state = 'pending'"))
+    s$run()
+    expect_equal(nrow(work_table(s, "state = 'pending'")), waiting)
+    # Also after a year. The first review had looked at a few days only.
+    s$time$pass(365 * DAY)
+    s$run()
+    expect_equal(s$provider$count(operation), 9)
+    # The owner takes it up again. One answer is enough to go on with all others.
+    s$provider$answer <- function(request, number) NULL
+    s$run(retry = TRUE)
+    s$time$pass(DAY)
+    s$run()
+    found <- sync_state(s)$activities
+    expect_false(found$details_refused || found$files_refused)
+    expect_gt(s$provider$count(operation), 9 + 20)
+    expect_sound_sync(s)
+  }
+})
+
+test_that("N-01 an activity that was refused is not asked for again after some months", {
+  for (status in c(400L, 403L)) {
+    for (operation in c("activity_detail", "activity_file")) {
+      s <- local_sync(settings = list(history_start = "2030-06-01"))
+      s$provider$add(invented_activity(1, "2030-06-14 10:00:00"),
+                     invented_activity(2, "2030-06-13 10:00:00"))
+      answer_with(s, operation, status, function(request) activity_of(request) == "1")
+      asked <- function(id) sum(activity_of(list(path = s$provider$paths(operation))) == id)
+      for (i in 1:5) {
+        s$run()
+        s$time$pass(100 * DAY)
+      }
+      expect_equal(asked("1"), 1, info = paste(status, operation))
+      # The other one is, as before.
+      expect_gt(asked("2"), 1)
+      # A change at Garmin is a new reason to ask.
+      s$provider$change("1", distance = 6000)
+      s$time$pass(31 * DAY)
+      for (i in 1:2) s$run()
+      again <- asked("1")
+      # Once, or for a file twice, because the list and the detail both say that it has changed.
+      expect_true(again %in% 2:3, info = paste(status, operation, again))
+      for (i in 1:3) {
+        s$time$pass(100 * DAY)
+        s$run()
+      }
+      expect_equal(asked("1"), again)
+    }
+  }
+  # An activity without a file can get one later.
+  s <- local_sync(settings = list(history_start = "2030-06-01"))
+  s$provider$add(invented_activity(1, "2030-06-14 10:00:00", file = FALSE))
+  s$run()
+  s$time$pass(181 * DAY)
+  s$provider$change("1", file = TRUE)
+  s$run()
+  expect_equal(sync_state(s)$activities$with_file, 1)
+})
+
+test_that("N-01 access that is taken away later is noticed too, and nothing more is planned", {
+  local_constant("RECONCILE_PER_RUN", c(windows = 5L, activity_detail = 4L, original_file = 4L))
+  s <- local_sync()
+  activities_every(s, 2, 25, file = FALSE)
+  s$run()
+  expect_equal(sync_state(s)$activities$with_detail, 25)
+  answer_with(s, "activity_detail", 403L)
+  s$time$pass(91 * DAY)
+  for (i in 1:6) {
+    s$run("reconciliation")
+    s$time$pass(DAY)
+  }
+  # 25 answers of the past, and nine refusals since.
+  expect_equal(s$provider$count("activity_detail"), 25 + 9)
+  found <- sync_state(s)$activities
+  expect_true(found$details_refused)
+  # Three executions have planned four each. The other 13 are overdue, and it shows.
+  expect_equal(nrow(work_table(s, "kind = 'detail' AND state IN ('pending', 'failed')")), 12)
+  expect_equal(found$details_overdue, 13)
+})
+
+test_that("N-01 refusals with answers in between do not end the reading of a kind", {
+  s <- local_sync()
+  activities_every(s, 2, 40)
+  answer_with(s, "activity_detail", 403L, function(request) {
+    as.integer(activity_of(request)) %% 3 != 0
+  })
+  for (i in 1:6) {
+    s$run()
+    s$time$pass(DAY)
+  }
+  found <- sync_state(s)
+  expect_equal(found$activities$with_detail, 13)
+  expect_equal(found$work$failed, 27 * 2) # with their files
+  expect_false(found$activities$details_refused)
+  expect_equal(s$provider$count("activity_detail"), 40)
+})
+
+test_that("N-02 a changed clock does not decide whether the latest days were read", {
+  for (jump in c(-30, -3600, 3600, -DAY)) {
+    for (at in c(2, 4)) {
+      s <- local_sync(settings = list(history_start = "2030-06-01"))
+      s$provider$answer <- function(request, number) {
+        if (number == at) s$time$wall <- s$time$wall + jump
+        NULL
+      }
+      expect_true(is.na(s$run()$reason), info = paste(jump, at))
+      expect_equal(sync_state(s)$last_success_at, utc_text(s$time$wall))
+    }
+  }
+  # The clock was ahead and was corrected. What was read then is not from this execution.
+  s <- local_sync(settings = list(history_start = "2030-06-01"))
+  s$time$wall <- s$time$wall + 7200
+  s$run()
+  success <- sync_state(s)$last_success_at
+  s$time$wall <- s$time$wall - 7200
+  s$time$pass(1800)
+  s$provider$answer <- function(request, number) {
+    if (request$operation != "token_exchange") respond("", 503L)
+  }
+  s$run()
+  s$time$pass(60)
+  expect_equal(s$run()[1:2], list(state = "finished", reason = "recent_days_unread"))
+  expect_equal(sync_state(s)$last_success_at, success)
+})
+
+test_that("N-02 all of the latest days count, not only the last one", {
+  local_constant("SYNC_WINDOW_RECORDS", 40L)
+  s <- local_sync(settings = list())
+  for (day in 3:7) crowded_day(s, sprintf("2030-06-%02d", day), day * 100 + 1:15)
+  # The window is divided. The newer half can be read, and the older one cannot.
+  answer_with(s, "activity_list", 503L, function(request) {
+    first_day(request) == "2030-06-02" && days_of(request)[2] < "2030-06-15"
+  })
+  # Only these, because the details would use up the budget first.
+  expect_equal(s$run("incremental", domains = "activities")[1:2],
+               list(state = "finished", reason = "recent_days_unread"))
+  expect_equal(coverage(s, "activity_list", "2030-06-15")$outcome, "complete")
+  expect_true(is.na(sync_state(s)$last_success_at))
+})
+
+test_that("N-03 only an execution that read the latest days of everything is a success", {
+  s <- local_sync(settings = list(history_start = "2030-06-01"))
+  s$provider$add(invented_activity(1, "2030-06-14 10:00:00"),
+                 invented_activity(2, "2030-06-13 10:00:00"))
+  s$run()
+  success <- sync_state(s)$last_success_at
+  expect_equal(success, utc_text(s$time$wall))
+  suppress(s, "activity", "id:2")
+  for (request in list(
+    list("backfill"), list("reconciliation"), list("local"), list("incremental", activities = "1"),
+    list("incremental", activities = "2"), list("incremental", domains = "recordings"),
+    list("incremental", domains = "sleep")
+  )) {
+    s$time$pass(DAY)
+    result <- do.call(s$run, request)
+    # Each did what it was asked for, and so it has no reason and ends with status 0.
+    expect_equal(result$state, "finished")
+    expect_equal(exit_status(result), 0L)
+    expect_equal(sync_state(s)$last_success_at, success, info = paste(request, collapse = " "))
+  }
+  s$time$pass(DAY)
+  s$run("incremental")
+  success <- sync_state(s)$last_success_at
+  expect_equal(success, utc_text(s$time$wall))
+  # Executions are kept for 30 days. The last success is still known after that.
+  answer_with(s, "sleep_daily", 503L)
+  for (i in 1:3) {
+    s$time$pass(35 * DAY)
+    s$run("incremental")
+  }
+  expect_equal(sync_state(s)$last_success_at, success)
+  expect_equal(count_rows(s, "sync_runs"), 2)
+})
+
+test_that("N-04 a success needs work without failures", {
+  s <- local_sync(settings = list())
+  s$provider$add(invented_activity(1, "2030-06-14 10:00:00"))
+  answer_with(s, "activity_detail", 503L)
+  result <- s$run()
+  expect_equal(result$state, "finished")
+  expect_true(is.na(result$reason))
+  expect_equal(sync_state(s)$last_run$work_failed, 1)
+  expect_true(is.na(sync_state(s)$last_success_at))
+})
+
+test_that("N-04 an invalid request for the latest days is made again on the next day", {
+  s <- local_sync(settings = list())
+  answer_with(s, "hrv_daily", 400L)
+  expect_equal(s$run()$reason, "recent_days_unread")
+  # Unlike a refusal of access, this can be a matter of these days only.
+  expect_false(any(sync_state(s)$domains$refused))
+  s$provider$answer <- function(request, number) NULL
+  s$time$pass(DAY)
+  expect_true(is.na(s$run()$reason))
+  expect_equal(coverage(s, "hrv_daily", local_day(s$time$clock))$outcome, "complete")
+})
+
+test_that("N-04 an answer ends the row of refusals", {
+  s <- local_sync(settings = list())
+  activities_every(s, 1, 12, file = FALSE)
+  answer_with(s, "activity_detail", 403L, function(request) {
+    activity_of(request) %in% c("2", "4", "6", "8")
+  })
+  s$run()
+  # All in one execution, although four were refused.
+  expect_equal(s$provider$count("activity_detail"), 12)
+})
+
+test_that("N-04 the clock is corrected before an answer is noted, also between two heartbeats", {
+  s <- local_sync(settings = list())
+  s$provider$latency <- 0
+  s$provider$answer <- function(request, number) {
+    if (number == 1) {
+      s$time$wall <- s$time$wall - 7000
+      respond("", 429L, `retry-after` = "7200")
+    }
+  }
+  # There is no token then.
+  expect_equal(s$run()$reason, "provider_unavailable")
+  s$time$pass(7100)
+  expect_equal(s$run()$reason, "cooldown")
+  expect_equal(s$provider$count(), 1)
+  s$time$pass(101)
+  s$run()
+  expect_gt(s$provider$count(), 1)
+})
+
+test_that("N-04 a record outside of the window leaves empty days in doubt", {
+  s <- local_sync(settings = list())
+  s$provider$days$daily_summary <- c("2030-06-14", "2030-05-01")
+  s$provider$answer <- function(request, number) {
+    if (request$operation == "daily_summary") {
+      request$query$startDate <- "2030-05-01"
+      s$provider$ordinary(request)
+    }
+  }
+  s$run()
+  expect_equal(coverage(s, "daily_summary", "2030-06-14")$records, 1)
+  day <- coverage(s, "daily_summary", "2030-06-12")
+  expect_equal(day$outcome, "complete")
+  expect_true(is.na(day$records))
+})
+
+test_that("N-04 the exit status tells a success from an execution that could not read something", {
+  status <- function(state, reason = NA_character_) {
+    exit_status(list(state = state, reason = reason))
+  }
+  expect_equal(exit_status(NULL), 0L)
+  expect_equal(status("finished"), 0L)
+  for (reason in c("recent_days_unread", "provider_refused", "decoder_missing")) {
+    expect_equal(status("finished", reason), 1L)
+  }
+  expect_equal(status("failed", "internal_error"), 1L)
+  expect_equal(status("refused", "already_running"), 1L)
+  expect_equal(status("suspended", "budget"), 2L)
+  expect_equal(status("cancelled", "owner_request"), 2L)
+})
+
+test_that("N-04 both times for an execution must leave room for a file", {
+  for (name in c("incremental_seconds", "backfill_seconds")) {
+    # 300 is allowed by itself, and so is 120.
+    given <- stats::setNames(list(300, 120), c(name, "shutdown_seconds"))
+    expect_error(sync_settings(given), "too short for a token and one file",
+                 class = "superset_config_error")
+  }
+})
+
+test_that("N-04 only the latest judgement of an answer decides whether it can be used", {
+  s <- local_sync(settings = list())
+  s$provider$add(invented_activity(1, "2030-06-14 10:00:00", file = FALSE))
+  s$run()
+  judge <- function(outcome) {
+    rules <- s$rules
+    rules$versions$validation <- paste("invented rules", outcome)
+    rules$validate <- function(...) {
+      list(outcome = outcome, issues = data.frame(path = character(), code = character()))
+    }
+    revalidate_revisions(s$con, rules)
+    sync_state(s)$outdated_interpretations
+  }
+  expect_equal(judge("quarantined"), 1)
+  expect_equal(judge("valid"), 0)
+})
+
+test_that("N-05 a pause that Garmin asks for is kept, also if the lease is lost", {
+  for (asleep in c(100, 200, 3600)) {
+    s <- local_sync(settings = list())
+    s$provider$answer <- function(request, number) {
+      if (number == 2) {
+        s$time$pass(asleep)
+        respond("", 429L, `retry-after` = "7200")
+      }
+    }
+    lost <- asleep > 180
+    expect_equal(s$run()$reason, if (lost) "lease_lost" else "cooldown")
+    # Nothing but the answer to this one request was noted.
+    expect_equal(requests_table(s)$outcome, c("ok", "rate_limited"))
+    expect_equal(sql(s, "SELECT state FROM sync_runs")$state, if (lost) "running" else "suspended")
+    s$time$pass(7000)
+    expect_equal(s$run()$reason, "cooldown", info = paste(asleep))
+    expect_equal(s$provider$count(), 2)
+    s$time$pass(201)
+    expect_equal(s$run()$state, "finished")
+    expect_sound_sync(s)
+  }
+})
+
+test_that("O-7 showing the status does not ask the system about its start", {
+  s <- local_sync()
+  s$run()
+  clock <- sync_clock(boot = stop("not needed"))
+  shown <- sync_status(s$con, list(settings = sync_settings()), clock)
+  expect_equal(shown$state, "finished")
+  # Asked once, and then remembered.
+  asked <- 0
+  clock <- sync_clock(boot = {
+    asked <- asked + 1
+    "a start"
+  })
+  expect_equal(c(clock$boot(), clock$boot()), rep("a start", 2))
+  expect_equal(asked, 1)
 })
