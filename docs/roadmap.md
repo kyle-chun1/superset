@@ -60,7 +60,7 @@ Details are in [Garmin capabilities](integrations/garmin-capabilities.md).
 | The API does not check the `Host` header, so a website could reach it through a name that points to this computer. Today it only answers with states, counts and dates of runs | Audit F06 | **Before the first endpoint with personal data, M3** |
 | The text of an unexpected error is written to the server log. No handler touches personal values today | Audit Q05 | Same |
 | An activity of a type the dictionary does not know, such as `treadmill_running`, is stored without its running values, and nothing counts it | Audit F03 | M2.6 with real types, and shown beside every running total in M3 |
-| The example chart puts every day at the same distance, so days that are left out of the data would not show as a gap. The example names each missing day | Audit F07 | M3, before a chart shows real data |
+| The example chart puts every day at the same distance, so days that are left out of the data would not show as a gap. The example names each missing day. Its labels have no year | Audit F07 | M3, before a chart shows real data |
 | The time zone tables that normalization used are not recorded | Audit F04, [OD-35](database/open-decisions.md#od-35) | M2.6 |
 | Only the code keeps history from being changed, not the database | Audit F05, [OD-36](database/open-decisions.md#od-36) | M2.6 |
 | R packages are not checked for known vulnerabilities | Missing process | Before production |

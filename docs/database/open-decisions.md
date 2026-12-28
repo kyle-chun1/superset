@@ -170,6 +170,8 @@ Proposals of the same audit. **None is approved or built.** Each needs the owner
 | OD-30 | Original file: format, size, units, laps, sample times | All of M2.4 | **Mostly answered** by files of the owner ([first run](../milestones/m2.4b-report.md), [last run](../milestones/m2.4-report.md#the-last-check)). Open: units against Garmin's display (M2.6), and other devices | M2.4 |
 | OD-31 | FIT parser: options, license, safety, profile version | Trust in samples | **Decided:** `fit-file-parser` 7.2.0, [decision 9](../decisions/0009-fit-decoder.md) | M2.4 |
 | OD-32 | Largest page, retention at Garmin, rate limits | Backfill and budget | No official number was found. Careful authorized reads, within the owner's [limits](../integrations/synchronization.md#limits) | M2.6 |
+| OD-37 | Do stress values of -1 or -2 mean "not measured"? | They are stored as `invalid` today, which reads like an error | One real answer (audit Q01) | M2.6 |
+| OD-38 | What does a REM time of zero mean if the device does not say whether it detects REM? | It counts as measured today. Only an explicit "no" changes that | One real record, then the owner decides (audit Q02) | When available |
 
 **Real data is needed to settle most of these.** M2.3 was built and tested with synthetic records, and
 its units and precedence stay `documented`, not `verified`, until the owner authorizes a comparison.

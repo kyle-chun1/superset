@@ -132,14 +132,15 @@ A new version of the serializer never rewrites old rows. Hashes are compared onl
 SHA-256 of the serialized bytes, **after** privacy filtering. The stored text gives the same bytes, so the hash
 can be checked at any time. `openssl` provides it, declared as a direct dependency. R 4.4 has no SHA-256 of its own.
 
-**It is checked whenever a stored payload is interpreted**, by `stored_payload()`, the only function that reads one for that. SQLite's own
+**It is checked whenever a stored payload is interpreted**, by `stored_payload()`, and for recordings by `read_manifest()`. SQLite's own
 `integrity_check` does not notice a changed text in a well-formed file. If the text and the hash differ:
 
 - The observation is not interpreted (`payload_damaged`). Its last good interpretation stays in use and counts as out of date, and an older revision
   never takes the place of the damaged one. Other observations go on.
 - Neither the text nor the hash is ever adjusted. The next read of the same record adds a revision, **also if the content is the same as
-  before**, and that one is used. The damaged one stays as evidence.
-- Its cause is `undetermined` if the damage makes it impossible to know what changed.
+  before**, and that one is used. The damaged one stays as evidence. The same holds for damaged samples and laps.
+- The cause of that revision is `undetermined`, because the state before it is not known for certain.
+- If pages of a window that was interrupted are damaged, the window is read from its start again. Its days are not counted from them.
 - A damaged record is no evidence that it has disappeared at Garmin, and the messages never contain content.
 
 Limits: the hash is stored beside the text, so it shows damage and careless edits, not somebody who changes both. Damage is found when a
