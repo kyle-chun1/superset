@@ -48,7 +48,7 @@ To be set with evidence by the owning milestone. Each needs a test that exceeds 
 |---|---|---|
 | Answer | 10 MB, 32 levels, 64 characters in one number. Built, with a test for each | M2.2 |
 | Payload of one record | 64 KB after filtering, 12 levels, 2,000 members, 10,000 characters in one text. Built, with a test for each | M2.2 |
-| Rows in one transaction | One recording: 200,000 samples, 5,000 laps. Built | M2.4 |
+| Rows in one transaction | One recording: at most 50,000 samples, 5,000 laps. Built | M2.4 |
 | Block, unpacked | 32 MiB, enforced while unpacking. Built, with a test | M2.4 |
 | Packed, unpacked size and entries of an archive | [Built](../integrations/garmin-files.md#limits) | M2.4 |
 | Requests and total time of a synchronization | From Garmin's documents, careful by default. **Not** the live check's 7 days | M2.5 |

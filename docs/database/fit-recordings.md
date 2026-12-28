@@ -165,17 +165,20 @@ One text for each kind of block, format `fit-block/1`: JSON with one array per f
 - **Nothing read back is trusted.** Unpacking stops at the stated size and never passes 32 MiB. Size, hash, format, row count, types and
   ranges are checked. A damaged block stops the work, and the current recording stays.
 
-Limits: 200,000 samples (55 hours at one each second), 5,000 laps and 20,000 timer events for each recording.
+Limits: 50,000 samples (14 hours at one each second), 5,000 laps and 20,000 timer events for each recording. **The memory limit can come
+first.** 40,000 samples with 25 fields in the file were read, about 11 hours. 60,000 with 41 fields were refused. A refused recording is reported
+and changes nothing.
 
 ## Revisions and rebuilding
 
 A recording is a raw record of its own, operation `original_file`, with the [identity](identity-and-revisions.md#identity) of its
-activity. The revision's payload holds the hashes and row counts of the blocks, the number of sessions, and the protocol
-and profile versions of the file. The rules for [revisions](identity-and-revisions.md#revisions) are the usual ones.
+activity. The revision's payload holds the hashes and row counts of the blocks, the number of sessions, the protocol
+and profile versions of the file, and the names of the unsupported parts. It is checked against its own hash before use. The rules for [revisions](identity-and-revisions.md#revisions) are the usual ones.
 
 - **A new decoder that reads the same content makes no revision**, only another validation. If content changes together with the
   decoder or policy, the cause is `undetermined`, because the file is gone and cannot be read again.
-- `core_activity_recordings` names the exact revision and the exact rules of the current samples and laps.
+- `core_activity_recordings` names the exact revision and the exact rules of the current samples and laps: the policy, format and
+  decoder that its blocks were read with, and the dictionary and normalization used now.
 - **What can be rebuilt:** the blocks hold every kept number, reason, time and order, forever and without any code of ours.
   Samples and laps of any earlier revision can be calculated again from its blocks. The result is identical only
   with the same rules. The version names say which ones were used, and Git has their code. If that code no longer runs, the
@@ -192,6 +195,10 @@ If a step fails, everything before it stays as it was. An activity that is not s
 raw layer and creates nothing.
 
 `raw_validation_issues` records what could not be used, as a listed path and a fixed code. There is no status row for each sample.
+Each combination of rules that interprets a revision has its own result, so new rules also record the problems they find.
+
+**Not checked:** a file whose times are days away from the start of its activity is accepted, because no tolerance was approved. The schema alone
+would let a recording name a revision of another operation. The code cannot.
 
 ## Not supported
 
