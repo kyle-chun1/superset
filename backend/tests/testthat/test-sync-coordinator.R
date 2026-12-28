@@ -47,6 +47,28 @@ test_that("G2.2 of several processes that start together exactly one becomes the
                data.frame(fence = 1L, state = "finished"))
 })
 
+test_that("G2.2 processes that ask at the same moment do not all give up", {
+  # Asking for the lock takes a shared lock for a moment, which is enough to refuse somebody else.
+  path <- file.path(local_base(), "lock")
+  ready <- paste0(path, "-ready")
+  other <- callr::r_bg(function(path, ready) {
+    con <- DBI::dbConnect(RSQLite::SQLite(), path)
+    DBI::dbExecute(con, "CREATE TABLE filled (x)")
+    DBI::dbExecute(con, "BEGIN")
+    DBI::dbGetQuery(con, "SELECT count(*) FROM filled")
+    file.create(ready)
+    Sys.sleep(0.4)
+    DBI::dbDisconnect(con)
+  }, list(path, ready))
+  while (!file.exists(ready) && other$is_alive()) Sys.sleep(0.02)
+  release <- take_process_lock(path)
+  expect_type(release, "closure")
+  # One that is held is still refused.
+  expect_null(take_process_lock(path))
+  release()
+  other$wait(5000)
+})
+
 test_that("G2.3 whatever makes progress renews the lease", {
   s <- local_sync()
   s$own(function(sync) {

@@ -12,7 +12,8 @@ take_process_lock <- function(path) {
   )
   taken <- FALSE
   on.exit(if (!taken) DBI::dbDisconnect(con), add = TRUE)
-  RSQLite::sqliteSetBusyHandler(con, 0L)
+  # Processes that start together refuse each other for a moment. Without waiting, all would lose.
+  RSQLite::sqliteSetBusyHandler(con, 1000L)
   tryCatch(
     {
       DBI::dbExecute(con, "BEGIN EXCLUSIVE")
