@@ -84,7 +84,7 @@ test_that("G5.6, G5.7 and G5.11 a part of the pages is not a complete window", {
                     completed_at = NA_character_, records = NA_integer_))
   found <- as.list(sync_state(s)$domains[1, ])
   expect_equal(c(found$days_complete, found$days_partial), c(0, 14))
-  expect_true(is.na(found$complete_through))
+  expect_true(is.na(found$newest_day_read))
   expect_true(is.na(sync_state(s)$last_success_at))
   expect_equal(count_rows(s, "core_activities"), 40)
   # The next execution goes on where the pages ended.
@@ -205,7 +205,7 @@ test_that("G5.12 each kind of data has its own progress", {
   s$run()
   found <- sync_state(s)$domains
   expect_equal(found$days_complete, c(166, 166, 166, 0, 166))
-  expect_equal(found$complete_through[c(1, 4)], c("2030-06-15", NA))
+  expect_equal(found$newest_day_read[c(1, 4)], c("2030-06-15", NA))
   expect_gt(found$days_failed[4], 0)
 })
 
@@ -274,7 +274,7 @@ test_that("G5.13 to G5.17 and G5.20 the shares hold, also over many small execut
   u$own(function(sync) {
     sync$left_over <- 0
     fill_queue(sync, c("incremental", "reconciliation"), 100)
-    expect_equal(shares_of(choose(sync, 100)), c(70, 0, 30))
+    expect_equal(shares_of(choose(sync, 70)), c(49, 0, 21))
     expect_equal(shares_of(choose(sync, 30)), c(21, 0, 9))
   })
   v <- local_sync()

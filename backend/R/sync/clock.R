@@ -1,12 +1,23 @@
 # Two clocks. The wall clock gives dates and can be changed at any time. The uptime of the
 # computer only runs forward, also while it sleeps, and is used for everything that is measured.
 
-# Tests replace all four.
+# Tests replace all five.
 sync_clock <- function() {
+  boot <- computer_boot()
   list(
     now = function() as.numeric(Sys.time()), uptime = computer_uptime,
-    sleep = Sys.sleep, random = function() stats::runif(1)
+    boot = function() boot, sleep = Sys.sleep, random = function() stats::runif(1)
   )
+}
+
+# A random text that the system makes at every start. It says whether the computer was started
+# again, and nothing about which computer it is.
+computer_boot <- function() {
+  linux <- "/proc/sys/kernel/random/boot_id"
+  if (file.exists(linux)) {
+    return(readLines(linux, n = 1))
+  }
+  trimws(processx::run("/usr/sbin/sysctl", c("-n", "kern.bootsessionuuid"), timeout = 5)$stdout)
 }
 
 # Seconds since the computer started. R's own proc.time() follows the wall clock.
@@ -42,7 +53,7 @@ correct_clock <- function(con, clock, lease_seconds) {
   now <- clock$now()
   uptime <- clock$uptime()
   last <- db_query(con, "SELECT * FROM sync_coordinator")
-  if (!is.na(last$clock_wall) && uptime >= last$clock_uptime) {
+  if (identical(last$clock_boot, clock$boot())) {
     jump <- (now - last$clock_wall) - (uptime - last$clock_uptime)
     if (abs(jump) > CLOCK_TOLERANCE_SECONDS) {
       db_execute(con, "UPDATE sync_requests SET counted_at = counted_at + ?", jump)
@@ -59,8 +70,8 @@ correct_clock <- function(con, clock, lease_seconds) {
             cooldown_set_at = ? WHERE cooldown_set_at > ?", now, now, now
   )
   db_execute(
-    con, "UPDATE sync_coordinator SET clock_wall = ?, clock_uptime = ?,
-            expires_at = min(expires_at, ?)", now, uptime, now + lease_seconds
+    con, "UPDATE sync_coordinator SET clock_wall = ?, clock_uptime = ?, clock_boot = ?,
+            expires_at = min(expires_at, ?)", now, uptime, clock$boot(), now + lease_seconds
   )
   now
 }

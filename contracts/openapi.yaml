@@ -102,7 +102,9 @@ components:
         last_success_at:
           type: [string, 'null']
           format: date-time
-          description: End of the latest execution with Garmin that finished without any failure.
+          description: >
+            End of the latest execution with Garmin that finished without any failure and left no
+            recent day unread.
         domains:
           type: array
           items:
@@ -117,10 +119,12 @@ components:
           $ref: '#/components/schemas/SyncWork'
         outdated_interpretations:
           type: integer
-          description: Observations whose newest data could not be interpreted.
+          description: Observations whose newest data could not be used. An earlier version is shown.
         absent_records:
           type: integer
-          description: Records that several complete later reads no longer had. None is deleted.
+          description: >
+            Records that the last complete reads no longer had. Garmin may have deleted them. None
+            is deleted here.
         budgets:
           type: array
           items:
@@ -161,8 +165,8 @@ components:
       additionalProperties: false
       description: Coverage of one kind of daily data. Days in no count were never asked for.
       required:
-        [operation, last_read_at, complete_through, days_complete, days_empty, days_partial,
-         days_failed, windows_open, days_overdue]
+        [operation, last_read_at, newest_day_read, days_complete, days_empty, days_partial,
+         days_failed, windows_open, days_overdue, refused]
       properties:
         operation:
           type: string
@@ -171,10 +175,10 @@ components:
           type: [string, 'null']
           format: date-time
           description: End of the latest complete read.
-        complete_through:
+        newest_day_read:
           type: [string, 'null']
           format: date
-          description: The latest day that was read completely.
+          description: The latest day that was read completely. Earlier days can be missing.
         days_complete:
           type: integer
         days_empty:
@@ -192,6 +196,11 @@ components:
         days_overdue:
           type: integer
           description: Complete days that should be checked again by now.
+        refused:
+          type: boolean
+          description: >
+            Garmin does not allow this kind of data. It is not asked for again until the owner
+            retries.
     SyncBackfill:
       type: object
       additionalProperties: false

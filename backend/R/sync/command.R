@@ -88,6 +88,10 @@ parse_sync_arguments <- function(args) {
                               !all(domains %in% names(SYNC_DOMAINS)))) {
     refuse("--only has a name that does not exist.")
   }
+  if (!is.null(domains) && !is.null(values[["--activities"]]) &&
+        !all(domains %in% c("activities", "recordings"))) {
+    refuse("--activities can only be combined with --only activities or --only recordings.")
+  }
   mode <- if (!live) {
     "local"
   } else if (!is.null(values[["--activities"]])) {
@@ -157,8 +161,9 @@ run_sync_command <- function(args, load, migrations_dir, definitions_dir, source
   )
 }
 
+# An execution that finished although something important was not read has a reason.
 exit_status <- function(result) {
-  if (is.null(result) || result$state == "finished") {
+  if (is.null(result) || result$state == "finished" && is.na(result$reason)) {
     0L
   } else if (result$state %in% c("suspended", "cancelled")) {
     2L

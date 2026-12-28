@@ -72,19 +72,21 @@ test_that("G2.2 processes that ask at the same moment do not all give up", {
 test_that("G2.3 whatever makes progress renews the lease", {
   s <- local_sync()
   s$own(function(sync) {
-    expires <- function() sql(s, "SELECT expires_at FROM sync_coordinator")[[1]]
+    # From the start of the test. Compared with the whole number of seconds since 1970, a
+    # difference of some seconds would be within the tolerance.
+    expires <- function() sql(s, "SELECT expires_at FROM sync_coordinator")[[1]] - SYNC_NOW
     write <- function() ingest_transaction(sync$con, function() NULL)
-    expect_equal(expires(), SYNC_NOW + 180)
+    expect_equal(expires(), 180)
     s$time$pass(9)
     write()
-    expect_equal(expires(), SYNC_NOW + 180)
+    expect_equal(expires(), 180)
     s$time$pass(1)
     write()
-    expect_equal(expires(), SYNC_NOW + 10 + 180)
+    expect_equal(expires(), 190)
     # A long wait is divided, so that the lease never runs out in it.
     pause(sync, 400)
     expect_equal(s$time$waits, rep(10, 40))
-    expect_equal(expires(), SYNC_NOW + 410 + 180)
+    expect_equal(expires(), 590)
   })
 })
 

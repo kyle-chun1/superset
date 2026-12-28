@@ -134,7 +134,7 @@ test_that("G3.13 changing the category never shortens a wait, also not after a r
 test_that("G3.15, G3.16 an attempt without an answer stays counted as unknown", {
   s <- local_sync()
   s$provider$answer <- function(request, number) {
-    if (number == 2) stop("the process breaks here")
+    if (number == 2) invented_break()
   }
   outcome <- only_daily(s)
   expect_equal(outcome[1:2], list(state = "failed", reason = "internal_error"))
@@ -171,8 +171,9 @@ test_that("G3.17 after a restart of the computer, attempts in the future count a
   s$own(function(sync) requester(sync, s$provider)())
   s$time$wall <- s$time$wall - 5 * DAY
   s$time$up <- 10
+  s$time$boot <- "second start"
   s$own(function(sync) {
-    expect_equal(requests_table(s)$counted_at, s$time$wall)
+    expect_equal(requests_table(s)$counted_at - s$time$wall, 0)
     # When it was sent is history and is not changed.
     expect_equal(requests_table(s)$dispatched_at, utc_text(SYNC_NOW))
   })

@@ -24,9 +24,9 @@ recording_evidence <- function(blocks) {
   ))
   samples <- blocks$samples$fields$timestamp$values
   samples <- samples[!is.na(samples)]
-  known <- starts[!is.na(starts)]
-  basis <- if (length(known) > 0) "lap" else if (length(samples) > 0) "sample"
-  start <- if (!is.null(basis)) min(if (basis == "lap") known else samples)
+  # If the first lap does not say when it began, the others began later than the recording.
+  basis <- if (isTRUE(!is.na(starts[1]))) "lap" else if (length(samples) > 0) "sample"
+  start <- if (!is.null(basis)) min(if (basis == "lap") starts else samples, na.rm = TRUE)
   list(
     # A clock that counts from when the device was switched on says nothing about the date.
     start = if (!is.null(start) && start >= FIT_ABSOLUTE_TIME) start + FIT_EPOCH,

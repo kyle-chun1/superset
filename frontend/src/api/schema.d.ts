@@ -78,7 +78,7 @@ export interface components {
             last_run: components["schemas"]["SyncRun"] | null;
             /**
              * Format: date-time
-             * @description End of the latest execution with Garmin that finished without any failure.
+             * @description End of the latest execution with Garmin that finished without any failure and left no recent day unread.
              */
             last_success_at: string | null;
             domains: components["schemas"]["SyncDomain"][];
@@ -86,9 +86,9 @@ export interface components {
             activities: components["schemas"]["SyncActivities"];
             recordings: components["schemas"]["SyncRecordings"];
             work: components["schemas"]["SyncWork"];
-            /** @description Observations whose newest data could not be interpreted. */
+            /** @description Observations whose newest data could not be used. An earlier version is shown. */
             outdated_interpretations: number;
-            /** @description Records that several complete later reads no longer had. None is deleted. */
+            /** @description Records that the last complete reads no longer had. Garmin may have deleted them. None is deleted here. */
             absent_records: number;
             budgets: components["schemas"]["SyncBudget"][];
             /**
@@ -124,9 +124,9 @@ export interface components {
             last_read_at: string | null;
             /**
              * Format: date
-             * @description The latest day that was read completely.
+             * @description The latest day that was read completely. Earlier days can be missing.
              */
-            complete_through: string | null;
+            newest_day_read: string | null;
             days_complete: number;
             /** @description Complete days for which Garmin sent nothing. Part of days_complete. */
             days_empty: number;
@@ -138,6 +138,8 @@ export interface components {
             windows_open: number;
             /** @description Complete days that should be checked again by now. */
             days_overdue: number;
+            /** @description Garmin does not allow this kind of data. It is not asked for again until the owner retries. */
+            refused: boolean;
         };
         SyncBackfill: {
             /**

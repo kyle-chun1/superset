@@ -35,6 +35,7 @@ do_work <- function(sync, work) {
     sync_stop = function(e) work_stopped(sync, e)
   )
   now <- work_now(sync)
+  if (now$kind != "interpret") note_refusal(sync, now$operation, now$state, now$reason)
   sync$completed <- sync$completed + (now$state == "completed")
   # An item that was only put back for now counts too, and one that was released does not.
   sync$failed <- sync$failed + (
@@ -162,7 +163,7 @@ save_window_page <- function(sync, work, records, counts, paged) {
   received <- counts$records_received
   if (paged && received > SYNC_PAGE_SIZE) ingest_abort("invalid_input")
   db_execute(
-    sync$con, "UPDATE sync_work SET next_offset = next_offset + ?, attempts = 0, updated_at = ?
+    sync$con, "UPDATE sync_work SET next_offset = next_offset + ?, updated_at = ?
                WHERE work_id = ?", received, utc_text(sync$clock$now()), work$work_id
   )
   if (received > 0) {
@@ -205,7 +206,7 @@ DAY_PATHS <- c(
 )
 
 # Note the result for each day of the window. A later failure never takes back that a day was
-# once read completely.
+# once read completely. A day is only called empty if every record of this read has its place.
 mark_coverage <- function(sync, work, outcome, reason = NA_character_) {
   now <- utc_text(sync$clock$now())
   complete <- outcome == "complete"
@@ -218,17 +219,24 @@ mark_coverage <- function(sync, work, outcome, reason = NA_character_) {
       FROM meta_ingestion_batches b
       JOIN raw_retrievals t USING (batch_id) JOIN raw_record_revisions v USING (raw_revision_id)
       WHERE b.sync_work_id = ?4 AND ?5 = 'complete' GROUP BY 1
+    ), somewhere (records) AS (
+      SELECT (SELECT coalesce(sum(records), 0) FROM read
+              WHERE day IS NULL OR day NOT IN (SELECT day FROM days)) +
+             (SELECT coalesce(sum(records_suppressed), 0) FROM meta_ingestion_batches
+              WHERE sync_work_id = ?4)
     )
     INSERT INTO sync_coverage
       (source_id, operation, local_date, completed_at, completed_on, records, attempted_at,
        outcome, reason)
-    SELECT ?6, ?7, days.day, ?8, ?9, iif(?5 = 'complete', coalesce(read.records, 0), NULL),
+    SELECT ?6, ?7, days.day, ?8, ?9,
+           CASE WHEN ?5 <> 'complete' THEN NULL WHEN read.records > 0 THEN read.records
+                WHEN somewhere.records = 0 THEN 0 END,
            ?10, ?5, ?11
-    FROM days LEFT JOIN read ON read.day = days.day WHERE true
+    FROM days CROSS JOIN somewhere LEFT JOIN read ON read.day = days.day WHERE true
     ON CONFLICT DO UPDATE SET
       completed_at = coalesce(excluded.completed_at, completed_at),
       completed_on = coalesce(excluded.completed_on, completed_on),
-      records = coalesce(excluded.records, records),
+      records = iif(excluded.completed_at IS NULL, records, excluded.records),
       attempted_at = excluded.attempted_at, outcome = excluded.outcome, reason = excluded.reason",
     work$window_start, work$window_end, DAY_PATHS[[work$operation]], work$work_id, outcome,
     sync$source_id, work$operation, if (complete) now else NA_character_,

@@ -67,9 +67,9 @@ test_that("G10.8, G10.9 and G10.13 a failure is shown and moves no time of succe
   expect_equal(found$state, "finished")
   expect_equal(found$last_run$work_failed, 1)
   expect_equal(found$last_success_at, success)
-  expect_equal(domain(found, "daily_summary")[c("complete_through", "days_failed")],
-               list(complete_through = "2030-06-15", days_failed = 1L))
-  expect_equal(domain(found, "sleep_daily")$complete_through, "2030-06-16")
+  expect_equal(domain(found, "daily_summary")[c("newest_day_read", "days_failed")],
+               list(newest_day_read = "2030-06-15", days_failed = 1L))
+  expect_equal(domain(found, "sleep_daily")$newest_day_read, "2030-06-16")
 
   s$provider$answer <- function(request, number) respond("", 401L)
   s$time$pass(DAY)

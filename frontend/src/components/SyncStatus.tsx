@@ -55,16 +55,19 @@ function attention(status: Status): string[] {
     ],
     [
       status.outdated_interpretations,
-      `${count(status.outdated_interpretations, 'value set')} out of date, because new data could not be interpreted`,
+      `${count(status.outdated_interpretations, 'value set')} out of date, because new data could not be used`,
     ],
     [
       status.absent_records,
-      `${count(status.absent_records, 'record')} no longer at Garmin. Nothing was deleted here`,
+      `${count(status.absent_records, 'record')} not found at Garmin in the last checks. Nothing was deleted here`,
     ],
   ]
   return [
     ...(status.settings_valid ? [] : ['The settings file is not valid. Check the server log']),
     ...(status.credential_refused ? ['Garmin refused the API key'] : []),
+    ...status.domains
+      .filter((domain) => domain.refused)
+      .map((domain) => `${kinds[domain.operation]}: Garmin refused access. Nothing is read`),
     ...found.filter(([n]) => n > 0).map(([, text]) => text),
   ]
 }
@@ -166,7 +169,7 @@ function Details({ status }: { status: Status }) {
           <thead>
             <tr>
               <th scope="col">Data</th>
-              <th scope="col">Complete through</th>
+              <th scope="col">Newest day read</th>
               <th scope="col">Complete</th>
               <th scope="col">Of these empty</th>
               <th scope="col">Partial</th>
@@ -177,7 +180,7 @@ function Details({ status }: { status: Status }) {
             {status.domains.map((domain) => (
               <tr key={domain.operation}>
                 <th scope="row">{kinds[domain.operation]}</th>
-                <td>{domain.complete_through ?? 'Never'}</td>
+                <td>{domain.newest_day_read ?? 'Never'}</td>
                 <td>{domain.days_complete.toLocaleString()}</td>
                 <td>{domain.days_empty.toLocaleString()}</td>
                 <td>{domain.days_partial.toLocaleString()}</td>

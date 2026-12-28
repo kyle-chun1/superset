@@ -26,7 +26,8 @@ sync_status <- function(con, sync_config, clock = sync_clock()) {
     settings_valid = is.null(sync_config$problem),
     last_run = run[setdiff(names(run), c("state", "reason"))],
     last_success_at = one("SELECT max(finished_at) AS at FROM sync_runs
-      WHERE state = 'finished' AND work_failed = 0 AND mode <> 'local'")$at,
+      WHERE state = 'finished' AND stop_reason IS NULL AND work_failed = 0
+        AND mode <> 'local'")$at,
     domains = domain_coverage(view),
     backfill = backfill_progress(view),
     activities = activity_counts(view),
@@ -68,10 +69,11 @@ last_run <- function(con, active) {
 # One row for each kind of data that is read by day. Days that are not mentioned were never
 # asked for.
 domain_coverage <- function(view) {
+  refused <- blocked_operations(view$con)
   rows <- lapply(WINDOW_OPERATIONS, function(operation) {
     found <- db_query(view$con, "
       SELECT max(completed_at) AS last_read_at,
-             max(CASE WHEN completed_at IS NOT NULL THEN local_date END) AS complete_through,
+             max(CASE WHEN completed_at IS NOT NULL THEN local_date END) AS newest_day_read,
              count(completed_at) AS days_complete,
              count(CASE WHEN records = 0 THEN 1 END) AS days_empty,
              count(CASE WHEN completed_at IS NULL AND outcome = 'partial' THEN 1 END)
@@ -83,7 +85,7 @@ domain_coverage <- function(view) {
         AND kind = 'window' AND state IN ('pending', 'running')", view$source_id, operation)$n
     data.frame(
       operation = operation, found, windows_open = open,
-      days_overdue = length(due_days(view, operation))
+      days_overdue = length(overdue_days(view, operation)), refused = operation %in% refused
     )
   })
   do.call(rbind, rows)
@@ -156,16 +158,25 @@ recording_counts <- function(con) {
   c(counts, outdated = sum(found$outdated))
 }
 
-# Observations whose last interpretation failed, so that an earlier one is still in use.
+# Observations that do not say what the provider said last: the interpretation failed, or the
+# newest answer cannot be used, so that an earlier one is still in use.
 outdated_interpretations <- function(con) {
   db_query(con, "
-    SELECT count(*) AS n FROM sync_work w
-    WHERE w.kind = 'interpret' AND w.identity_key IS NOT NULL
-      AND w.state IN ('pending', 'running', 'failed', 'review') AND EXISTS (
-        SELECT 1 FROM core_observations o JOIN raw_records r
-          ON r.source_id = o.source_id AND r.domain = o.domain AND r.identity_key = o.identity_key
-        WHERE o.source_id = w.source_id AND r.operation = w.operation
-          AND o.identity_key = w.identity_key)")$n
+    SELECT count(*) AS n FROM (
+      SELECT o.observation_id FROM sync_work w
+      JOIN raw_records r USING (source_id, operation, identity_key)
+      JOIN core_observations o USING (source_id, domain, identity_key)
+      WHERE w.kind = 'interpret' AND w.state IN ('pending', 'running', 'failed', 'review')
+      UNION
+      SELECT o.observation_id FROM raw_validations a
+      JOIN raw_record_revisions v USING (raw_revision_id)
+      JOIN raw_records r ON r.raw_record_id = v.raw_record_id
+        AND r.current_revision_id = v.raw_revision_id
+      JOIN core_observations o USING (source_id, domain, identity_key)
+      -- The first condition is only there for the index of problems.
+      WHERE a.outcome <> 'valid' AND a.outcome = 'quarantined' AND r.operation <> 'original_file'
+        AND a.raw_validation_id = (SELECT max(b.raw_validation_id) FROM raw_validations b
+                                   WHERE b.raw_revision_id = a.raw_revision_id))")$n
 }
 
 # Records that several complete later reads did not have, and that no read has shown since.

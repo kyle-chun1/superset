@@ -42,6 +42,7 @@ with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
     sync$source_root <- source_root
     sync$started <- sync$beat <- clock$uptime()
     sync$completed <- sync$failed <- sync$failures <- 0L
+    sync$refusals <- integer()
     limit <- if (mode == "backfill") settings$backfill_seconds else settings$incremental_seconds
     sync$seconds <- limit - settings$shutdown_seconds
     if (!take_lease(sync, con)) {
@@ -118,11 +119,12 @@ fenced <- function(con, sync) {
       )) == 1
     }
     now <- sync$clock$now()
-    # If only the clock was changed, the lease is still good.
-    if (!valid(now) && !valid(correct_clock(con, sync$clock, sync$settings$lease_seconds))) {
-      sync_stop("lease_lost")
-    }
-    if (sync$clock$uptime() - sync$beat >= sync$settings$heartbeat_seconds) {
+    due <- sync$clock$uptime() - sync$beat >= sync$settings$heartbeat_seconds
+    # If only the clock was changed, the lease is still good. And a new time must not be stored
+    # before the old ones are corrected, or it would be corrected as well.
+    if (due || !valid(now)) now <- correct_clock(con, sync$clock, sync$settings$lease_seconds)
+    if (!valid(now)) sync_stop("lease_lost")
+    if (due) {
       db_execute(
         con, "UPDATE sync_coordinator SET expires_at = ?", now + sync$settings$lease_seconds
       )

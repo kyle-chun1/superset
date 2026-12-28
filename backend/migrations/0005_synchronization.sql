@@ -10,12 +10,14 @@ CREATE TABLE sync_coordinator (
   expires_at       REAL,
   clock_wall       REAL,
   clock_uptime     REAL,  -- seconds since the computer started
+  clock_boot       TEXT,  -- a random text of the system for each start, no identity of the computer
   cooldown_set_at  REAL,
   cooldown_until   REAL,
   cooldown_reason  TEXT,
   halted_reason    TEXT,  -- a fixed code. Only the owner removes it
   CHECK (held = 0 OR expires_at IS NOT NULL),
   CHECK ((clock_wall IS NULL) = (clock_uptime IS NULL)),
+  CHECK ((clock_wall IS NULL) = (clock_boot IS NULL)),
   CHECK ((cooldown_until IS NULL) = (cooldown_set_at IS NULL)),
   CHECK ((cooldown_until IS NULL) = (cooldown_reason IS NULL))
 ) STRICT;
@@ -64,7 +66,7 @@ CREATE TABLE sync_work (
   state         TEXT NOT NULL CHECK (state IN
     ('pending', 'running', 'completed', 'failed', 'review', 'cancelled')),
   reason        TEXT,  -- a fixed code
-  attempts      INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),  -- without progress
+  attempts      INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),  -- that ended without the result
   eligible_at   REAL NOT NULL DEFAULT 0,
   created_at    TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   updated_at    TEXT NOT NULL CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at)),
@@ -85,6 +87,10 @@ CREATE UNIQUE INDEX sync_work_open ON sync_work
 CREATE INDEX sync_work_next ON sync_work (state, workload, period_end);
 --> statement
 CREATE INDEX sync_work_parent ON sync_work (depends_on) WHERE depends_on IS NOT NULL;
+--> statement
+-- Which activities have an item already?
+CREATE INDEX sync_work_entity ON sync_work (source_id, operation, identity_key)
+  WHERE identity_key IS NOT NULL;
 --> statement
 CREATE INDEX sync_work_batch ON sync_work (batch_id) WHERE batch_id IS NOT NULL;
 --> statement
@@ -119,12 +125,14 @@ CREATE TABLE sync_coverage (
   local_date    TEXT NOT NULL CHECK (local_date IS date(local_date)),
   completed_at  TEXT CHECK (completed_at IS strftime('%Y-%m-%dT%H:%M:%SZ', completed_at)),
   completed_on  TEXT CHECK (completed_on IS date(completed_on)),  -- this computer's date then
-  records       INTEGER CHECK (records >= 0),  -- in the last complete read. 0 is empty
+  -- In the last complete read. 0 is empty. NULL is unknown: this read had something without a
+  -- usable date, or that the owner has deleted, and it could belong to this day.
+  records       INTEGER CHECK (records >= 0),
   attempted_at  TEXT NOT NULL CHECK (attempted_at IS strftime('%Y-%m-%dT%H:%M:%SZ', attempted_at)),
   outcome       TEXT NOT NULL CHECK (outcome IN ('complete', 'partial', 'failed')),  -- last attempt
   reason        TEXT,
   PRIMARY KEY (source_id, operation, local_date),
-  CHECK ((completed_at IS NULL) = (records IS NULL)),
+  CHECK (completed_at IS NOT NULL OR records IS NULL),
   CHECK ((completed_at IS NULL) = (completed_on IS NULL)),
   CHECK ((outcome = 'complete') = (reason IS NULL)),
   CHECK (outcome <> 'complete' OR completed_at IS NOT NULL)

@@ -4,8 +4,8 @@
 
 # default, smallest and largest allowed value. All are whole numbers.
 SYNC_LIMITS <- list(
-  # Physical attempts. Files and tokens are included in the total.
-  run_requests = c(100, 1, 100), hour_requests = c(150, 1, 150), day_requests = c(500, 1, 500),
+  # Physical attempts. Files and tokens are included in the total, so one alone could never read.
+  run_requests = c(100, 2, 100), hour_requests = c(150, 2, 150), day_requests = c(500, 2, 500),
   run_files = c(20, 0, 20), hour_files = c(30, 0, 30), day_files = c(100, 0, 100),
   run_tokens = c(2, 1, 2), hour_tokens = c(4, 1, 4), day_tokens = c(8, 1, 8),
   # Seconds between two attempts.
@@ -72,6 +72,13 @@ sync_settings <- function(given = list()) {
         "The limit of ", kind, " for a day must not be below the one for an hour or a run"
       )
     }
+  }
+  # Else the first file would end every execution before anything is read.
+  needed <- settings$token_timeout + settings$token_interval + settings$file_timeout +
+    settings$decoder_timeout
+  if (min(settings$incremental_seconds, settings$backfill_seconds) - settings$shutdown_seconds <
+        needed) {
+    config_error("The time for an execution is too short for a token and one file")
   }
   if (settings$first_backoff > settings$longest_backoff) {
     config_error("The setting first_backoff must not be above longest_backoff")

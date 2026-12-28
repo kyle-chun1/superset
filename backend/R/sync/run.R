@@ -60,12 +60,37 @@ work_through <- function(sync) {
     if (is.null(work)) break
     do_work(sync, work)
   }
+  sync$note <- what_is_missing(sync)
+}
+
+# Nothing is left that can be done now. That is not a success if the provider does not allow a
+# kind of data, if the latest days were not read, for example because they wait after a failure, or
+# if files wait for a decoder that is not installed. Returns the reason, or NULL for a success.
+what_is_missing <- function(sync) {
+  operations <- intersect(WINDOW_OPERATIONS, sync$operations)
+  if (length(sync$workloads) == 0 || !is.null(sync$targets)) {
+    return(NULL)
+  }
+  if (any(operations %in% blocked_operations(sync$con))) {
+    return("provider_refused")
+  }
+  read <- db_query(
+    sync$con, "SELECT operation FROM sync_coverage WHERE source_id = ? AND local_date = ?
+                 AND completed_at >= (SELECT started_at FROM sync_runs WHERE run_id = ?)",
+    sync$source_id, sync$today, sync$run_id
+  )$operation
+  if ("incremental" %in% sync$workloads && !all(operations %in% read)) {
+    "recent_days_unread"
+  } else if (isFALSE(sync$decoder) && length(ready_work(sync, RECORDING_OPERATION)) > 0) {
+    "decoder_missing"
+  }
 }
 
 # Single activities that the owner has listed. Every safeguard applies to them too.
 plan_targets <- function(sync, ids) {
   ingest_transaction(sync$con, function() {
-    sync$targets <- unlist(lapply(paste0("id:", ids), function(key) {
+    # Never NULL, which would mean that there is no selection.
+    sync$targets <- as.integer(unlist(lapply(paste0("id:", ids), function(key) {
       detail <- if ("activity_detail" %in% sync$operations) {
         add_activity(sync, "activity_detail", key, "incremental", sync$today, reopen = TRUE)
       }
@@ -76,7 +101,7 @@ plan_targets <- function(sync, ids) {
         )
       }
       c(detail, recording)
-    }))
+    })))
   })
   sync$workloads <- unlist(SYNC_WORKLOADS$full)
 }

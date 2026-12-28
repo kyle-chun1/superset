@@ -104,8 +104,8 @@ release_work <- function(sync, work_id) {
   )
 }
 
-# Not done, for a reason that may pass. After the last attempt it has failed. Attempts count from
-# the last progress, over all executions.
+# Not done, for a reason that may pass. After the last attempt it has failed. Attempts count over
+# all executions, also if a part was saved: else a list whose second page fails would never end.
 postpone_work <- function(sync, work, reason, wait = TRUE) {
   attempts <- work$attempts + 1L
   db_execute(
@@ -183,14 +183,22 @@ next_local <- function(sync) {
 # goes to the others. The shares are measured in requests of the last 24 hours, which makes them
 # hold across executions with small budgets.
 next_provider <- function(sync) {
-  operations <- setdiff(sync$operations, blocked_operations(sync$con))
+  operations <- setdiff(sync$operations, set_aside(sync))
   if (!decoder_ready(sync)) operations <- setdiff(operations, RECORDING_OPERATION)
   left <- request_capacity(sync)
-  possible <- if (left$file > 0) operations else setdiff(operations, RECORDING_OPERATION)
+  # At the end of an execution a file does not fit any more, but other work may.
+  time_for_file <- time_left(sync) >= seconds_needed(sync, "file")
+  possible <- if (left$file > 0 && time_for_file) {
+    operations
+  } else {
+    setdiff(operations, RECORDING_OPERATION)
+  }
   ready <- if (left$json > 0) ready_work(sync, possible) else list()
   if (length(ready) == 0) {
     # Something is waiting, and only a limit is in the way.
-    if (length(ready_work(sync, operations)) > 0) sync_stop("budget")
+    if (length(ready_work(sync, operations)) > 0) {
+      sync_stop(if (left$json > 0 && left$file > 0) "deadline" else "budget")
+    }
     return(NULL)
   }
   as.list(ready[[furthest_behind(sync, names(ready))]])
@@ -232,11 +240,26 @@ furthest_behind <- function(sync, workloads) {
   order(used / shares, -shares)[1]
 }
 
-# Kinds of data that the provider refuses as a whole. The next window would only be refused too.
+# Kinds of data that the provider does not allow at all: it has refused the latest days. Only the
+# owner takes them up again. One old window or one activity that is refused says nothing about
+# the others.
 blocked_operations <- function(con) {
   db_query(
-    con, "SELECT operation FROM sync_work
-          WHERE state = 'failed' AND reason IN ('authorization_denied', 'invalid_request')
-          GROUP BY operation HAVING sum(kind = 'window') > 0 OR count(*) >= 3"
+    con, "SELECT DISTINCT operation FROM sync_work WHERE state = 'failed' AND kind = 'window'
+            AND workload = 'incremental' AND reason = 'authorization_denied'"
   )$operation
+}
+
+# And what was refused several times in a row is left alone until the next execution. By then
+# each refused item has failed, so the next execution gets further.
+REFUSALS_IN_A_ROW <- 3L
+set_aside <- function(sync) {
+  c(blocked_operations(sync$con), names(which(sync$refusals >= REFUSALS_IN_A_ROW)))
+}
+note_refusal <- function(sync, operation, state, reason) {
+  if (state == "completed") {
+    sync$refusals[operation] <- 0L
+  } else if (state == "failed" && reason %in% c("authorization_denied", "invalid_request")) {
+    sync$refusals[operation] <- sum(sync$refusals[operation], na.rm = TRUE) + 1L
+  }
 }

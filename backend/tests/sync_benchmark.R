@@ -103,6 +103,28 @@ single_steps <- function(count) {
     }
   })
   growth <- database_bytes(s$con) - growth
+  # Stored activities, whose details and files the status and the plan look for. 8,000 are 20 years
+  # with more than one activity a day.
+  activities <- min(count, 8000)
+  ingest_transaction(s$con, function() {
+    pipeline <- pipeline_version_id(s$con, s$rules)
+    db_execute(s$con, "
+      WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+      INSERT INTO core_observations (observation_id, domain, source_id, identity_key)
+      SELECT i, 'activity', 1, 'id:' || i FROM n", activities)
+    db_execute(s$con, "
+      INSERT INTO core_observation_versions (observation_version_id, observation_id,
+        version_number, cause, pipeline_version_id, created_at, snapshot_sha256, snapshot)
+      SELECT observation_id, observation_id, 1, 'initial', ?, ?, printf('%064d', observation_id),
+             '{}' FROM core_observations", pipeline, utc_text(SYNC_NOW))
+    db_execute(s$con, "UPDATE core_observations SET current_version_id = observation_id")
+    db_execute(s$con, "
+      INSERT INTO core_activities
+        (observation_id, activity_type, zone_basis, local_date, start_local)
+      SELECT observation_id, 'running', 'none', day, day || 'T07:00:00' FROM (
+        SELECT observation_id, date('2030-06-15', '-' || (observation_id % 5000) || ' days') AS day
+        FROM core_observations)")
+  })
   # The limits of a day are used up by these requests, so they are moved out of the way.
   run_sql(s, "UPDATE sync_requests SET counted_at = counted_at - 90000")
   s$time$clock$sleep <- function(seconds) s$time$pass(seconds)
@@ -115,7 +137,8 @@ single_steps <- function(count) {
     }
     i <- 0
     show(
-      `items in the queue` = count, `days with coverage` = count_rows(s, "sync_coverage"),
+      `items in the queue` = count, `activities stored` = activities,
+      `days with coverage` = count_rows(s, "sync_coverage"),
       `requests kept` = count_rows(s, "sync_requests"),
       `MiB for all of this` = round(growth / 2^20, 2),
       `ms to add an item` = each(200, function() add(i <<- i + 1)),
@@ -133,7 +156,14 @@ single_steps <- function(count) {
         sync$planned_windows <- integer()
         plan_next(sync)
       }),
-      `ms to find the missing days` = each(10, function() missing_days(sync, "sleep_daily"))
+      `ms to find the missing days` = each(10, function() missing_days(sync, "sleep_daily")),
+      `ms to find files to check` = each(3, function() {
+        # Without keeping the new items, so that each call finds the same.
+        tryCatch(ingest_transaction(sync$con, function() {
+          plan_activities(sync, "original_file")
+          stop("undo")
+        }), error = function(e) NULL)
+      })
     )
     request <- requester(sync, list(send = function(request) respond("[]")))
     show(`ms to permit, count and record` = each(60, function() stopifnot(request() == "sent")))

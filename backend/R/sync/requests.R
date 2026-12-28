@@ -133,23 +133,24 @@ count_request <- function(sync, category, operation, now) {
 # ---- Answers -------------------------------------------------------------------------
 
 record_answer <- function(sync, request_id, operation, response, seconds) {
-  now <- sync$clock$now()
-  if (!inherits(response, "garmin_error") && !response$status %in% c(200L, 204L)) {
-    problem <- garmin_status_error(response, operation, as.POSIXct(now, origin = "1970-01-01"))
-  } else {
-    problem <- if (inherits(response, "garmin_error")) response
-  }
-  outcome <- if (is.null(problem)) "ok" else problem$category
   status <- as.integer(c(response$status, NA)[1])
-  bytes <- if (is.null(problem)) c(response$size, length(response$body))[1] else NA_real_
   ingest_transaction(sync$con, function() {
+    # The clock can have been changed while the request was on its way. A pause must not begin at
+    # a time that is corrected once more later.
+    now <- correct_clock(sync$con, sync$clock, sync$settings$lease_seconds)
+    problem <- if (inherits(response, "garmin_error")) {
+      response
+    } else if (!response$status %in% c(200L, 204L)) {
+      garmin_status_error(response, operation, as.POSIXct(now, origin = "1970-01-01"))
+    }
+    bytes <- if (is.null(problem)) c(response$size, length(response$body))[1] else NA_real_
     db_execute(
       sync$con, "UPDATE sync_requests SET outcome = ?, http_status = ?, seconds = ?, bytes = ?
-                 WHERE request_id = ?", outcome, status, seconds, as.integer(bytes), request_id
+                 WHERE request_id = ?",
+      if (is.null(problem)) "ok" else problem$category, status, seconds, as.integer(bytes),
+      request_id
     )
-    if (!is.null(problem)) {
-      start_cooldown(sync, problem, now)
-    }
+    if (!is.null(problem)) start_cooldown(sync, problem, now)
   })
 }
 
@@ -181,11 +182,16 @@ cooldown_left <- function(sync, now) {
 # synchronization repeats a request: the client sends each one once. A refused token is renewed
 # once, and the repetition counts as one of the attempts.
 call_provider <- function(sync, category, call) {
-  if (is.null(sync$client)) sync$client <- sync$open_client(request_gate(sync), sync$clock)
-  client <- sync$client
   allowed <- sync$settings[[paste0(category, "_attempts")]]
   for (attempt in seq_len(allowed)) {
-    result <- tryCatch(call(client), garmin_error = identity)
+    result <- tryCatch(
+      {
+        # Creating the client fails if the integration is off or not set up.
+        if (is.null(sync$client)) sync$client <- sync$open_client(request_gate(sync), sync$clock)
+        call(sync$client)
+      },
+      garmin_error = identity
+    )
     if (!inherits(result, "garmin_error")) {
       sync$token_refused <- FALSE
       sync$failures <- 0L
@@ -196,10 +202,10 @@ call_provider <- function(sync, category, call) {
     if (result$category == "authentication_failed") {
       # Garmin refused a brand new token as well.
       if (isTRUE(sync$token_refused)) {
-        client$refuse_key()
+        sync$client$refuse_key()
         halt(sync)
       }
-      client$renew_token()
+      sync$client$renew_token()
       sync$token_refused <- TRUE
     } else if (!result$retryable || identical(result$status, 500L)) {
       break
@@ -212,7 +218,7 @@ call_provider <- function(sync, category, call) {
   stop(result)
 }
 
-# Problems of this installation. No request was sent.
+# Problems of this installation. No request was sent, and no item is to blame.
 GARMIN_LOCAL <- c(
   "integration_disabled", "configuration_invalid", "credential_missing", "credential_invalid"
 )

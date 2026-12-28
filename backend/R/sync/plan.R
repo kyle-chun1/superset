@@ -60,7 +60,7 @@ plan_next <- function(sync) {
 }
 
 plannable <- function(sync) {
-  setdiff(intersect(WINDOW_OPERATIONS, sync$operations), blocked_operations(sync$con))
+  setdiff(intersect(WINDOW_OPERATIONS, sync$operations), set_aside(sync))
 }
 
 # The last days again, because devices upload late and Garmin corrects. After a pause the window
@@ -160,14 +160,18 @@ missing_days <- function(sync, operation) {
 }
 
 # Days whose last complete read is older than the interval, longest ago first.
-due_days <- function(sync, operation) {
-  due <- db_query(
+overdue_days <- function(sync, operation) {
+  db_query(
     sync$con, "SELECT local_date FROM sync_coverage
                WHERE source_id = ? AND operation = ? AND completed_at < ? AND local_date < ?
                ORDER BY date(completed_at), local_date DESC",
     sync$source_id, operation, reconcile_before(sync, operation), lookback_start(sync, operation)
   )$local_date
-  setdiff(due, open_days(sync, operation))
+}
+
+# Those of them that no item stands for yet.
+due_days <- function(sync, operation) {
+  setdiff(overdue_days(sync, operation), open_days(sync, operation))
 }
 
 reconcile_before <- function(sync, operation) {

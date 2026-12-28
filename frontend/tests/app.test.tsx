@@ -225,13 +225,14 @@ describe('synchronization status', () => {
     ).map((operation) => ({
       operation,
       last_read_at: null,
-      complete_through: null,
+      newest_day_read: null,
       days_complete: 0,
       days_empty: 0,
       days_partial: 0,
       days_failed: 0,
       windows_open: 0,
       days_overdue: 0,
+      refused: false,
     })),
     backfill: { state: 'not_configured', history_start: null, days_total: 0, days_done: 0 },
     activities: {
@@ -320,7 +321,7 @@ describe('synchronization status', () => {
       domains: [
         {
           ...first!,
-          complete_through: '2030-06-15',
+          newest_day_read: '2030-06-15',
           days_complete: 14,
           days_empty: 9,
           days_partial: 3,
@@ -350,6 +351,10 @@ describe('synchronization status', () => {
     const section = await show({
       settings_valid: false,
       credential_refused: true,
+      domains: nothing.domains.map((domain) => ({
+        ...domain,
+        refused: domain.operation === 'hrv_daily',
+      })),
       absent_records: 1,
       outdated_interpretations: 2,
       work: { ...nothing.work, failed: 1, review: 1 },
@@ -369,13 +374,14 @@ describe('synchronization status', () => {
     ).toEqual([
       'The settings file is not valid. Check the server log.',
       'Garmin refused the API key.',
+      'HRV: Garmin refused access. Nothing is read.',
       '1 task failed and will not be repeated unless you ask.',
       '1 task needs a decision.',
       '1 recording quarantined, because the file contradicts its activity.',
       '2 recordings withheld.',
       '1 activity with an outdated recording.',
-      '2 value sets out of date, because new data could not be interpreted.',
-      '1 record no longer at Garmin. Nothing was deleted here.',
+      '2 value sets out of date, because new data could not be used.',
+      '1 record not found at Garmin in the last checks. Nothing was deleted here.',
     ])
   })
 
