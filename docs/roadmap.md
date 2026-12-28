@@ -11,7 +11,7 @@ permission to start.
 | M1.3 | Live Garmin acceptance, by the owner | [Complete](milestones/m1.3-progress.md) |
 | M1.3a | Historical dates for the live check | Complete |
 | M1.3b | Evidence review and closeout | Complete |
-| M2 | Database and ingestion, in six parts below | **M2.1 to M2.4 complete. [M2.5](milestones/m2.5-report.md) complete with synthetic data, waiting for the owner's review.** M2.6 is not authorized |
+| M2 | Database and ingestion, in six parts below | **M2.1 to [M2.5](milestones/m2.5-report.md) complete, with synthetic data.** The findings of an [outside audit](milestones/duet-audit-reconciliation.md) were checked before M2.6, which is not authorized |
 | M3 | Core dashboard and visualizations | Not authorized. Substantial work waits for M2 acceptance |
 | M4 | Strength, nutrition and body logging | Not authorized |
 | M5 | Statistical engine and forecasting | Not authorized |
@@ -57,6 +57,12 @@ Details are in [Garmin capabilities](integrations/garmin-capabilities.md).
 | The owner's check of M1.3 has no deadline for a whole run and no budget: about 28 minutes and 42 data requests at worst. Synchronization has both | Known bound | Only if the check is used again |
 | A client object saved to disk would hold the key and token. Confirmed with invented credentials. Nothing saves one | Closed in M2.5 for synchronization, with a test | - |
 | Proxy settings in the environment may be used by the HTTP library | Closed in M2.5: ignored, with a test | - |
+| The API does not check the `Host` header, so a website could reach it through a name that points to this computer. Today it only answers with states, counts and dates of runs | Audit F06 | **Before the first endpoint with personal data, M3** |
+| The text of an unexpected error is written to the server log. No handler touches personal values today | Audit Q05 | Same |
+| An activity of a type the dictionary does not know, such as `treadmill_running`, is stored without its running values, and nothing counts it | Audit F03 | M2.6 with real types, and shown beside every running total in M3 |
+| The example chart puts every day at the same distance, so days that are left out of the data would not show as a gap. The example names each missing day | Audit F07 | M3, before a chart shows real data |
+| The time zone tables that normalization used are not recorded | Audit F04, [OD-35](database/open-decisions.md#od-35) | M2.6 |
+| Only the code keeps history from being changed, not the database | Audit F05, [OD-36](database/open-decisions.md#od-36) | M2.6 |
 | R packages are not checked for known vulnerabilities | Missing process | Before production |
 | The list of documented field names must be renewed when Garmin changes its document | Maintenance | With each new version of the storage allowlist |
 | The check describes only the first element of a list | Known limit | Only if a later check needs it |

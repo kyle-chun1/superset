@@ -6,12 +6,12 @@ Part of the [database design](../data-model.md). Built parts are marked. The res
 
 | Setting | Scope | Today | Needed |
 |---|---|---|---|
-| `journal_mode = WAL` | Stored in the file | Set at creation | Verify on every opening, and stop if it differs |
-| `synchronous = FULL` | Connection | Set on every opening | Read it back |
+| `journal_mode = WAL` | Stored in the file | Set at creation, verified on every opening | Nothing |
+| `synchronous = FULL` | Connection | Set and verified on every opening | Nothing |
 | `foreign_keys = ON` | Connection | Set and verified | Nothing |
-| Busy timeout 5 s | Connection | Set | Nothing |
+| Busy timeout 5 s | Connection | Set and verified | Nothing |
 | `secure_delete = ON` | Connection | Off | For deletion and redaction |
-| `fullfsync = ON` | Connection, macOS only | Off | Consider for a Mac that holds real data. Without it macOS may keep written data in the drive's cache. No effect on Linux |
+| `fullfsync = ON` | Connection, macOS only | On for synchronization, off elsewhere | Consider for manual entries too. Without it macOS may keep written data in the drive's cache. No effect on Linux |
 
 `with_database()` remains the only way to open a database. The file must be on a local disk, because WAL does
 not work over a network file system.

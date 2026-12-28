@@ -20,7 +20,7 @@ maintainability, usability, performance, sophistication.
 ## Ask the owner first
 
 - Starting a milestone, or anything outside the current one. M2.5, synchronization with synthetic
-  data, is the latest authorized scope and is complete. No further live check, no real import, no
+  data, is the latest milestone. It is complete and merged. No further live check, no real import, no
   schedule and no work on M2.6. See [docs/roadmap.md](docs/roadmap.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
