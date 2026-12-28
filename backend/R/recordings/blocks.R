@@ -151,11 +151,12 @@ parse_block <- function(text, kind) {
 
 # An ordinary gzip file in memory. R's own function writes the compressed part, in a frame
 # that its bounded reader does not accept, so the frame is replaced.
+GZIP_START <- as.raw(c(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255))
+
 gzip_bytes <- function(bytes) {
   packed <- memCompress(bytes, "gzip")
   c(
-    as.raw(c(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255)),
-    packed[seq(3, length(packed) - 4)], gzip_end(bytes)
+    GZIP_START, packed[seq(3, length(packed) - 4)], gzip_end(bytes)
   )
 }
 
@@ -167,14 +168,18 @@ gzip_end <- function(bytes) {
 }
 
 # At most `limit` bytes are ever unpacked. NULL if there would be more, or if the content
-# is not readable or something follows it. The caller checks if it is the right content.
+# is not readable. The first ten and last eight bytes must be those of gzip_bytes(), which
+# finds added text, but not text hidden on purpose before a second copy of the end. That
+# never becomes a value, because the caller checks the hash of the content.
 gunzip_bytes <- function(packed, limit) {
   tryCatch(
     {
       input <- gzcon(rawConnection(packed))
       on.exit(close(input))
       bytes <- readBin(input, "raw", limit + 1)
-      if (length(bytes) <= limit && identical(utils::tail(packed, 8), gzip_end(bytes))) bytes
+      framed <- identical(utils::head(packed, 10), GZIP_START) &&
+        identical(utils::tail(packed, 8), gzip_end(bytes))
+      if (length(bytes) <= limit && framed) bytes
     },
     error = function(e) NULL, warning = function(w) NULL
   )

@@ -67,6 +67,9 @@ test_that("a damaged block is never used", {
   damaged(content = raw())
   # Something after the end, also when it is a gzip file itself.
   damaged(content = c(content, as.raw(1)))
+  # A file name in the header.
+  named <- c(content[1:3], as.raw(8), content[5:10], charToRaw("P"), raw(1))
+  damaged(content = c(named, content[-(1:10)]))
   damaged(content = c(content, gzip_bytes(charToRaw("PRIVATE"))))
   damaged(sha256 = strrep("0", 64))
   damaged(bytes = block$bytes - 1)

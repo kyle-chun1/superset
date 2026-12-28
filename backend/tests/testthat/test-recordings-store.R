@@ -493,6 +493,55 @@ test_that("a new interpretation records its own problems and names the decoder o
   expect_sound_recordings(store)
 })
 
+test_that("an earlier policy is named only if its files are still the same", {
+  folder <- file.path(local_dir(), "definitions")
+  dir.create(folder)
+  file.copy(list.files(definitions_dir, full.names = TRUE), folder, recursive = TRUE)
+  policy <- file.path(folder, "storage-policy", "fit", 1:2)
+  dir.create(policy[2])
+  file.copy(file.path(policy[1], "original_file.json"), policy[2])
+  store <- local_recording_store()
+  save_file(store, "a.zip", 1)
+  recordings(store)
+  newer <- load_recording_rules(folder, "fit/2")
+  newer$versions$normalization <- "fit-normalization/2"
+  used <- function() {
+    sql(store, "SELECT privacy_policy AS policy, definitions_sha256 AS sha
+      FROM core_activity_recordings JOIN meta_pipeline_versions USING (pipeline_version_id)")
+  }
+  before <- used()
+  kept <- readLines(file.path(policy[1], "original_file.json"))
+  unlink(policy[1], recursive = TRUE)
+  expect_equal(recordings(store, newer)$reason, "definition_invalid")
+  expect_equal(used(), before)
+  dir.create(policy[1])
+  writeLines(c(kept, ""), file.path(policy[1], "original_file.json"))
+  expect_equal(recordings(store, newer)$reason, "definition_invalid")
+  expect_equal(count_rows(store, "meta_pipeline_versions"), 2)
+  # With its files back, the earlier policy is named with its own hash.
+  file.copy(
+    file.path(definitions_dir, "storage-policy/fit/1/original_file.json"), policy[1],
+    overwrite = TRUE
+  )
+  expect_equal(recordings(store, newer)$outcome, "changed")
+  expect_equal(used(), before)
+  expect_sound_recordings(store)
+})
+
+test_that("a record deleted during the work does not stop the others", {
+  store <- local_recording_store()
+  save_list(store, 0, id = "6")
+  normalize(store)
+  save_file(store, "a.zip", 1)
+  save_file(store, "b.zip", 1, id = "6")
+  # The first recording that is saved takes the other one away.
+  DBI::dbExecute(store$con, "CREATE TRIGGER gone AFTER INSERT ON core_activity_recordings BEGIN
+    DELETE FROM raw_records WHERE operation = 'original_file' AND identity_key = 'id:6'; END")
+  done <- recordings(store)
+  expect_equal(done$outcome, c("created", "failed"))
+  expect_equal(done$reason, c(NA, "stale_input"))
+})
+
 test_that("the rules in use are named exactly", {
   about <- jsonlite::fromJSON(file.path(decoder_root, "package.json"))
   expect_match(RECORDING_DECODER, about$dependencies[["fit-file-parser"]], fixed = TRUE)

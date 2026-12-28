@@ -246,6 +246,7 @@ normalize_recordings <- function(con, rules, batch_id = NA_integer_) {
 normalize_recording <- function(con, rules, entity) {
   for (attempt in seq_len(NORMALIZATION_ATTEMPTS)) {
     revision <- current_recording_revision(con, entity)
+    if (nrow(revision) == 0) ingest_abort("stale_input") # deleted in between
     manifest <- read_manifest(con, revision$raw_revision_id)
     result <- interpret_recording(
       read_blocks(con, revision$raw_revision_id, manifest), rules$dictionary
@@ -270,7 +271,8 @@ normalize_recording <- function(con, rules, entity) {
 
 current_recording_revision <- function(con, entity) {
   db_query(
-    con, "SELECT v.raw_revision_id, p.privacy_policy, p.serialization, p.validation
+    con, "SELECT v.raw_revision_id, p.privacy_policy, p.serialization, p.validation,
+                 p.dictionary, p.definitions_sha256
           FROM raw_records r
           JOIN raw_record_revisions v ON v.raw_revision_id = r.current_revision_id
           JOIN meta_pipeline_versions p USING (pipeline_version_id)
@@ -283,9 +285,15 @@ current_recording_revision <- function(con, entity) {
 interpretation_rules <- function(rules, revision) {
   read_with <- c("privacy_policy", "serialization", "validation")
   if (revision$privacy_policy != rules$versions$privacy_policy) {
-    rules$sha256 <- definitions_sha256(
-      rules$definitions_dir, definition_folders(revision$privacy_policy, rules$versions$dictionary)
-    )
+    hash <- function(dictionary) {
+      folders <- definition_folders(revision$privacy_policy, dictionary)
+      definitions_sha256(rules$definitions_dir, folders)
+    }
+    # A policy whose files are gone or changed would be recorded with a wrong hash.
+    if (hash(revision$dictionary) != revision$definitions_sha256) {
+      ingest_abort("definition_invalid")
+    }
+    rules$sha256 <- hash(rules$versions$dictionary)
   }
   rules$versions[read_with] <- as.list(revision[read_with])
   rules
