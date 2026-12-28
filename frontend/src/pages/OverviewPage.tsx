@@ -13,6 +13,7 @@ const explanations = {
 
 export function OverviewPage() {
   const { state, recheck } = useBackendConnection()
+  const checking = state === 'checking'
   return (
     <>
       <PageHeader
@@ -24,7 +25,8 @@ export function OverviewPage() {
         <section className="panel" aria-labelledby="backend-heading">
           <h2 id="backend-heading">Local backend</h2>
           <p>{explanations[state]}</p>
-          <button type="button" onClick={recheck} disabled={state === 'checking'}>
+          {/* Not "disabled", which would take the keyboard focus away. */}
+          <button type="button" onClick={checking ? undefined : recheck} aria-disabled={checking}>
             Check again
           </button>
         </section>

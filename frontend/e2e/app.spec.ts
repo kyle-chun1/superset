@@ -113,6 +113,32 @@ test('works from the keyboard', async ({ page }) => {
   await expect(page.getByRole('main')).toBeFocused()
 })
 
+test('keeps the keyboard focus on the button that checks the backend', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('status')).toHaveText('Backend connected')
+  // Held back, so that the button is seen while it waits.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let requests = 0
+  await page.route('**/api/v1/health', async (route) => {
+    requests += 1
+    await held
+    await route.continue()
+  })
+  const button = page.getByRole('button', { name: 'Check again' })
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toHaveText('Checking backend…')
+  await expect(button).toBeDisabled()
+  await expect(button).toBeFocused()
+  // Pressed again while it waits, it asks nothing more.
+  await page.keyboard.press('Enter')
+  release()
+  await expect(page.getByRole('status')).toHaveText('Backend connected')
+  await expect(button).toBeFocused()
+  expect(requests).toBe(1)
+})
+
 test('applies themes and keeps the choice after a reload', async ({ page }) => {
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const dark = 'rgb(16, 17, 19)'

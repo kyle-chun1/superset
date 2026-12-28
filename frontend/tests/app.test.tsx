@@ -168,7 +168,7 @@ describe('Garmin status', () => {
     await renderApp('/settings')
     expect(await within(section()).findByText(label)).toBeInTheDocument()
     expect(within(section()).getByText('Not verified')).toBeInTheDocument()
-    expect(within(section()).getByText(/only been tested with synthetic/)).toBeInTheDocument()
+    expect(within(section()).getByText(/only read synthetic/)).toBeInTheDocument()
     expect(section()).not.toHaveTextContent(/\bconnected\b/i)
     expect(within(section()).queryByRole('button')).not.toBeInTheDocument()
     expect(within(section()).queryByRole('textbox')).not.toBeInTheDocument()

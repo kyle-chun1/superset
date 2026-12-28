@@ -11,7 +11,7 @@ export const plannedModules: PlannedModule[] = [
     path: '/running',
     title: 'Running',
     summary: 'Activity history, cardiovascular trends and training volume.',
-    milestone: 'M3, once Garmin access is verified in M1.3',
+    milestone: 'M3, once real data is accepted in M2.6',
     capabilities: [
       'Distance, duration, pace, elevation, cadence and heart rate for each run',
       'Lap splits and single-activity inspection',
@@ -33,7 +33,7 @@ export const plannedModules: PlannedModule[] = [
     path: '/recovery',
     title: 'Recovery',
     summary: 'Sleep, resting heart rate, HRV and other physiological observations.',
-    milestone: 'M3, once Garmin access is verified in M1.3',
+    milestone: 'M3, once real data is accepted in M2.6',
     capabilities: [
       'Sleep duration and stages',
       'Resting heart rate and HRV against your own baseline',

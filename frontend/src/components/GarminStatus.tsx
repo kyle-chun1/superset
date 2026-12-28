@@ -48,13 +48,15 @@ export function GarminStatus() {
         <div>
           <dt>Live access</dt>
           <dd>
-            Not verified <span className="muted">Verification with a real account is M1.3</span>
+            Not verified{' '}
+            <span className="muted">
+              The owner’s separate check saves no result, so it is not known here.
+            </span>
           </dd>
         </div>
       </dl>
       <p>
-        The code for reading activities and health data has only been tested with synthetic
-        responses. No Garmin data is imported or stored.
+        This application has only read synthetic responses. No Garmin data is imported or stored.
       </p>
     </section>
   )
