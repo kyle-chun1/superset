@@ -1,0 +1,66 @@
+{
+  "operation": "original_file",
+  "profile": "21.171",
+  "blocks": {
+    "samples": {
+      "message": 20,
+      "fields": {
+        "timestamp": { "number": 253, "type": "uint32", "scale": 1, "offset": 0, "unit": "s since 1989-12-31 UTC" },
+        "heart_rate": { "number": 3, "type": "uint8", "scale": 1, "offset": 0, "unit": "bpm" },
+        "distance": { "number": 5, "type": "uint32", "scale": 100, "offset": 0, "unit": "m" },
+        "enhanced_speed": { "number": 73, "type": "uint32", "scale": 1000, "offset": 0, "unit": "m/s" },
+        "speed": { "number": 6, "type": "uint16", "scale": 1000, "offset": 0, "unit": "m/s" },
+        "enhanced_altitude": { "number": 78, "type": "uint32", "scale": 5, "offset": 500, "unit": "m" },
+        "altitude": { "number": 2, "type": "uint16", "scale": 5, "offset": 500, "unit": "m" },
+        "cadence": { "number": 4, "type": "uint8", "scale": 1, "offset": 0, "unit": "rpm" },
+        "fractional_cadence": { "number": 53, "type": "uint8", "scale": 128, "offset": 0, "unit": "rpm" },
+        "power": { "number": 7, "type": "uint16", "scale": 1, "offset": 0, "unit": "W" },
+        "vertical_oscillation": { "number": 39, "type": "uint16", "scale": 10, "offset": 0, "unit": "mm" },
+        "stance_time": { "number": 41, "type": "uint16", "scale": 10, "offset": 0, "unit": "ms" },
+        "step_length": { "number": 85, "type": "uint16", "scale": 10, "offset": 0, "unit": "mm" },
+        "vertical_ratio": { "number": 83, "type": "uint16", "scale": 100, "offset": 0, "unit": "%" },
+        "cycle_length16": { "number": 87, "type": "uint16", "scale": 100, "offset": 0, "unit": "m" },
+        "accumulated_power": { "number": 29, "type": "uint32", "scale": 1, "offset": 0, "unit": "W" },
+        "activity_type": { "number": 42, "type": "enum" }
+      }
+    },
+    "laps": {
+      "message": 19,
+      "fields": {
+        "start_time": { "number": 2, "type": "uint32", "scale": 1, "offset": 0, "unit": "s since 1989-12-31 UTC" },
+        "total_elapsed_time": { "number": 7, "type": "uint32", "scale": 1000, "offset": 0, "unit": "s" },
+        "total_timer_time": { "number": 8, "type": "uint32", "scale": 1000, "offset": 0, "unit": "s" },
+        "total_distance": { "number": 9, "type": "uint32", "scale": 100, "offset": 0, "unit": "m" },
+        "avg_heart_rate": { "number": 15, "type": "uint8", "scale": 1, "offset": 0, "unit": "bpm" },
+        "enhanced_avg_speed": { "number": 110, "type": "uint32", "scale": 1000, "offset": 0, "unit": "m/s" },
+        "avg_speed": { "number": 13, "type": "uint16", "scale": 1000, "offset": 0, "unit": "m/s" },
+        "avg_cadence": { "number": 17, "type": "uint8", "scale": 1, "offset": 0, "unit": "rpm" },
+        "avg_fractional_cadence": { "number": 80, "type": "uint8", "scale": 128, "offset": 0, "unit": "rpm" },
+        "avg_power": { "number": 19, "type": "uint16", "scale": 1, "offset": 0, "unit": "W" },
+        "total_ascent": { "number": 21, "type": "uint16", "scale": 1, "offset": 0, "unit": "m" },
+        "total_descent": { "number": 22, "type": "uint16", "scale": 1, "offset": 0, "unit": "m" },
+        "lap_trigger": { "number": 24, "type": "enum" },
+        "timestamp": { "number": 253, "type": "uint32", "scale": 1, "offset": 0, "unit": "s since 1989-12-31 UTC" },
+        "max_heart_rate": { "number": 16, "type": "uint8", "scale": 1, "offset": 0, "unit": "bpm" },
+        "enhanced_max_speed": { "number": 111, "type": "uint32", "scale": 1000, "offset": 0, "unit": "m/s" },
+        "max_speed": { "number": 14, "type": "uint16", "scale": 1000, "offset": 0, "unit": "m/s" },
+        "max_power": { "number": 20, "type": "uint16", "scale": 1, "offset": 0, "unit": "W" },
+        "normalized_power": { "number": 33, "type": "uint16", "scale": 1, "offset": 0, "unit": "W" },
+        "total_calories": { "number": 11, "type": "uint16", "scale": 1, "offset": 0, "unit": "kcal" },
+        "avg_vertical_oscillation": { "number": 77, "type": "uint16", "scale": 10, "offset": 0, "unit": "mm" },
+        "avg_stance_time": { "number": 79, "type": "uint16", "scale": 10, "offset": 0, "unit": "ms" },
+        "avg_vertical_ratio": { "number": 118, "type": "uint16", "scale": 100, "offset": 0, "unit": "%" },
+        "avg_step_length": { "number": 120, "type": "uint16", "scale": 10, "offset": 0, "unit": "mm" }
+      }
+    },
+    "timer_events": {
+      "message": 21,
+      "only": { "event": [0], "event_type": [0, 1, 4, 8, 9] },
+      "fields": {
+        "timestamp": { "number": 253, "type": "uint32", "scale": 1, "offset": 0, "unit": "s since 1989-12-31 UTC" },
+        "event": { "number": 0, "type": "enum" },
+        "event_type": { "number": 1, "type": "enum" }
+      }
+    }
+  }
+}

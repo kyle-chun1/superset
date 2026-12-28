@@ -176,6 +176,82 @@ export function privateRun() {
   ])
 }
 
+// Every approved field, with values that a test can state itself, among much that must not be
+// kept. `change` alters one heart rate, like a file that was edited and downloaded again.
+//   Samples: seconds 0, 1, 1, 3, 2, none. The last one has no usable value.
+//   Laps:    0 to 2.5 and 2 to 4, so they share half a second
+//   Timer:   a start 5 seconds before the first sample, a stop, and an event of a kind that is
+//            not kept. An event with a private number follows.
+const RECORD_FIELDS = [
+  [253, 'uint32'], [3, 'uint8'], [5, 'uint32'], [73, 'uint32'], [6, 'uint16'], [78, 'uint32'],
+  [2, 'uint16'], [4, 'uint8'], [53, 'uint8'], [7, 'uint16'], [39, 'uint16'], [41, 'uint16'],
+  [85, 'uint16'], [83, 'uint16'], [87, 'uint16'], [29, 'uint32'], [42, 'enum'],
+]
+const LAP_FIELDS = [
+  [2, 'uint32'], [7, 'uint32'], [8, 'uint32'], [9, 'uint32'], [15, 'uint8'], [110, 'uint32'],
+  [13, 'uint16'], [17, 'uint8'], [80, 'uint8'], [19, 'uint16'], [21, 'uint16'], [22, 'uint16'],
+  [24, 'enum'], [253, 'uint32'], [16, 'uint8'], [111, 'uint32'], [14, 'uint16'], [20, 'uint16'],
+  [33, 'uint16'], [11, 'uint16'], [77, 'uint16'], [79, 'uint16'], [118, 'uint16'], [120, 'uint16'],
+]
+export const SECRET_NUMBER = 512345678
+export function fullRun({ change = 0, start = START, extraSessions = 0, tail = [], shift = 0 } = {}) {
+  const [n1, n2, n4] = [0xff, 0xffff, 0xffffffff]
+  const secret = [[0, 'sint32'], [1, 'sint32'], [134, 'uint32']]
+  const kept = [SECRET_NUMBER, -SECRET_NUMBER, SECRET_NUMBER]
+  const record = layout(1, 20, [...RECORD_FIELDS, ...secret], { developer: [[3, 4, 0]] })
+  const sample = (values) => record.data([...values, ...kept], u32(SECRET_NUMBER))
+  const lap = layout(2, 19, [...LAP_FIELDS, [3, 'sint32'], [4, 'sint32']])
+  const event = layout(4, 21, [[253, 'uint32'], [0, 'enum'], [1, 'enum'], [3, 'uint32']])
+  const text = Buffer.from(`${MARKER}\0`)
+  const person = layout(6, 3, [[0, 'string', text.length]])
+  const application = layout(10, 207, [[1, 'byte', 16], [3, 'uint8']])
+  const describe = layout(5, 206, [[0, 'uint8'], [1, 'uint8'], [2, 'uint8'], [3, 'string', text.length]])
+  return fitFile([
+    ...FILE_ID,
+    person.definition, person.data([MARKER]),
+    application.definition, application.data([Array(16).fill(7), 0]),
+    // A developer field with the number of the heart rate.
+    describe.definition, describe.data([0, 3, 0x86, MARKER]),
+    ...sessions(Array(1 + extraSessions).fill([start, start, 1, 4000])),
+    lap.definition,
+    lap.data([start, 2500, 2400, 730, 121, 2900, 2900, 85, 64, 205, 3, 0, 0, start,
+      150, 4100, 4100, 300, 210, 12, 801, 2451, 750, 11000, SECRET_NUMBER, SECRET_NUMBER]),
+    lap.data([start + 2, 2000, n4, 0, n1, 3000, n2, 86, n1, n2, n2, 2, 99, start,
+      n1, n4, n2, n2, n2, n2, n2, n2, n2, n2, SECRET_NUMBER, SECRET_NUMBER]),
+    event.definition,
+    event.data([start - 5, 0, 0, SECRET_NUMBER]), event.data([start + 3, 0, 4, SECRET_NUMBER]),
+    event.data([start + 3, 0, 3, SECRET_NUMBER]), event.data([start + 3, 9, 1, SECRET_NUMBER]),
+    record.definition,
+    sample([start, 120 + change, 0, 0, 0, 2600, 2600, 85, 64, 0, 801, 2451, 11000, 750, 220, 0, 1]),
+    sample([start + 1, n1, 250, 2500, n2, n4, 2601, 86, n1, 210, n2, n2, n2, n2, n2, 210, 1]),
+    // Two forms of the speed that disagree.
+    sample([start + 1, 0, 510, 2600, 2601, 2602, 2602, n1, 32, n2, 802, 2452, 11001, 751, 221, 430, 1]),
+    sample([start + 3, 254, 4294967294, 4294967294, n2, 0, n2, 0, 0, 65534, 1, 1, 1, 1, 1, 4294967294, 254]),
+    sample([start + 2, 124, 1550, n4, 100, 2603, n2, 87, 127, 220, 803, 2453, 11002, 752, 222, 650, 0]),
+    sample([n4, n1, n4, n4, n2, n4, n2, n1, n1, n2, n2, n2, n2, n2, n2, n4, n1]),
+    ...tail,
+  ], { profile: 21186 + shift })
+}
+
+// A plausible long run: one sample each second, a lap each 5 minutes, made up by formulas.
+export function longRun(seconds) {
+  const record = layout(1, 20, RECORD_FIELDS)
+  const wave = (i, period, size) => Math.round(size * Math.sin(i / period) + size * Math.sin(i / 7) / 4)
+  return fitFile([
+    ...FILE_ID, ...sessions([[START, START, 1, (seconds - 1) * 1000]]),
+    ...laps(Array.from({ length: Math.ceil(seconds / 300) }, (_, i) =>
+      [START, START + i * 300, 300000, 90000, 140 + (i % 9)])),
+    ...events([[START, 0, 0], [START + seconds - 1, 0, 4]]),
+    record.definition,
+    ...Array.from({ length: seconds }, (_, i) => record.data([
+      START + i, 145 + wave(i, 200, 12), i * 300 + wave(i, 90, 40) + 60, 3000 + wave(i, 60, 300),
+      0xffff, 3000 + wave(i, 400, 150), 0xffff, 86 + wave(i, 50, 2), (i * 64) % 128,
+      240 + wave(i, 40, 30), 800 + wave(i, 80, 60), 2450 + wave(i, 70, 90), 11000 + wave(i, 60, 700),
+      750 + wave(i, 75, 50), 220 + wave(i, 60, 14), i * 240, 1,
+    ])),
+  ], { profile: 21186 })
+}
+
 // ---- ZIP ----------------------------------------------------------------------------
 
 // Each entry is { name, bytes } plus anything to falsify: `flags`, `method`, `mode` (Unix
@@ -226,5 +302,24 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       )]),
     }]),
   }
+  const zipped = {
+    'a.zip': fullRun(), 'b.zip': fullRun({ change: 5 }), 'device_time.zip': fullRun({ start: 1000 }),
+    'two_sessions.zip': fullRun({ extraSessions: 1 }),
+    'mixed_clocks.zip': fullRun({ tail: samples([[1000, 100, 0, 0, 0, 2600]]) }),
+    'other_parts.zip': fullRun({
+      tail: [101, 78, 225].flatMap((number) => {
+        const other = layout(7, number, [[0, 'uint16']])
+        return [other.definition, other.data([12345])]
+      }),
+    }),
+    'laps_only.zip': fitFile([...FILE_ID, ...laps([[START, START, 6000, 1550, 122]])]),
+    'long.zip': longRun(5000),
+    'empty.zip': fitFile(FILE_ID),
+    'settings.zip': fitFile([fileId.definition, fileId.data([2, 1]), ...samples([[START, 1, 0, 0, 0, 0]])]),
+  }
+  for (const [name, bytes] of Object.entries(zipped)) files[name] = zipFile([{ name: 'a.fit', bytes }])
+  files['two_recordings.zip'] = zipFile([
+    { name: 'a.fit', bytes: fullRun() }, { name: 'b.fit', bytes: fullRun({ change: 5 }) },
+  ])
   for (const [name, bytes] of Object.entries(files)) writeFileSync(`${dir}/${name}`, bytes)
 }

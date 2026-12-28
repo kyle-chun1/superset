@@ -24,10 +24,10 @@ load_dictionary <- function(definitions_dir, version) {
 }
 
 # Only what the code relies on. The tests check the meaning of the entries.
-check_metric <- function(metric) {
+check_metric <- function(metric, conversions = names(CONVERSIONS)) {
   used <- vapply(metric$sources, function(s) is.null(s$conversion), TRUE)
   valid <- metric$status %in% EVIDENCE_STATUSES &&
-    all(unlist(lapply(metric$sources, `[[`, "conversion")) %in% names(CONVERSIONS)) &&
+    all(unlist(lapply(metric$sources, `[[`, "conversion")) %in% conversions) &&
     all(unlist(metric$validation) %in% names(VALIDATION_RULES)) &&
     if (is.null(metric$column)) {
       metric$status == "unresolved" && all(used)
@@ -61,7 +61,7 @@ register_metrics <- function(con, dictionary) {
 # ---- Documentation ----------------------------------------------------------------
 
 # The text of docs/database/measurements.md.
-measurements_document <- function(dictionary) {
+measurements_document <- function(dictionary, recordings) {
   or_dash <- function(x) if (is.null(x)) "-" else x
   code <- function(x) paste0("`", x, "`")
   source_text <- function(source, stated) {
@@ -74,7 +74,7 @@ measurements_document <- function(dictionary) {
     )
   }
   row <- function(...) paste0("| ", paste(..., sep = " | "), " |")
-  sections <- lapply(dictionary$domains, function(domain) {
+  section <- function(domain, sources) {
     usable <- vapply(domain$metrics, function(m) !is.null(m$column), TRUE)
     stored <- vapply(domain$metrics[usable], function(m) {
       row(
@@ -99,7 +99,7 @@ measurements_document <- function(dictionary) {
       if (length(stored) > 0) {
         c(
           paste(
-            "| Metric | Meaning | Column | Unit | Origin | Sources, first one first | Checks |",
+            "| Metric | Meaning | Column | Unit | Origin |", sources, "| Checks |",
             "Evidence | Limits |"
           ),
           "|---|---|---|---|---|---|---|---|---|", stored, ""
@@ -115,18 +115,20 @@ measurements_document <- function(dictionary) {
         c("**Raw layer only.**", "", "| Why | Operation | Paths |", "|---|---|---|", raw, "")
       }
     )
-  })
+  }
   types <- dictionary$activity_types
   c(
     "# Measurements", "",
     paste0(
       "Generated from `backend/definitions/dictionary/", dictionary$version,
-      "/` by `make measurements`. Do not edit."
+      "/` and `", recordings$version, "/` by `make measurements`. Do not edit."
     ),
     "The rules are in the [measurement dictionary](measurement-dictionary.md).", "",
     "**`documented` means that Garmin states the meaning and unit.** No value has been compared",
     "with Garmin's own display, so nothing is `verified`.", "",
-    unlist(sections, use.names = FALSE),
+    unlist(lapply(dictionary$domains, section, "Sources, first one first"), use.names = FALSE),
+    # A second source is a fraction or another form of the same value, never a replacement.
+    unlist(lapply(recordings$domains, section, "Sources"), use.names = FALSE),
     "## Activity types", "",
     "Any other key becomes `unknown` and keeps its source key.", "",
     "| Garmin's key | Superset's type |", "|---|---|", row(code(names(types)), code(types))

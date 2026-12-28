@@ -9,7 +9,8 @@ activity_list <- function(..., mode = "0600", env = parent.frame()) {
 
 run_files <- function(answers = list(), ids = c("101", "102", "103")[seq_along(answers)],
                       args = c("--live", "--activities", activity_list(ids)), tokens = NULL,
-                      decode = NULL, seconds = FILE_CHECK_SECONDS, client = garmin_client) {
+                      decode = NULL, seconds = FILE_CHECK_SECONDS, client = garmin_client,
+                      requests = c(files = 3L, token_exchanges = 2L)) {
   server <- fake_garmin(answers, tokens)
   base <- local_base()
   key_file <- local_key_file()
@@ -20,7 +21,8 @@ run_files <- function(answers = list(), ids = c("101", "102", "103")[seq_along(a
   }
   default <- function(file, timeout_seconds) run_decoder(file, timeout_seconds, root = decoder_root)
   result <- run_file_check(
-    args, open, if (is.null(decode)) default else decode, base, dirname(backend_root), seconds
+    args, open, if (is.null(decode)) default else decode, base, dirname(backend_root), seconds,
+    requests
   )
   c(result, list(
     report = if (!is.null(result$output) && startsWith(result$output, "{")) {
@@ -63,7 +65,7 @@ test_that("wrong arguments are refused before anything else and never repeated",
   }
 })
 
-test_that("the list must be private, outside the repository and hold 1 to 3 identifiers", {
+test_that("the list must be private, outside the repository and hold few identifiers", {
   refused <- function(path) {
     run <- run_files(args = c("--live", "--activities", path))
     expect_equal(run$status, 1L)
@@ -85,7 +87,7 @@ test_that("the list must be private, outside the repository and hold 1 to 3 iden
   file.symlink(target, link)
   refused(link)
   expect_equal(
-    read_activity_list(activity_list("# mine", "", " 9007199254740993 ", "7"), backend_root),
+    read_activity_list(activity_list("# mine", "", " 9007199254740993 ", "7"), backend_root, 3),
     c("9007199254740993", "7")
   )
   expect_error(read_activity_list(target, dirname(target)), "unsafe")
@@ -108,6 +110,34 @@ test_that("three activities take three downloads and one token", {
   expect_length(run$left, 0)
 })
 
+test_that("the command itself allows one activity, one download and one token", {
+  expect_equal(FILE_CHECK_REQUESTS, c(files = 1L, token_exchanges = 1L))
+  expect_equal(formals(run_file_check)$requests, quote(FILE_CHECK_REQUESTS))
+  script <- readLines(file.path(backend_root, "garmin_fit_check.R"))
+  expect_no_match(script, "requests")
+
+  two <- run_files(list(ordinary(), ordinary()), requests = FILE_CHECK_REQUESTS)
+  expect_equal(two$status, 1L)
+  expect_equal(two$opened, 0L)
+  one <- run_files(list(ordinary()), requests = FILE_CHECK_REQUESTS)
+  expect_equal(one$report$requests, list(files = 1L, token_exchanges = 1L))
+  # A refused token is not replaced, and nothing is repeated.
+  for (status in c(401, 500)) {
+    failed <- run_files(
+      list(respond("", status), ordinary()), "101", requests = FILE_CHECK_REQUESTS
+    )
+    expect_length(failed$server$requests, 1)
+    expect_equal(failed$server$exchanges, 1L)
+  }
+  # Not even a failing token request.
+  token <- run_files(
+    list(ordinary()), "101", tokens = list(respond("", 503), respond("", 503)),
+    requests = FILE_CHECK_REQUESTS
+  )
+  expect_length(token$server$requests, 0)
+  expect_equal(token$server$exchanges, 1L)
+})
+
 test_that("problems that would repeat stop the run, and others do not", {
   for (status in c(401, 403, 429)) {
     run <- run_files(list(respond("", status), ordinary(), ordinary()))
@@ -128,7 +158,7 @@ test_that("problems that would repeat stop the run, and others do not", {
 
 test_that("the budget refuses further and other requests before they are sent", {
   sent <- 0L
-  budget <- file_check_budget(100)
+  budget <- file_check_budget(100, c(files = 3L, token_exchanges = 2L))
   send <- budget$limit(function(request) sent <<- sent + 1L) # nolint: assignment_linter.
   file <- list(operation = "activity_file", path = "/x", timeout = 1)
   token <- list(operation = "token_exchange", path = GARMIN_TOKEN_PATH, timeout = 1)

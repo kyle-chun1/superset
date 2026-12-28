@@ -9,17 +9,22 @@
 DECODER_MEMORY_MIB <- 512
 DECODER_HEAP_MIB <- 256
 DECODER_MAX_OUTPUT_BYTES <- 1024^2
+# With a policy, the output is the approved fields themselves.
+DECODER_MAX_RECORDING_BYTES <- 32 * 1024^2
 DECODER_POLL_MS <- 20
 
 # Returns list(error, seconds, peak_memory_mib, report). `error` is NULL or one of:
-# decoder_unavailable, decoder_failed, memory_limit, output_limit, timeout.
+# decoder_unavailable, decoder_failed, memory_limit, output_limit, timeout. With `policy`, the
+# file of a storage policy, the report holds the approved fields instead of a description.
 run_decoder <- function(file, timeout_seconds, root = "decoder", script = "main.mjs",
-                        heap_mib = DECODER_HEAP_MIB, memory_mib = DECODER_MEMORY_MIB) {
+                        heap_mib = DECODER_HEAP_MIB, memory_mib = DECODER_MEMORY_MIB,
+                        policy = NULL) {
   if (!decoder_available(root)) {
     return(list(error = "decoder_unavailable"))
   }
   root <- normalizePath(root)
-  file <- normalizePath(file)
+  files <- normalizePath(c(file, policy))
+  max_output <- if (is.null(policy)) DECODER_MAX_OUTPUT_BYTES else DECODER_MAX_RECORDING_BYTES
   started <- proc.time()[["elapsed"]]
   elapsed <- function() proc.time()[["elapsed"]] - started
   # The shell only makes sure that a crash cannot write the memory to a file.
@@ -29,12 +34,12 @@ run_decoder <- function(file, timeout_seconds, root = "decoder", script = "main.
       "-c", 'ulimit -c 0; exec "$0" "$@"', Sys.which("node")[[1]],
       sprintf("--max-old-space-size=%d", as.integer(heap_mib)), "--max-semi-space-size=16",
       "--disallow-code-generation-from-strings", "--permission",
-      paste0("--allow-fs-read=", c(paste0(root, "/"), file)),
+      paste0("--allow-fs-read=", c(paste0(root, "/"), files)),
       "--import", paste0("file://", utils::URLencode(file.path(root, "guard.mjs"))),
-      file.path(root, script), file
+      file.path(root, script), files
     ),
     # Nothing is inherited, so neither settings nor NODE_OPTIONS reach the process.
-    env = c(LANG = "C"), wd = dirname(file),
+    env = c(LANG = "C"), wd = dirname(files[1]),
     # Error output could quote the file. It is discarded.
     stdout = "|", stderr = NULL, stdin = NULL,
     # Ends the decoder even if this process is killed.
@@ -52,7 +57,7 @@ run_decoder <- function(file, timeout_seconds, root = "decoder", script = "main.
     output <- c(output, chunk)
     size <- size + nchar(chunk, "bytes")
     peak <- max(peak, process_memory_mib(process))
-    if (size > DECODER_MAX_OUTPUT_BYTES) error <- "output_limit"
+    if (size > max_output) error <- "output_limit"
     if (peak > memory_mib) error <- "memory_limit"
     if (elapsed() > timeout_seconds) error <- "timeout"
     if (!is.null(error) || (!process$is_alive() && !process$is_incomplete_output())) break
@@ -68,7 +73,7 @@ run_decoder <- function(file, timeout_seconds, root = "decoder", script = "main.
     return(result)
   }
   report <- tryCatch(
-    jsonlite::parse_json(paste(output, collapse = "")),
+    jsonlite::parse_json(paste(output, collapse = ""), simplifyVector = !is.null(policy)),
     error = function(e) NULL
   )
   if (is.null(report)) {

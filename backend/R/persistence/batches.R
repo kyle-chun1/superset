@@ -18,7 +18,7 @@ ensure_source <- function(con, source_key, kind = "provider") {
 
 # `start` and `end` are local dates, or both missing for single activities.
 start_batch <- function(con, source_id, operation, start = NA_character_, end = NA_character_) {
-  if (!operation %in% names(RAW_OPERATIONS)) {
+  if (!operation %in% c(names(RAW_OPERATIONS), RECORDING_OPERATION)) {
     ingest_abort("invalid_argument")
   }
   ingest_transaction(con, function() {

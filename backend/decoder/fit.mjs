@@ -95,7 +95,7 @@ export function splitFit(bytes) {
   return parts
 }
 
-// Every message in file order: { number, time, values, fields, developer }.
+// Every message in file order: { number, time, values, little, fields, developer }.
 // `time` is in seconds on the device's clock, or null when there is none.
 export function decodeFit(bytes) {
   const parsed = parse(bytes)
@@ -115,6 +115,7 @@ export function decodeFit(bytes) {
       time: raw.compressed_timestamp ?? full ?? null,
       compressed: raw.compressed_timestamp !== undefined,
       values,
+      little: raw.little_endian,
       fields: raw.fields,
       developer: raw.developer_fields,
     }

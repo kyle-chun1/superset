@@ -3,5 +3,7 @@
 source("R/load.R")
 load_backend(".")
 file <- file("../docs/database/measurements.md", "w", encoding = "UTF-8")
-writeLines(measurements_document(load_dictionary("definitions", "1")), file)
+writeLines(measurements_document(
+  load_dictionary("definitions", "1"), load_fit_dictionary("definitions", "fit/1")
+), file)
 close(file)

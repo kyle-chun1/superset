@@ -2,10 +2,12 @@
 # before settings, the key or the network are touched, and messages never repeat an
 # argument or a line of the list.
 
-FILE_CHECK_MAX_ACTIVITIES <- 3L
+# What one run may request. The owner authorized three activities first and now one more, so
+# the command allows one download and one token. Only tests pass other limits.
+FILE_CHECK_REQUESTS <- c(files = 1L, token_exchanges = 1L)
 FILE_CHECK_LIST_MAX_BYTES <- 1024
 
-FILE_CHECK_HELP <- "Inspect the original files of up to 3 of your own Garmin activities.
+FILE_CHECK_HELP <- "Inspect the original file of one of your own Garmin activities.
 
 Usage, from the backend directory:
   Rscript garmin_fit_check.R
@@ -18,15 +20,15 @@ if given, the list. It reads no settings and contacts nobody. It also removes wh
 interrupted run may have left behind.
 
 Options:
-  --live        Contact Garmin with your API key and download the listed activities.
-  --activities  A private text file with 1 to 3 activity identifiers, one on each line.
-                Only you may have access to it (chmod 600), and it must be outside the
-                repository. Empty lines and lines that start with # are ignored.
+  --live        Contact Garmin with your API key and download the listed activity.
+  --activities  A private text file with 1 activity identifier. Only you may have access
+                to it (chmod 600), and it must be outside the repository. Empty lines
+                and lines that start with # are ignored.
   --help        Show this text. Must be used alone.
 
-Limits of one live run: 1 download for each activity, never repeated, and at most 2 token
-requests. 10 minutes in total. For each activity 50 MiB downloaded, 200 MiB unpacked and
-32 files in the archive. The decoder may use 512 MiB of memory.
+Limits of one live run: 1 download and 1 token request, neither ever repeated. 10 minutes in
+total, 50 MiB downloaded, 200 MiB unpacked and 32 files in the archive. The
+decoder may use 512 MiB of memory.
 
 Output is JSON with counts, sizes, known field names and units. It contains no
 measurement, date, place, name, identifier or credential. Each original file is deleted
@@ -68,7 +70,7 @@ parse_file_check_arguments <- function(args) {
 }
 
 # The identifiers stay text from here to the request.
-read_activity_list <- function(path, source_root = "..") {
+read_activity_list <- function(path, source_root = "..", most = FILE_CHECK_REQUESTS[["files"]]) {
   problem <- private_file_problem(path.expand(path), source_root, FILE_CHECK_LIST_MAX_BYTES)
   if (identical(problem, "missing")) config_error("The list of activities was not found.")
   if (!is.null(problem)) {
@@ -84,8 +86,8 @@ read_activity_list <- function(path, source_root = "..") {
   }
   if (length(ids) == 0) config_error("The list has no activity identifier.")
   if (anyDuplicated(ids) > 0) config_error("The list names an activity twice.")
-  if (length(ids) > FILE_CHECK_MAX_ACTIVITIES) {
-    config_error("The list has more than 3 activities.")
+  if (length(ids) > most) {
+    config_error("The list has more activities than this check may download.")
   }
   ids
 }

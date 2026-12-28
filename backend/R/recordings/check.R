@@ -1,10 +1,9 @@
-# The owner-run inspection of original files for M2.4. It downloads up to three, has each
-# described by the decoder and deletes it. It returns no measurement and stores nothing.
+# The owner-run inspection of an original file for M2.4. It downloads one, has it described by
+# the decoder and deletes it. It returns no measurement and stores nothing.
 
 # The approved ceiling for everything together, of which the last part is for cleaning up.
 FILE_CHECK_SECONDS <- 600
 FILE_CHECK_RESERVE_SECONDS <- 15
-FILE_CHECK_MAX_EXCHANGES <- 2L
 # An ordinary recording takes about a second.
 FILE_CHECK_DECODER_SECONDS <- 120
 
@@ -18,16 +17,19 @@ FILE_CHECK_STOP <- c(
 # called until everything local is in order. Returns the exit status and the text for
 # standard output or standard error, so a report is printed whole or not at all.
 run_file_check <- function(args, open_client, decode = run_decoder, base = dirname(tempdir()),
-                           source_root = "..", seconds = FILE_CHECK_SECONDS) {
+                           source_root = "..", seconds = FILE_CHECK_SECONDS,
+                           requests = FILE_CHECK_REQUESTS) {
   failed <- function(text) list(status = 1L, output = NULL, error = text)
-  budget <- file_check_budget(seconds - FILE_CHECK_RESERVE_SECONDS)
+  budget <- file_check_budget(seconds - FILE_CHECK_RESERVE_SECONDS, requests)
   tryCatch(
     {
       options <- parse_file_check_arguments(args)
       if (identical(options, "help")) {
         return(list(status = 0L, output = FILE_CHECK_HELP, error = NULL))
       }
-      ids <- if (!is.null(options$list_file)) read_activity_list(options$list_file, source_root)
+      ids <- if (!is.null(options$list_file)) {
+        read_activity_list(options$list_file, source_root, requests[["files"]])
+      }
       # Every step below has its own limit. This one covers what lies between them.
       setTimeLimit(elapsed = budget$remaining(), transient = TRUE)
       on.exit(setTimeLimit(elapsed = Inf))
@@ -64,7 +66,7 @@ run_file_check <- function(args, open_client, decode = run_decoder, base = dirna
 }
 
 # Counts and limits every request. Time runs from the start of the command.
-file_check_budget <- function(seconds) {
+file_check_budget <- function(seconds, allowed = FILE_CHECK_REQUESTS) {
   now <- function() proc.time()[["elapsed"]]
   started <- now()
   used <- new.env(parent = emptyenv())
@@ -81,7 +83,6 @@ file_check_budget <- function(seconds) {
       } else if (identical(request$path, GARMIN_TOKEN_PATH)) {
         "token_exchanges"
       }
-      allowed <- c(files = FILE_CHECK_MAX_ACTIVITIES, token_exchanges = FILE_CHECK_MAX_EXCHANGES)
       if (is.null(kind) || used[[kind]] >= allowed[[kind]]) {
         garmin_abort("internal_integration_error", request$operation)
       }

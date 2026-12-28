@@ -6,6 +6,7 @@ import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
 import {
   BASE_TYPES, EVENT, FILE_ID, LAP, PARSER, PROFILE, RECORD, SESSION, decodeFit, splitFit,
 } from './fit.mjs'
+import { extractFit } from './extract.mjs'
 import { Refused, listEntries, readEntry } from './zip.mjs'
 
 const MIB = 1024 * 1024
@@ -126,19 +127,33 @@ const spans = (messages) => messages
 // Starts are whole seconds but elapsed times are not, so a boundary is known to 1 second.
 const near = (a, b) => Math.abs(a - b) <= 1
 
-// Where the samples lie. A span includes its start and not its end, so that a sample on a
-// shared boundary belongs to the later one. `at_an_edge` fits none or several, but is within
-// a second of a start or end, like the last sample of a recording. Rounding explains it.
+// Where the samples lie. A span includes its start and not its end. Each sample is counted once:
+//   in_one              inside exactly one span, which is certain
+//   shared_by_rounding  inside several that share no more than a second
+//   ambiguous           inside several that share more, however near an edge is
+//   beside_an_edge      inside none, but within a second of a start or end
+//   outside             anywhere else
+//   without_time
+// `within_1_second_of_an_edge` is counted beside them, whatever the sample's place.
 function placeSamples(samples, parts) {
-  const found = { in_one: 0, in_several: 0, at_an_edge: 0, outside: 0 }
+  const found = {
+    in_one: 0, shared_by_rounding: 0, ambiguous: 0, beside_an_edge: 0, outside: 0,
+    without_time: 0, within_1_second_of_an_edge: 0,
+  }
   for (const { time } of samples) {
-    if (!has(time)) continue
-    const inside = count(parts, ({ start, end }) => time >= start && time < end)
-    if (inside === 1) found.in_one += 1
-    else if (parts.some(({ start, end }) => near(time, start) || near(time, end))) {
-      found.at_an_edge += 1
-    } else if (inside > 1) found.in_several += 1
-    else found.outside += 1
+    if (!has(time)) {
+      found.without_time += 1
+      continue
+    }
+    const inside = parts.filter(({ start, end }) => time >= start && time < end)
+    const atEdge = parts.some(({ start, end }) => near(time, start) || near(time, end))
+    if (atEdge) found.within_1_second_of_an_edge += 1
+    if (inside.length === 1) found.in_one += 1
+    else if (inside.length > 1) {
+      const material = inside.some((one, i) => inside.slice(i + 1).some((other) =>
+        Math.min(one.end, other.end) - Math.max(one.start, other.start) > 1))
+      found[material ? 'ambiguous' : 'shared_by_rounding'] += 1
+    } else found[atEdge ? 'beside_an_edge' : 'outside'] += 1
   }
   return found
 }
@@ -273,11 +288,8 @@ function describeRecordings(bytes) {
   }
 }
 
-export function inspectFile(path, limits = LIMITS) {
-  const report = {
-    parser_version: PARSER, field_table_version: PROFILE.version, format: null,
-    packed_bytes: null, unpacked_bytes: null, entries: null, contents: {}, recordings: [],
-  }
+// Gives every file in the download to `use`, one at a time, with its format.
+function eachFile(path, limits, report, use) {
   const fd = openSync(path, 'r')
   try {
     const { size } = fstatSync(fd)
@@ -288,9 +300,9 @@ export function inspectFile(path, limits = LIMITS) {
     report.format = detectFormat(start)
     if (report.format === 'fit') {
       if (size > limits.entryBytes) throw new Refused('entry_too_large')
-      report.recordings = describeRecordings(readFileSync(fd))
+      use(readFileSync(fd), 'fit')
     }
-    if (report.format !== 'zip') return report
+    if (report.format !== 'zip') return
 
     const entries = listEntries(fd, size, limits)
     report.entries = entries.length
@@ -301,13 +313,42 @@ export function inspectFile(path, limits = LIMITS) {
       const format = detectFormat(bytes)
       if (format === 'zip' || format === 'gzip') throw new Refused('nested_archive')
       report.contents[format] = (report.contents[format] ?? 0) + 1
-      if (format === 'fit') report.recordings.push(...describeRecordings(bytes))
+      use(bytes, format)
     }
+  } finally {
+    closeSync(fd)
+  }
+}
+
+export function inspectFile(path, limits = LIMITS) {
+  const report = {
+    parser_version: PARSER, field_table_version: PROFILE.version, format: null,
+    packed_bytes: null, unpacked_bytes: null, entries: null, contents: {}, recordings: [],
+  }
+  try {
+    eachFile(path, limits, report, (bytes, format) => {
+      if (format === 'fit') report.recordings.push(...describeRecordings(bytes))
+    })
     return report
   } catch (error) {
     if (!(error instanceof Refused)) throw error
     return { ...report, recordings: [], error: error.code }
-  } finally {
-    closeSync(fd)
+  }
+}
+
+// The approved fields of the one recording in the download, or the reason for refusing it.
+export function extractFile(path, policy, limits = LIMITS) {
+  const parts = []
+  const seen = {}
+  try {
+    eachFile(path, limits, { contents: seen }, (bytes, format) => {
+      if (format === 'fit') parts.push(...splitFit(bytes))
+      if (parts.length > 1) throw new Refused('several_recordings')
+    })
+    if (parts.length === 0) throw new Refused('no_recording')
+    return { parser_version: PARSER, recording: extractFit(parts[0], policy) }
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error
+    return { parser_version: PARSER, error: error.code }
   }
 }
