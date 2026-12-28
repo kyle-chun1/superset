@@ -722,7 +722,7 @@ other index above supports a named query:
 | `core_lineage_revision`, `core_status_revision` | What depends on a source revision, and safe deletion |
 | `core_status_metric` | Missing-value coverage |
 | `sync_work_open` | Rule: one open item for the same thing |
-| `sync_work_next`, `sync_work_parent`, `sync_work_batch` | Next item, dependent items, items of a batch |
+| `sync_work_next`, `sync_work_parent`, `sync_work_batch`, `sync_work_entity` | Next item, dependent items, items of a batch, items of an activity |
 | `sync_requests_time`, `_run`, `_work`, `sync_absence_batch`, `meta_batches_work`, `core_recording_checks_version` | Limits, and safe deletion |
 | `core_recordings_revision` | Safe deletion of a source revision |
 | `core_activities_date`, `core_activities_type_date` | History, recent runs |

@@ -46,9 +46,10 @@ What [synchronization](integrations/synchronization.md) has done, from the datab
 | Field | Meaning |
 |---|---|
 | `state` | `never_run`, `running`, `finished`, `suspended`, `failed`, `cancelled` or `interrupted`. **`finished` does not mean that everything was read** |
-| `reason` | Why it stopped, a fixed code |
-| `last_success_at` | End of the last execution in which nothing failed |
-| `domains` | For each kind of data: days complete, empty, partial, failed and overdue |
+| `reason` | Why it stopped, or what a finished execution could not read. A fixed code |
+| `last_success_at` | End of the last execution in which nothing failed and no recent day stayed unread |
+| `domains` | For each kind of data: days complete, empty, partial, failed and overdue, the newest day read, and whether Garmin refuses it. Days before the newest one can be missing |
+| `outdated_interpretations` | Observations that show an earlier version, because the newest data could not be used |
 | `backfill` | Progress of the history. `not_configured` without an earliest day |
 | `activities`, `recordings`, `work` | Counts by state |
 | `budgets` | What is left of the limits. They are Superset's own |

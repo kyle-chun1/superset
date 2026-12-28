@@ -30,7 +30,7 @@ From `backend/`, after `make db-init`:
 | Command | Effect |
 |---|---|
 | `Rscript garmin_sync.R --status` | Prints what has been read, what waits and what needs attention |
-| `Rscript garmin_sync.R --revalidate` | Interprets what is stored again. Contacts nobody |
+| `Rscript garmin_sync.R --revalidate` | Interprets what is stored again. Contacts nobody. Always begins at the start, and skips quickly what has not changed |
 | `Rscript garmin_sync.R --cancel` | Asks a running synchronization to stop. What it has saved stays |
 | `Rscript garmin_sync.R --live …` | **Refused until M2.6** |
 
@@ -38,7 +38,15 @@ From `backend/`, after `make db-init`:
 `--activities FILE` for single activities from a private list, and `--retry` for what has failed. **None of them changes a
 limit, a wait or a check.** A scheduler would later use the same command.
 
-Exit status: 0 done, 2 stopped at a limit or by the owner, 1 refused or failed.
+Exit status: 0 done, 2 stopped at a limit or by the owner, 1 refused, failed, or something important could not be read:
+
+| Reason of a finished execution | Meaning |
+|---|---|
+| `recent_days_unread` | The latest days of some kind of data could not be read, for example because they wait after a failure |
+| `provider_refused` | Garmin does not allow a kind of data |
+| `decoder_missing` | Files wait, because the decoder is not installed here |
+
+An execution with such a reason is never shown as the last success.
 
 ## Limits
 
@@ -70,8 +78,9 @@ in between, the attempt stays counted.
 
 ### If the clock is wrong
 
-Limits use the time since the computer started, so setting the clock back or forward releases nothing. **One case cannot be
-noticed:** the clock is changed while the computer is off. Then an attempt that seems to lie in the future counts as made now.
+Limits use the time since the computer started, so setting the clock back or forward releases nothing. A random text that the
+system makes at every start says whether the computer was started again. **One case cannot be noticed:** the clock is changed
+while the computer is off. Then an attempt that seems to lie in the future counts as made now.
 
 ## Which days
 
@@ -99,7 +108,8 @@ For each day and kind of data the database knows how the last read ended. **A da
 | State | Meaning |
 |---|---|
 | Complete | The range was read to its end, and for activities an empty page has proved the end |
-| Empty | Complete, and Garmin sent nothing for this day |
+| Empty | Complete, Garmin sent nothing for this day, and everything else in the answer has its place |
+| Complete, number unknown | Read to its end, but the answer had something without a usable date, or something that the owner has deleted here. It could belong to this day |
 | Partial | Some pages were saved |
 | Failed | The last attempt failed. If the day was complete before, it stays complete |
 
@@ -111,7 +121,11 @@ in use.
 ### Records that disappear
 
 If a complete check does not have a record that is stored, this is noted. **Nothing is ever deleted because of it.** After three
-checks, each at least 30 days apart, the record is shown to the owner. If it comes back, the count ends and its history stays.
+checks, each at least 30 days apart, the record is shown to the owner as not found. If it comes back, the count ends and its
+history stays.
+
+**Not found does not prove that it was deleted.** One check can miss an activity if another one is deleted while pages are read.
+And an activity that was moved to a day before `history_start` is outside of every check.
 
 ## Does a file belong to its activity?
 
@@ -144,12 +158,14 @@ sport it was.
 
 | Problem | What happens |
 |---|---|
-| Lost connection, timeout, 429, 502, 503, 504 | Tried again in this execution. Then 15 minutes later, and each time four times as long, up to a day. After 5 tries it has failed. The count goes on when a new day begins, and then only that new day is asked for, once |
-| 400, 403, 404 | Failed at once. If a whole kind of data is refused, it is not asked for again |
+| Lost connection, timeout, 429, 502, 503, 504 | Tried again in this execution. Then 15 minutes later, and each time four times as long, up to a day. After 5 tries it has failed, also if a part of its pages was saved. The count goes on when a new day begins, and then only that new day is asked for, once |
+| 400, 403, 404 | Failed at once, and not repeated. The others of the same kind go on. After three in a row, this kind is left alone until the next execution |
+| 403 for the latest days | Garmin does not allow this kind of data. It is not asked for again until the owner uses `--retry`, and it is shown |
+| Garmin access is off or not set up | The execution fails. No item is to blame, and everything stays in its place |
 | An answer that cannot be read | Waits for the owner |
 | Three failures in a row | The execution ends |
 | The database or a definition is broken | The execution ends |
-| Interpretation fails | The last good one stays in use and is marked as outdated. The answer is stored, so repairing it needs no request |
+| Interpretation fails, or the newest answer cannot be used | The last good one stays in use and counts as out of date. The answer is stored, so repairing it needs no request |
 | Decoder not installed | Files wait. Everything else goes on |
 
 **A killed process** leaves ownership for up to 180 seconds, because its last request may still arrive. Then the next execution
@@ -166,7 +182,7 @@ Optional: the path of a JSON file in `SUPERSET_SYNC_SETTINGS_FILE`, outside the 
 ```
 
 All names, defaults and allowed ranges are in [settings.R](../../backend/R/sync/settings.R). **No setting can raise a limit on
-requests, attempts or time.** How many days are read again can be chosen. An unknown name or a wrong value stops everything with a message that does not repeat the value.
+requests, attempts or time.** How many days are read again can be chosen. An unknown name, a wrong value, or times that leave no room for one file stop everything with a message that does not repeat the value.
 
 ## What is kept about it
 
@@ -179,7 +195,7 @@ The state is also in **Settings** and at `GET /api/v1/sync/status`. Both only re
 ## Limitations
 
 - Nothing here was tested with Garmin's real answers.
-- Garmin's list of activities has pages but no snapshot. If an activity is added while pages are read, one can be missed. The
-  next lookback or check finds it.
+- Garmin's list of activities has pages but no snapshot. If an activity is added or deleted while pages are read, one can be
+  missed. The next lookback or check finds it.
 - An activity without an original file at Garmin is asked for again after 180 days.
 - On a computer where two copies of the database file exist, each copy has its own ownership and limits. **Use one.**
