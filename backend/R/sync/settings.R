@@ -33,7 +33,7 @@ SYNC_LIMITS <- list(
   absence_checks = c(3, 3, 100),
   # Attempts for one item over several executions, and the first wait. Each next wait is four
   # times as long, up to a day.
-  recovery_attempts = c(5, 1, 10), recovery_wait = c(900, 900, 86400)
+  recovery_attempts = c(5, 1, 5), recovery_wait = c(900, 900, 86400)
 )
 
 # Shares of the data requests, during and after the backfill of history.

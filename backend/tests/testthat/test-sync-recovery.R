@@ -101,11 +101,16 @@ test_that("G8.11 and G8.12 a problem of the installation stops the execution, an
   expect_equal(s$provider$count("daily_summary"), 1)
   expect_equal(count_rows(s, "raw_records"), 0)
   expect_false(any(sql(s, "SELECT completed_at IS NOT NULL AS done FROM sync_coverage")$done == 1))
-  for (i in 1:8) {
+  # Five attempts with growing waits, also when a new day begins in between. Then it has failed,
+  # and only the days that are new are asked for, once each.
+  asked <- vapply(1:20, function(i) {
     s$time$pass(6 * 3600)
     s$run("incremental", domains = "daily")
-  }
-  expect_lte(s$provider$count("daily_summary"), 2 * s$settings$recovery_attempts %||% 10)
+    s$provider$count("daily_summary")
+  }, 1)
+  expect_equal(asked[1:8], c(2, 3, 4, 4, 4, 5, 5, 6))
+  expect_equal(diff(asked[seq(8, 20, by = 4)]), rep(1, 3))
+  expect_equal(sync_state(s)$work$failed, 1)
   expect_no_match(paste(unlist(work_table(s)), collapse = " "), "PRIVATE-MARKER")
   # Repaired, the owner tries again.
   run_sql(s, "DROP TRIGGER broken")

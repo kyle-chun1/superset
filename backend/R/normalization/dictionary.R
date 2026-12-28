@@ -47,15 +47,16 @@ usable_metrics <- function(dictionary, domain) {
 
 # Lets other tables refer to a metric. Existing rows are kept.
 register_metrics <- function(con, dictionary) {
-  for (domain in dictionary$domains) {
-    for (metric in domain$metrics) {
-      db_execute(
-        con, "INSERT INTO meta_metrics (metric_key, domain, since) VALUES (?, ?, ?)
-              ON CONFLICT (metric_key) DO NOTHING",
-        metric$metric, domain$domain, dictionary$version
-      )
-    }
-  }
+  metrics <- lapply(dictionary$domains, function(domain) {
+    lapply(domain$metrics, function(metric) c(metric$metric, domain$domain))
+  })
+  # One statement, because this is done before every interpretation.
+  db_execute(
+    con, "INSERT INTO meta_metrics (metric_key, domain, since)
+            SELECT value ->> 0, value ->> 1, ? FROM json_each(?) WHERE true ORDER BY key
+          ON CONFLICT (metric_key) DO NOTHING",
+    dictionary$version, as.character(jsonlite::toJSON(unlist(unname(metrics), recursive = FALSE)))
+  )
 }
 
 # ---- Documentation ----------------------------------------------------------------

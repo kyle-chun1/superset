@@ -79,19 +79,30 @@ plan_incremental <- function(sync, operation) {
   ingest_transaction(con, function() {
     # The window of an earlier day is part of the new one.
     old <- db_query(
-      con, "SELECT work_id FROM sync_work
+      con, "SELECT work_id, attempts, eligible_at, reason FROM sync_work
             WHERE source_id = ? AND operation = ? AND kind = 'window' AND workload = 'incremental'
               AND state IN ('pending', 'failed', 'review') AND window_end >= ?
               AND NOT (window_start = ? AND window_end = ?)",
       sync$source_id, operation, start, start, sync$today
-    )$work_id
-    for (work_id in old) {
+    )
+    for (work_id in old$work_id) {
       db_execute(
         con, "UPDATE sync_work SET state = 'cancelled', reason = 'replaced', updated_at = ?
               WHERE work_id = ?", utc_text(sync$clock$now()), work_id
       )
     }
-    add_window(sync, operation, c(start, sync$today), "incremental")
+    work_id <- add_window(sync, operation, c(start, sync$today), "incremental")
+    # A new day is no reason to forget the failures and to begin with five attempts again. What
+    # has failed for good gets one attempt for each new day.
+    tried <- old[which.max(old$attempts), ]
+    if (nrow(tried) == 1 && tried$attempts > 0) {
+      db_execute(
+        con, "UPDATE sync_work SET attempts = ?, eligible_at = ?, reason = ?
+              WHERE work_id = ? AND state = 'pending' AND attempts = 0",
+        min(tried$attempts, sync$settings$recovery_attempts - 1), tried$eligible_at, tried$reason,
+        work_id
+      )
+    }
   })
 }
 
