@@ -174,8 +174,8 @@ The keys used are in [identity and revisions](../database/identity-and-revisions
 
 One small list of two activities was read to its end. That does not show the largest page, reading
 many pages, load, uploads or deletions during a read, how long history is kept, or the real rate
-limits. Records from about seven months earlier were returned. These questions belong to M2.5, and
-the limits of the check stay as they are.
+limits. Records from about seven months earlier were returned. [Synchronization](synchronization.md) was built to be safe without
+the answers. They can only come from the first careful import in M2.6, and the limits of the check stay as they are.
 
 ## Original files and FIT
 

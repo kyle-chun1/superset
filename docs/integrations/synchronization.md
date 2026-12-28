@@ -1,0 +1,185 @@
+# Synchronization
+
+**Status: built, and tested with synthetic data only.** Reading from Garmin is **switched off in the code** until the owner
+approves the first real import, which is M2.6. No schedule exists. Why it is built this way is in
+[decision 10](../decisions/0010-synchronization.md).
+
+## What one execution does
+
+One process, one item at a time, one request at a time.
+
+1. **Take ownership** of the database, or stop if somebody else has it.
+2. **Clean up** after an execution that ended without a trace.
+3. **Plan** the recent days, a part of the history, and a part of what was read long ago.
+4. **Work** through the queue. Each answer is saved together with everything that follows from it.
+5. **Stop** when nothing is left, or at a limit. The next execution goes on at the same place.
+
+| Kind of work | What it does | Requests |
+|---|---|---|
+| `window` | Reads a range of days of one kind of data | 1, or 1 for each page of activities |
+| `detail` | Reads one activity | 1 |
+| `recording` | Reads and decodes one original file | 1 |
+| `interpret` | Turns stored answers into observations | 0 |
+
+Data is saved by the [functions that existed before](../database/operations-and-recovery.md). There is no second way in.
+
+## Using it
+
+From `backend/`, after `make db-init`:
+
+| Command | Effect |
+|---|---|
+| `Rscript garmin_sync.R --status` | Prints what has been read, what waits and what needs attention |
+| `Rscript garmin_sync.R --revalidate` | Interprets what is stored again. Contacts nobody |
+| `Rscript garmin_sync.R --cancel` | Asks a running synchronization to stop. What it has saved stays |
+| `Rscript garmin_sync.R --live …` | **Refused until M2.6** |
+
+`--live` will take `--incremental`, `--backfill` or `--reconcile` for one part of the work, `--only` for some kinds of data,
+`--activities FILE` for single activities from a private list, and `--retry` for what has failed. **None of them changes a
+limit, a wait or a check.** A scheduler would later use the same command.
+
+Exit status: 0 done, 2 stopped at a limit or by the owner, 1 refused or failed.
+
+## Limits
+
+These are Superset's own ceilings. **Garmin documents none**, and nothing here is a statement about what Garmin allows.
+
+| Attempts | One execution | Any 60 minutes | Any 24 hours |
+|---|---:|---:|---:|
+| All together | 100 | 150 | 500 |
+| Original files, included above | 20 | 30 | 100 |
+| Access tokens, included above | 2 | 4 | 8 |
+
+**Every physical attempt is counted before it is sent**, also repeated ones and those without an answer. If the process dies
+in between, the attempt stays counted.
+
+| | JSON | Original file | Access token |
+|---|---|---|---|
+| Wait between two attempts | 1 s | 3 s | 10 s |
+| Attempts for one read | 3 | 2 | 1 |
+| Deadline | 30 s | 120 s, then 60 s for decoding | 30 s |
+
+- Between two attempts of different kinds, the longer wait applies.
+- Waits before another try: 2 s, then twice as long each time, up to 60 s, plus up to half of that at random. Never above 60 s.
+- A time that Garmin asks for with `Retry-After` is respected, up to 30 days. Without a usable one, a rate limit means
+  15 minutes without any request. This holds for every kind of request and across executions.
+- An execution takes at most 10 minutes, and 30 with `--backfill`. In the last 30 seconds nothing new begins.
+- A refused key stops everything until the owner uses `--retry`.
+
+**8 tokens in 24 hours mean at most 8 executions with requests a day**, because a token is never stored.
+
+### If the clock is wrong
+
+Limits use the time since the computer started, so setting the clock back or forward releases nothing. **One case cannot be
+noticed:** the clock is changed while the computer is off. Then an attempt that seems to lie in the future counts as made now.
+
+## Which days
+
+| Data | Read again each time | Checked again after | Longest range |
+|---|---:|---:|---:|
+| Activities | 14 days | 30 days | 90 days |
+| Daily health | 7 | 30 | 365 |
+| Sleep | 7 | 30 | 31 |
+| HRV | 7 | 30 | 28 |
+| Weight | 14 | 30 | 364 |
+| Details of an activity | If the list has changed | 90 | - |
+| Original file | If time, distance or laps have changed | 180 | - |
+
+- **History** goes back to `history_start`, from new to old. Empty ranges do not end the search. Without this setting only gaps
+  after the first day that was read are filled.
+- **Shares** of the requests: 70 % recent, 20 % history, 10 % checks. After the history is complete, 70 % and 30 %. A share that
+  is not needed goes to the others. The shares are counted over 24 hours, so they also hold with small budgets.
+- Work that an earlier execution left over comes first in its share. So nothing waits forever.
+- The numbers for checks are targets. What is overdue is shown.
+
+### Complete, empty, partial, failed
+
+For each day and kind of data the database knows how the last read ended. **A day without a row was never asked for.**
+
+| State | Meaning |
+|---|---|
+| Complete | The range was read to its end, and for activities an empty page has proved the end |
+| Empty | Complete, and Garmin sent nothing for this day |
+| Partial | Some pages were saved |
+| Failed | The last attempt failed. If the day was complete before, it stays complete |
+
+A range with more than 200 activities is divided in halves. **A single day that is still too much stays incomplete** and is shown.
+
+These are different things and are never mixed: the day was read, the answer is stored, it was interpreted, a recording is
+in use.
+
+### Records that disappear
+
+If a complete check does not have a record that is stored, this is noted. **Nothing is ever deleted because of it.** After three
+checks, each at least 30 days apart, the record is shown to the owner. If it comes back, the count ends and its history stays.
+
+## Does a file belong to its activity?
+
+Garmin's identifier says so. **The file must also not contradict the activity** in when it started, how long it took and which
+sport it was.
+
+| | Agrees | Needs a look | Contradicts |
+|---|---|---|---|
+| Start | Up to 5 s | Up to 60 s | More |
+| Elapsed time | Up to 5 s or 1 % | Up to 30 s or 5 % | More |
+| Sport | Listed as the same or a broader kind | - | Listed as another |
+
+| Result | When | Used? |
+|---|---|---|
+| `verified` | Start, elapsed time and sport agree | Yes |
+| `partially_verified` | Start or elapsed time agrees, and nothing contradicts | Yes |
+| `review_required` | Something needs a look, or no time can be compared | No |
+| `conflict` | Something contradicts | No, quarantined |
+| `unsupported` | Several sports in one file | No |
+
+- The limits and the list of sports are in [one definition file with a version](../../backend/definitions/recording-identity/1/garmin.json).
+- **Most real files will be `partially_verified`**, because the sport of a session is not an approved field and is not stored.
+- A file that is not used stays stored. If an earlier one is in use, that one stays in use and is marked as outdated.
+- To settle a conflict, the detail is read once more, then the file once more. After that it waits for something new.
+- If the owner shortens an activity in Garmin Connect, its file no longer agrees and is quarantined. **Nothing overrides this
+  yet.** That is a decision for M2.6.
+- Only results and differences are stored as evidence, and no time, place or name.
+
+## When something fails
+
+| Problem | What happens |
+|---|---|
+| Lost connection, timeout, 429, 502, 503, 504 | Tried again in this execution. Then 15 minutes later, and each time four times as long, up to a day. After 5 tries it has failed. The count goes on when a new day begins, and then only that new day is asked for, once |
+| 400, 403, 404 | Failed at once. If a whole kind of data is refused, it is not asked for again |
+| An answer that cannot be read | Waits for the owner |
+| Three failures in a row | The execution ends |
+| The database or a definition is broken | The execution ends |
+| Interpretation fails | The last good one stays in use and is marked as outdated. The answer is stored, so repairing it needs no request |
+| Decoder not installed | Files wait. Everything else goes on |
+
+**A killed process** leaves ownership for up to 180 seconds, because its last request may still arrive. Then the next execution
+takes over, puts back what was open, and removes leftover files from its own private folders only.
+
+An owner that was replaced, or that slept too long, can neither request nor save: every transaction checks this first.
+
+## Settings
+
+Optional: the path of a JSON file in `SUPERSET_SYNC_SETTINGS_FILE`, outside the repository.
+
+```json
+{"history_start": "2020-01-01", "run_requests": 50}
+```
+
+All names, defaults and allowed ranges are in [settings.R](../../backend/R/sync/settings.R). **No setting can raise a limit on
+requests, attempts or time.** How many days are read again can be chosen. An unknown name or a wrong value stops everything with a message that does not repeat the value.
+
+## What is kept about it
+
+Requests, executions and finished items for 30 days. Coverage, open items, checks of recordings and noted absences for good.
+There are no addresses, headers, bodies, tokens or messages in any of it. See
+[privacy](../database/privacy-and-retention.md).
+
+The state is also in **Settings** and at `GET /api/v1/sync/status`. Both only read the database.
+
+## Limitations
+
+- Nothing here was tested with Garmin's real answers.
+- Garmin's list of activities has pages but no snapshot. If an activity is added while pages are read, one can be missed. The
+  next lookback or check finds it.
+- An activity without an original file at Garmin is asked for again after 180 days.
+- On a computer where two copies of the database file exist, each copy has its own ownership and limits. **Use one.**

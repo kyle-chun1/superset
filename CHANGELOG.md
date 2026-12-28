@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### M2.5 Synchronization
+
+Tested with synthetic data only. **Reading from Garmin is refused in the code until M2.6**, and nothing runs by itself.
+
+- Migration 0005: a queue, request counts, coverage by day, executions, noted absences and results of file checks.
+- One execution reads recent days, history and old data in fixed shares, one request at a time, within limits for each execution,
+  hour and day. It continues where the last one stopped, also after a crash.
+- A file is used only if it does not contradict its activity in start, elapsed time and sport.
+- A record that disappears at Garmin is noted and never deleted.
+- `backend/garmin_sync.R` shows the state, interprets stored data again and stops a run.
+- `GET /api/v1/sync/status`, and a panel in Settings.
+- Requests to Garmin ignore proxy settings of the environment.
+- Settings for all limits in an optional file. No setting can raise a limit.
+
 ### M2.4c Samples and laps
 
 Storage is tested with synthetic files only. No real recording is stored, and no command imports one yet.

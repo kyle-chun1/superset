@@ -331,7 +331,8 @@ suppression is checked before both steps.
 |---|---|
 | Authorized observations, revisions, versions, provenance | Indefinitely, until the owner deletes them |
 | Batches and retrievals | Same. They are provenance and not logs |
-| Operational logs | 30 days |
+| Operational logs, and the requests, executions and finished items of synchronization | 30 days |
+| Which days were read, open items, noted absences, results of file checks | Indefinitely. They hold dates, identifiers and fixed codes, and **no measurement, address, header, token or message** |
 | Backups | 90 days, rolling |
 | Original files, unfiltered answers | Never beyond processing |
 

@@ -1,6 +1,6 @@
 # Schema
 
-The design approved in M2.1. **Tables marked M2.2 to M2.4 [below](#table-properties) are built**, and the migrations in
+The design approved in M2.1. **Tables marked M2.2 to M2.5 [below](#table-properties) are built**, and the migrations in
 `backend/migrations/` are the authority for them. The others are design only. The entry point is the
 [data model](../data-model.md), and the reasons are in [decision 8](../decisions/0008-database-architecture.md).
 
@@ -18,6 +18,9 @@ The SQL is illustrative. It was run once in an in-memory database to check that 
 | `core_activity_laps`: `duration_s`, `end_offset_ms` | `elapsed_s` and `timer_s`, no end | Two quantities, with and without pauses. Files hold no end. It follows from start and elapsed time |
 | `core_activity_laps` | Also `avg_speed_mps`, `elevation_loss_m` | Recorded summaries |
 | `core_activity_recordings` | Also `raw_revision_id`, `pipeline_version_id` | It names the exact blocks and rules it came from. Samples and laps belong to it |
+| `meta_sync_checkpoints` | Six `sync_` tables instead | One range for each kind of data cannot show gaps, empty or partial days, nor hold a queue, limits and ownership |
+| - | `core_recording_checks` and the view `core_recording_states` | Whether a file belongs to its activity, decided in M2.5 |
+| `meta_ingestion_batches` | Also `sync_work_id` | Which item of the queue a batch belongs to |
 | `raw_sample_blocks` | Also the kind `timer_events` and `uncompressed_bytes` | Pauses cannot be told from gaps otherwise. The size bounds unpacking |
 
 ## Conventions
@@ -135,15 +138,7 @@ CREATE UNIQUE INDEX meta_batches_one_running
   ON meta_ingestion_batches (source_id, operation) WHERE state = 'running';
 CREATE INDEX meta_batches_history ON meta_ingestion_batches (source_id, operation, started_at);
 
-CREATE TABLE meta_sync_checkpoints (
-  source_id        INTEGER NOT NULL REFERENCES meta_sources,                  -- [P]
-  operation        TEXT NOT NULL,                                             -- [P]
-  covered_from     TEXT NOT NULL CHECK (covered_from IS date(covered_from)),  -- [P]
-  covered_through  TEXT NOT NULL CHECK (covered_through IS date(covered_through)), -- [P]
-  last_batch_id    INTEGER NOT NULL REFERENCES meta_ingestion_batches,        -- [P]
-  PRIMARY KEY (source_id, operation),
-  CHECK (covered_from <= covered_through)
-) STRICT, WITHOUT ROWID;
+-- meta_sync_checkpoints: replaced in M2.5 by the sync_ tables of migration 0005.
 
 CREATE TABLE meta_deletions (
   deletion_id   TEXT PRIMARY KEY CHECK (length(deletion_id) = 36),  -- [R] random UUID, also in the ledger
@@ -658,7 +653,12 @@ measurements. Every table holds private data and is never logged or exported wit
 | `meta_pipeline_versions` | One set of rules | M2.2 | None | New row | Not deleted |
 | `meta_metrics` | One metric | M2.3 | None | Retired, not removed | Not deleted |
 | `meta_ingestion_batches` | One bounded read | M2.2 | Dates | State moves forward | Kept as provenance |
-| `meta_sync_checkpoints` | One kind of data | M2.5 | Dates | Updated with committed data | With its source |
+| `sync_coordinator` | One row: ownership, clocks, pause | M2.5 | None | Updated | Never |
+| `sync_runs`, `sync_requests` | One execution, one physical attempt | M2.5 | Low | Result is added once | After 30 days |
+| `sync_work` | One thing to do | M2.5 | Identifier, dates | State moves | Finished: after 30 days |
+| `sync_coverage` | One day and kind of data | M2.5 | Dates | Updated with committed data | With its source |
+| `sync_absence_checks` | One complete check without a stored record | M2.5 | Low | Never | With its record |
+| `core_recording_checks` | One file, one version of its activity, one version of the rules | M2.5 | Differences in seconds | Never | With its revision |
 | `meta_deletions` | One request | M2.2 | Low | `completed_at` only | Owner |
 | `meta_deletion_suppressions` | One deleted item | M2.2 | Identifier or date | Never | Owner |
 | `raw_records` | One source record and operation | M2.2 | Identifier | Pointer moves | Deletion procedure |
@@ -686,10 +686,10 @@ measurements. Every table holds private data and is never logged or exported wit
 
 | Table | Rows in 10 years (estimate) | Main queries | Checked by code, beyond the constraints | Open |
 |---|---|---|---|---|
-| `meta_ingestion_batches` | 440,000 at five kinds each hour | Running, latest per kind | Allowed state changes | M2.5 sets the real frequency |
+| `meta_ingestion_batches` | 440,000 at five kinds each hour | Running, latest per kind | Allowed state changes | At most 500 requests a day |
 | `raw_records` | 20,000 | By identity | Identity agrees with the payload | Stability of Garmin's identifiers |
 | `raw_record_revisions` | 50,000, 200 MB at 4 KB each | Current, history | Hash matches the payload | How often Garmin revises |
-| `raw_retrievals` | 2 to 5 million if every hourly read overlaps a week | Last seen, batch content | | M2.5: fewer or smaller overlaps |
+| `raw_retrievals` | 2 to 5 million if every hourly read overlaps a week | Last seen, batch content | | Real frequency, once a schedule exists |
 | `raw_validations` | 50,000 per rule set | Quarantine review | Codes and paths come from fixed lists | |
 | `raw_sample_blocks` | 12,000 | One recording | Size, hash, row count, types and ranges | |
 | `core_observations`, versions, lineage | 20,000, 60,000, 100,000 | Current by identity, by source revision | At least one lineage row, or a manual source | |
@@ -721,6 +721,9 @@ other index above supports a named query:
 | `raw_validations_problems` | Quarantine review. Small, because valid rows are left out |
 | `core_lineage_revision`, `core_status_revision` | What depends on a source revision, and safe deletion |
 | `core_status_metric` | Missing-value coverage |
+| `sync_work_open` | Rule: one open item for the same thing |
+| `sync_work_next`, `sync_work_parent`, `sync_work_batch` | Next item, dependent items, items of a batch |
+| `sync_requests_time`, `_run`, `_work`, `sync_absence_batch`, `meta_batches_work`, `core_recording_checks_version` | Limits, and safe deletion |
 | `core_recordings_revision` | Safe deletion of a source revision |
 | `core_activities_date`, `core_activities_type_date` | History, recent runs |
 | Other `*_date` indexes | Ranges of dates |
@@ -728,7 +731,7 @@ other index above supports a named query:
 | `core_nutrition_food`, `core_planned_plan`, `core_links_observation` | Foreign key checks and joins |
 | `analytics_runs_model`, `analytics_runs_validity`, `analytics_inputs_version` | Results of a model, stale runs, finding runs to mark stale |
 
-Foreign keys to `meta_pipeline_versions`, and those from checkpoints and suppressions to their parents,
+Foreign keys to `meta_pipeline_versions`, and those from coverage and suppressions to their parents,
 have no index on purpose. Those parents are practically never deleted.
 
 `raw_validations_problems` is used only when the query says `outcome <> 'valid'`. With

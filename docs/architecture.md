@@ -16,8 +16,8 @@ React dashboard <─ Plumber REST API <─ analytical results <─ R statistics
 ```
 
 *Built:* the dashboard shell, the REST API, the SQLite layer, and the Garmin adapter up to
-validated records. The adapter is tested with synthetic responses, the owner has checked it against
-Garmin, and the running application does not use it yet.
+validated records, and synchronization, which fills the raw and canonical layers. The adapter is tested with synthetic responses, and the
+owner has checked it against Garmin. **Synchronization was tested with synthetic data only and refuses to contact Garmin.**
 *Planned:* everything else in the diagram. The three data layers and their rules are in the
 [data model](data-model.md#three-layers).
 
@@ -49,9 +49,11 @@ Garmin, and the running application does not use it yet.
 | `definitions/` | Versioned rules as data. A version that was used is never edited |
 | `R/analytics/` (*planned, M5*) | Statistical functions that take data and return results, with no HTTP or SQL |
 | `R/integrations/garmin/` | Garmin adapter, below |
-| `R/recordings/` | Original activity files: private folder, decoding process, the owner's check, stored blocks, samples and laps |
+| `R/recordings/` | Original activity files: private folder, decoding process, the owner's check, stored blocks, samples and laps, and whether a file belongs to its activity |
+| `R/sync/` | [Synchronization](integrations/synchronization.md), below |
 | `decoder/` | JavaScript that reads one archive and its FIT files in a restricted process ([decision 9](decisions/0009-fit-decoder.md)) |
 | `garmin_check.R` | Live check for the owner to run, with at most 7 days of history |
+| `garmin_sync.R` | Synchronization from the command line. `--live` is refused until M2.6 |
 | `garmin_fit_check.R` | Live check of one original file, for the owner to run ([guide](integrations/garmin-files.md)) |
 
 Requests open their own database connection and always close it.
@@ -78,7 +80,24 @@ settings ─> key file ─> token manager ─> transport ─> operations ─> so
 
 It has no database, server or frontend dependency. Reasons are in
 [decision 5](decisions/0005-garmin-adapter.md), and Garmin's own rules are in
-[integrations/garmin.md](integrations/garmin.md). Storage and scheduling are deferred to M2.
+[integrations/garmin.md](integrations/garmin.md).
+
+### Synchronization
+
+| File | Responsibility |
+|---|---|
+| `settings.R` | Every limit, with its default and allowed range |
+| `clock.R` | Time that does not jump when the clock is set |
+| `coordinator.R` | Ownership, heartbeat, recovery after a crash |
+| `queue.R` | The items, their states, and which comes next |
+| `requests.R` | The only way to Garmin: limits, waits, counting, retries |
+| `plan.R` | Which days and activities to read |
+| `workers.R` | Reads or interprets one item and saves the result |
+| `run.R` | One execution from start to end |
+| `status.R`, `command.R` | What is shown, and the command line |
+
+It uses the adapter, `R/persistence/`, `R/normalization/` and `R/recordings/`, and none of them knows about it.
+[Decision 10](decisions/0010-synchronization.md) has the reasons.
 
 ## Frontend
 

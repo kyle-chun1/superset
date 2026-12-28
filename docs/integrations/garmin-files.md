@@ -2,8 +2,8 @@
 
 **Status: built, and used twice by the owner**, on [three activities](../milestones/m2.4b-report.md) and then on
 [one](../milestones/m2.4-report.md#the-last-check). **Both runs are used up. Another one needs a new decision by the owner.** The check stores nothing. Why it is built this way is
-in [decision 9](../decisions/0009-fit-decoder.md). Storage is separate and [described here](../database/fit-recordings.md). No
-command connects the two yet, because the first real import belongs to M2.6.
+in [decision 9](../decisions/0009-fit-decoder.md). Storage is separate and [described here](../database/fit-recordings.md).
+[Synchronization](synchronization.md) connects the two with its own limits, and does not contact Garmin before M2.6. This page describes the check.
 
 ## What Garmin documents
 

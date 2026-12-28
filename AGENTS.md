@@ -19,9 +19,9 @@ maintainability, usability, performance, sophistication.
 
 ## Ask the owner first
 
-- Starting a milestone, or anything outside the current one. M2.4,
-  original activity files, is the latest authorized scope and is complete. No further live
-  check, no real import and no work on M2.5. See [docs/roadmap.md](docs/roadmap.md).
+- Starting a milestone, or anything outside the current one. M2.5, synchronization with synthetic
+  data, is the latest authorized scope and is complete. No further live check, no real import, no
+  schedule and no work on M2.6. See [docs/roadmap.md](docs/roadmap.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
 - Sending data to any outside service.
@@ -62,8 +62,12 @@ Decide routine implementation details yourself. Record material ones in `docs/de
 **Garmin**
 - Use only behavior found in the official sources listed in
   [docs/integrations/garmin.md](docs/integrations/garmin.md), and record its basis there.
-- Never ask for, read or use a real key, and never run `garmin_check.R` or
-  `garmin_fit_check.R` with `--live`. Only the owner does.
+- Never ask for, read or use a real key, and never run `garmin_check.R`,
+  `garmin_fit_check.R` or `garmin_sync.R` with `--live`. Only the owner does.
+- `LIVE_SYNC_AUTHORIZED` stays `FALSE` until the owner authorizes M2.6.
+- Everything synchronization asks for goes through `R/sync/requests.R`, which counts, waits and repeats.
+  Never add a second place, and never raise a limit in `R/sync/settings.R` without the owner.
+- Every transaction of synchronization checks ownership. Save through `ingest_transaction()` only.
 - Signal failures with `garmin_abort()` and fixed text. Never attach a request, response, path
   or library error.
 - Keep the destination fixed. Tests replace `send` and never the logic above it.
