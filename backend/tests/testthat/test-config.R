@@ -59,3 +59,34 @@ test_that("a .env file fills in only unset variables", {
   writeLines("PATH=/nowhere", file)
   expect_error(load_env_file(file), class = "superset_config_error")
 })
+
+test_that("the settings of synchronization come from a file, and a bad one changes nothing", {
+  load <- function(value) load_sync_config(c(SUPERSET_SYNC_SETTINGS_FILE = value))
+  path <- tempfile("PRIVATE-MARKER", fileext = ".json")
+  on.exit(unlink(path))
+  approved <- list(settings = sync_settings(), problem = NULL)
+  expect_equal(load_sync_config(character()), approved)
+  expect_equal(load(""), approved)
+
+  writeLines('{"history_start": "2020-01-01", "run_requests": 50}', path)
+  expect_equal(load(path)$settings[c("history_start", "run_requests", "day_requests")],
+               list(history_start = "2020-01-01", run_requests = 50, day_requests = 500))
+  expect_null(load(path)$problem)
+
+  # Each falls back to the approved limits and says why, without the value or the path.
+  bad <- c(
+    '{"run_requests": 101}', '{"run_requests": "PRIVATE-MARKER"}', '{"PRIVATE-MARKER": 1}',
+    '{"history_start": "2020-02-30"}', '{"run_requests": 1.5}', '{"day_requests": 10}',
+    '{"run_requests": 5, "run_requests": 6}', "[1]", "5", "PRIVATE-MARKER", "", "{"
+  )
+  for (text in bad) {
+    writeLines(text, path)
+    expect_equal(load(path)$settings, approved$settings, info = text)
+    expect_type(load(path)$problem, "character")
+    expect_no_match(load(path)$problem, "PRIVATE-MARKER")
+  }
+  for (value in c("relative.json", file.path(tempdir(), "PRIVATE-MARKER-missing"), tempdir())) {
+    expect_equal(load(value)$settings, approved$settings)
+    expect_no_match(load(value)$problem, "PRIVATE-MARKER")
+  }
+})
