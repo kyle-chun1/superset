@@ -9,6 +9,7 @@ INGEST_ERRORS <- list(
   definition_changed = "A definition that was already used has changed. Add a new version.",
   unsupported_value = "A value cannot be written without loss.",
   recording_invalid = "The decoder returned something that is not allowed.",
+  payload_damaged = "A stored record does not match its hash.",
   block_damaged = "A stored block is damaged or has an unknown format.",
   stale_input = "The source records kept changing. Nothing was saved.",
   batch_not_running = "The batch is not running.",

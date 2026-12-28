@@ -72,7 +72,8 @@ normalize_observation <- function(con, rules, entity) {
 
 # For each operation, the newest revision that arrived in order and is not
 # quarantined under these rules. A bad new revision therefore leaves the last good one
-# in use.
+# in use. One without a result is damaged. It counts, so that reading it fails and nothing older
+# takes its place.
 usable_revisions <- function(con, rules, entity) {
   db_query(
     con, "SELECT operation, raw_revision_id, raw_validation_id FROM (
@@ -80,21 +81,26 @@ usable_revisions <- function(con, rules, entity) {
              row_number() OVER (PARTITION BY r.raw_record_id ORDER BY v.revision_number DESC) AS n
       FROM raw_records r
       JOIN raw_record_revisions v USING (raw_record_id)
-      JOIN raw_validations a USING (raw_revision_id)
-      JOIN meta_pipeline_versions p ON p.pipeline_version_id = a.pipeline_version_id
+      LEFT JOIN raw_validations a ON a.raw_revision_id = v.raw_revision_id
+        AND a.pipeline_version_id IN
+          (SELECT pipeline_version_id FROM meta_pipeline_versions WHERE validation = ?)
       WHERE r.source_id = ? AND r.domain = ? AND r.identity_key = ?
-        AND v.arrival = 'in_order' AND p.validation = ? AND a.outcome <> 'quarantined')
+        AND r.operation <> 'original_file' AND v.arrival = 'in_order'
+        AND a.outcome IS NOT 'quarantined')
     WHERE n = 1 ORDER BY operation",
-    entity$source_id, entity$domain, entity$identity_key, rules$versions$validation
+    rules$versions$validation, entity$source_id, entity$domain, entity$identity_key
   )
 }
 
 read_sources <- function(con, inputs) {
   sources <- lapply(seq_len(nrow(inputs)), function(row) {
     revision_id <- inputs$raw_revision_id[row]
+    payload <- parse_source_json(stored_payload(con, revision_id))
+    # Not damaged, so it was saved in between under other rules.
+    if (is.na(inputs$raw_validation_id[row])) ingest_abort("stale_input")
     list(
       revision_id = revision_id,
-      payload = parse_source_json(stored_payload(con, revision_id)),
+      payload = payload,
       issues = db_query(con, "
         SELECT field_path AS path, issue_code AS code FROM raw_validation_issues
         WHERE raw_validation_id = ?", inputs$raw_validation_id[row])
@@ -148,7 +154,8 @@ save_interpretation <- function(con, rules, entity, inputs, result) {
   if (nrow(current) == 0) "created" else "changed"
 }
 
-# Would the new rules give the new result from the old revisions alone?
+# Would the new rules give the new result from the old revisions alone? If one of them is damaged,
+# that cannot be shown.
 rules_explain_change <- function(con, rules, entity, current, snapshot) {
   inputs <- db_query(
     con, "SELECT r.operation, l.raw_revision_id, a.raw_validation_id
@@ -161,6 +168,9 @@ rules_explain_change <- function(con, rules, entity, current, snapshot) {
           ORDER BY r.operation",
     current$observation_version_id, rules$versions$validation
   )
+  if (!all(vapply(inputs$raw_revision_id, function(id) payload_intact(con, id), TRUE))) {
+    return(FALSE)
+  }
   result <- interpret(
     entity$domain, entity$identity_key, read_sources(con, inputs), rules$dictionary
   )

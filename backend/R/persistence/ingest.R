@@ -91,8 +91,9 @@ save_record <- function(con, rules, pipeline, batch, record, retrieved_at) {
     WHERE raw_record_id = ? ORDER BY v.revision_number DESC", raw_record_id)
   current <- revisions[revisions$is_current == 1, ]
   # Superset's own order of reading decides. A page that was read earlier but
-  # saved later adds history and never becomes current.
-  late <- nrow(current) == 1 && retrieved_at < current$last_seen_at
+  # saved later adds history and never becomes current. Synchronization saves each answer before
+  # it asks for the next, so its order is certain, also if the clock was ahead before.
+  late <- nrow(current) == 1 && is.na(batch$sync_work_id) && retrieved_at < current$last_seen_at
 
   revision_id <- same_content(con, rules, if (late) revisions else current, record)
   is_new <- is.null(revision_id)
@@ -160,7 +161,8 @@ raw_record_for <- function(con, source_id, operation, domain, identity_key) {
 
 # The newest revision with the same payload and the same problems found by the
 # filter, or NULL. The problems count, because a dropped value leaves the same
-# payload as an absent one. Hashes are only compared within one serialization.
+# payload as an absent one. Hashes are only compared within one serialization. A revision that
+# was damaged does not count: the content is saved again, and the damaged one stays as it is.
 same_content <- function(con, rules, revisions, record) {
   for (row in seq_len(nrow(revisions))) {
     revision <- revisions[row, ]
@@ -168,7 +170,8 @@ same_content <- function(con, rules, revisions, record) {
       revision$serialization == rules$versions$serialization
     if (same && (revision$privacy_policy != rules$versions$privacy_policy ||
                    issue_text(filter_issues(con, revision$raw_revision_id)) ==
-                     issue_text(record$issues))) {
+                     issue_text(record$issues)) &&
+          payload_intact(con, revision$raw_revision_id)) {
       return(revision$raw_revision_id)
     }
   }
@@ -184,6 +187,11 @@ change_cause <- function(con, rules, operation, current, record) {
   }
   same_rules <- current$privacy_policy == rules$versions$privacy_policy &&
     current$serialization == rules$versions$serialization
+  # Between different hashes under the same rules, the content is not needed to see a change.
+  if ((!same_rules || current$payload_sha256 == record$sha256) &&
+        !payload_intact(con, current$raw_revision_id)) {
+    return("undetermined")
+  }
   if (operation == RECORDING_OPERATION) {
     return(if (same_rules && decoded_with(con, rules, current)) "provider" else "undetermined")
   }
@@ -220,10 +228,23 @@ decoded_with <- function(con, rules, current) {
   )) > 0
 }
 
+# The text of a revision, exactly as it was saved. Everything that interprets stored records reads
+# them here. The hash shows damage, but not a change by somebody who also changes the hash.
 stored_payload <- function(con, revision_id) {
-  db_query(
-    con, "SELECT payload FROM raw_record_revisions WHERE raw_revision_id = ?", revision_id
-  )$payload
+  row <- db_query(
+    con, "SELECT payload, payload_sha256 FROM raw_record_revisions WHERE raw_revision_id = ?",
+    revision_id
+  )
+  if (nrow(row) != 1 || !identical(sha256_text(row$payload), row$payload_sha256)) {
+    ingest_abort("payload_damaged")
+  }
+  row$payload
+}
+
+payload_intact <- function(con, revision_id) {
+  tryCatch(
+    is.character(stored_payload(con, revision_id)), ingest_payload_damaged = function(e) FALSE
+  )
 }
 
 # ---- Validation -----------------------------------------------------------------
@@ -243,7 +264,7 @@ validate_revision <- function(con, rules, pipeline, revision_id, carried) {
     return(known$outcome[1])
   }
   revision <- db_query(con, "
-    SELECT v.payload, v.source_updated_at_utc, r.operation,
+    SELECT v.source_updated_at_utc, r.operation,
       (SELECT e.source_updated_at_utc FROM raw_record_revisions e
        WHERE e.raw_record_id = v.raw_record_id AND e.arrival = 'in_order'
          AND v.arrival = 'in_order'
@@ -252,7 +273,7 @@ validate_revision <- function(con, rules, pipeline, revision_id, carried) {
     FROM raw_record_revisions v JOIN raw_records r USING (raw_record_id)
     WHERE v.raw_revision_id = ? ", revision_id)
   result <- rules$validate(
-    parse_source_json(revision$payload), revision$operation, carried,
+    parse_source_json(stored_payload(con, revision_id)), revision$operation, carried,
     revision$source_updated_at_utc, revision$previous_update
   )
   validation_id <- db_query(
@@ -280,7 +301,8 @@ filter_issues <- function(con, revision_id) {
 }
 
 # Apply new validation rules to everything already stored, or to one entity. Returns
-# how many revisions were checked. It can be repeated, and continues where it stopped.
+# how many revisions were checked. It can be repeated, and continues where it stopped. A damaged
+# revision gets no result, and usable_revisions() deals with it.
 revalidate_revisions <- function(con, rules, entity = NULL) {
   waiting <- "
     SELECT v.raw_revision_id AS id FROM raw_record_revisions v JOIN raw_records r
@@ -297,12 +319,16 @@ revalidate_revisions <- function(con, rules, entity = NULL) {
       validation, entity$source_id, entity$domain, entity$identity_key
     )$id
   }
-  for (revision_id in waiting) {
+  checked <- vapply(waiting, function(revision_id) {
     ingest_transaction(con, function() {
-      validate_revision(
-        con, rules, pipeline_version_id(con, rules), revision_id, filter_issues(con, revision_id)
-      )
+      intact <- payload_intact(con, revision_id)
+      if (intact) {
+        validate_revision(
+          con, rules, pipeline_version_id(con, rules), revision_id, filter_issues(con, revision_id)
+        )
+      }
+      intact
     })
-  }
-  length(waiting)
+  }, TRUE)
+  sum(checked)
 }

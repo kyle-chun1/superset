@@ -264,22 +264,30 @@ save_absences <- function(sync, work) {
   if (!identical(batches, sync$batch_id) || nrow(unclear) > 0) {
     return(invisible())
   }
-  db_execute(
-    con, "INSERT INTO sync_absence_checks (raw_record_id, batch_id, checked_at)
-      SELECT r.raw_record_id, ?1, ?2
+  absent <- db_query(
+    con, "SELECT r.raw_record_id, r.current_revision_id
       FROM raw_records r JOIN raw_record_revisions v ON v.raw_revision_id = r.current_revision_id
-      WHERE r.source_id = ?3 AND r.operation = ?4 AND r.identity_key NOT LIKE 'unresolved:%'
-        AND substr(json_extract(v.payload, ?5), 1, 10) BETWEEN ?6 AND ?7
+      WHERE r.source_id = ?2 AND r.operation = ?3 AND r.identity_key NOT LIKE 'unresolved:%'
+        AND CASE WHEN json_valid(v.payload)
+              THEN substr(json_extract(v.payload, ?4), 1, 10) BETWEEN ?5 AND ?6 END
         AND NOT EXISTS (SELECT 1 FROM raw_retrievals t
                           JOIN raw_record_revisions s USING (raw_revision_id)
                         WHERE s.raw_record_id = r.raw_record_id AND t.batch_id = ?1)
         AND NOT EXISTS (SELECT 1 FROM meta_deletion_suppressions d
                         WHERE d.source_id = r.source_id AND d.domain = r.domain
-                          AND d.identity_key = r.identity_key)
-      ON CONFLICT DO NOTHING",
-    sync$batch_id, utc_text(sync$clock$now()), sync$source_id, work$operation,
-    DAY_PATHS[[work$operation]], work$window_start, work$window_end
+                          AND d.identity_key = r.identity_key)",
+    sync$batch_id, sync$source_id, work$operation, DAY_PATHS[[work$operation]], work$window_start,
+    work$window_end
   )
+  for (row in seq_len(nrow(absent))) {
+    # The date of a damaged record says nothing.
+    if (!payload_intact(con, absent$current_revision_id[row])) next
+    db_execute(
+      con, "INSERT INTO sync_absence_checks (raw_record_id, batch_id, checked_at)
+            VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+      absent$raw_record_id[row], sync$batch_id, utc_text(sync$clock$now())
+    )
+  }
 }
 
 # ---- What follows from an activity ---------------------------------------------------------
@@ -340,23 +348,27 @@ entered_by_hand <- function(sync, identity_key) {
   )) > 0
 }
 
-# Compared with the revision before, unless this one is an older state that arrived late.
+# Compared with the revision before, unless this one is an older state that arrived late. If the
+# one before is damaged and this one has other content, that is reason enough to look.
 recording_may_differ <- function(con, operation, revision_id) {
-  payloads <- db_query(
-    con, "SELECT v.payload FROM raw_record_revisions n JOIN raw_record_revisions v
-            USING (raw_record_id)
+  compared <- db_query(
+    con, "SELECT v.raw_revision_id AS id, v.payload_sha256 AS hash
+          FROM raw_record_revisions n JOIN raw_record_revisions v USING (raw_record_id)
           WHERE n.raw_revision_id = ? AND n.arrival = 'in_order' AND v.arrival = 'in_order'
             AND v.revision_number <= n.revision_number
           ORDER BY v.revision_number DESC LIMIT 2", revision_id
-  )$payload
-  if (length(payloads) < 2) {
+  )
+  if (length(unique(compared$hash)) < 2) {
     return(FALSE)
   }
+  if (!payload_intact(con, compared$id[2])) {
+    return(TRUE)
+  }
   fields <- paste0("json_extract(?, '", RECORDING_FIELDS[[operation]], "')")
-  values <- lapply(payloads, function(payload) {
+  values <- lapply(compared$id, function(id) {
     do.call(db_query, c(
       list(con, paste("SELECT", paste(fields, collapse = ", "))),
-      rep(list(payload), length(fields))
+      rep(list(stored_payload(con, id)), length(fields))
     ))
   })
   !identical(unname(as.list(values[[1]])), unname(as.list(values[[2]])))

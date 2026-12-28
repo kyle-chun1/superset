@@ -80,7 +80,7 @@ the detail form and may not move for every change, so it is kept as evidence and
 
 | Case | Rule |
 |---|---|
-| Read earlier but saved later than the current revision, for example after a slow batch | Marked `late`. It never becomes current. If it equals an existing revision, only a retrieval is added |
+| Read earlier but saved later than the current revision, for example after a slow batch | Marked `late`, except by synchronization, which saves each answer before it asks for the next. It never becomes current. If it equals an existing revision, only a retrieval is added |
 | A newer read has an older provider update time | Becomes current and gets the issue `provider_time_regressed` |
 | A complete read no longer has the record | Nothing is deleted. "Last seen" shows it. See [deletion](privacy-and-retention.md#deletion) |
 
@@ -131,6 +131,19 @@ A new version of the serializer never rewrites old rows. Hashes are compared onl
 
 SHA-256 of the serialized bytes, **after** privacy filtering. The stored text gives the same bytes, so the hash
 can be checked at any time. `openssl` provides it, declared as a direct dependency. R 4.4 has no SHA-256 of its own.
+
+**It is checked whenever a stored payload is interpreted**, by `stored_payload()`, the only function that reads one for that. SQLite's own
+`integrity_check` does not notice a changed text in a well-formed file. If the text and the hash differ:
+
+- The observation is not interpreted (`payload_damaged`). Its last good interpretation stays in use and counts as out of date, and an older revision
+  never takes the place of the damaged one. Other observations go on.
+- Neither the text nor the hash is ever adjusted. The next read of the same record adds a revision, **also if the content is the same as
+  before**, and that one is used. The damaged one stays as evidence.
+- Its cause is `undetermined` if the damage makes it impossible to know what changed.
+- A damaged record is no evidence that it has disappeared at Garmin, and the messages never contain content.
+
+Limits: the hash is stored beside the text, so it shows damage and careless edits, not somebody who changes both. Damage is found when a
+record is interpreted. A revision that nothing uses any more is not looked at, and neither are columns other than the payload.
 
 A hash detects change and damage. It is not encryption and gives no privacy: someone can guess a value and
 compare. Nothing unfiltered is ever hashed for storage.
@@ -226,7 +239,7 @@ and says which paths mean the same.
 | Invalid record becomes readable | New validation row, then normalization |
 | Allowlist becomes wider | Old revisions stay without the new field. Only another read can add it |
 | Allowlist becomes narrower | See [removing a field](privacy-and-retention.md#removing-a-field) |
-| Normalization fails | The last good interpretation stays in use and is shown as outdated. Repairing it needs no request |
+| Normalization fails | The last good interpretation stays in use and is shown as outdated. Repairing it needs no request, unless the stored record is [damaged](#hashing) |
 | Identity conflict resolved | The record gets its real key, and its observation a new version |
 
 Domain tables hold the current values. `core_observation_versions` keeps a full snapshot of each
@@ -235,8 +248,8 @@ inputs can be read exactly as they were, without running old code.
 
 For samples, the snapshot holds the hash and count of the sample block, which stays in the raw layer.
 
-The current rows and the latest snapshot must agree. They are written in one transaction, and an integrity
-check compares them.
+The current rows and the latest snapshot must agree. They are written in one transaction. The tests compare them after each scenario. The
+application does not yet do so on stored data, which is part of M2.6.
 
 ## Analytical runs
 
