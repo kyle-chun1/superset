@@ -1078,6 +1078,8 @@ test_that("Q-01 the newest activities are those that there was an answer for", {
 })
 
 test_that("Q-01 the latest days are asked for, also if the history was tried and refused before", {
+  # No new day may begin in between.
+  withr::local_envvar(TZ = "America/Los_Angeles")
   s <- local_sync(settings = list(history_start = "2027-01-01"))
   answer_with(s, "hrv_daily", 403L, function(request) first_day(request) < "2030-06-09")
   for (i in 1:5) {
