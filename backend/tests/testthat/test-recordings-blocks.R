@@ -65,6 +65,9 @@ test_that("a damaged block is never used", {
   }
   damaged(content = content[1:100])
   damaged(content = raw())
+  # Something after the end, also when it is a gzip file itself.
+  damaged(content = c(content, as.raw(1)))
+  damaged(content = c(content, gzip_bytes(charToRaw("PRIVATE"))))
   damaged(sha256 = strrep("0", 64))
   damaged(bytes = block$bytes - 1)
   damaged(bytes = block$bytes + 1)
@@ -78,7 +81,8 @@ test_that("a damaged block is never used", {
     sub("[120,null", "[120.5,null", text, fixed = TRUE),
     sub("[120,null", "[\"PRIVATE\",null", text, fixed = TRUE),
     sub("[120,null", "[null,null", text, fixed = TRUE),
-    sub("[120,null", "[120,121", text, fixed = TRUE), "[]", "{", "{}"
+    sub("[120,null", "[120,121", text, fixed = TRUE), "[]", "{", "{}", "5",
+    "[1,2]", "\"x\"", '{"format":"fit-block/1","kind":"samples","rows":6,"fields":{"a":5}}'
   )
   for (changed in forged) {
     expect_code(unpack_block(pack_block(changed, 6), "samples"), "block_damaged")
@@ -98,8 +102,29 @@ test_that("unpacking stops at the limit", {
   expect_code(pack_block(strrep("0", BLOCK_MAX_BYTES + 1), 1), "input_too_large")
 })
 
+test_that("a gzip file is right for every checksum", {
+  # One in 16 checksums starts with a zero, which must not get lost.
+  texts <- lapply(paste0("t", 1:200), charToRaw)
+  crc <- vapply(texts, digest::digest, "", algo = "crc32", serialize = FALSE)
+  expect_true(any(startsWith(crc, "0")))
+  for (text in texts[startsWith(crc, "0")]) {
+    packed <- gzip_bytes(text)
+    expect_equal(block_content(packed), rawToChar(text))
+    expect_equal(gunzip_bytes(packed, 100), text)
+  }
+})
+
+test_that("the known reasons are those of the decoder", {
+  files <- file.path(decoder_root, c("fit.mjs", "zip.mjs", "inspect.mjs", "extract.mjs"))
+  source <- unlist(lapply(files, readLines))
+  lines <- grep("Refused[(]|refuse[(]|fail[(]", source, value = TRUE)
+  codes <- unlist(regmatches(lines, gregexpr("(?<=')[a-z]+(_[a-z]+)+(?=')", lines, perl = TRUE)))
+  of_process <- c("decoder_unavailable", "memory_limit", "output_limit", "timeout")
+  expect_setequal(c(codes, of_process), DECODER_REFUSALS)
+})
+
 test_that("the decoder's answer is not taken on trust", {
-  for (error in list("PRIVATE-MARKER", 12345, list("PRIVATE"))) {
+  for (error in list("PRIVATE-MARKER", "secret_place", 12345, list("PRIVATE"))) {
     expect_equal(
       prepare_recording(list(report = list(error = error)), fit_rules()),
       list(refused = "decoder_failed")
@@ -149,6 +174,33 @@ test_that("the decoder's answer is not taken on trust", {
   })
   refused(function(r) utils::modifyList(r, list(profile = "PRIVATE")))
   refused(function(r) utils::modifyList(r, list(unsupported = "PRIVATE")))
+  # Timer events without a readable kind.
+  refused(function(r) {
+    unknown <- list(invalid = rbind(c(1, 2)))
+    r$blocks$timer_events$fields[c("event", "event_type")] <- list(unknown, unknown)
+    r
+  })
+  for (value in list("1", 2, -1, NULL)) {
+    refused(function(r) {
+      r$sessions <- value
+      r
+    })
+  }
+  for (value in list(512345678, "3", 1.5)) {
+    refused(function(r) utils::modifyList(r, list(unlisted_fields = value)))
+  }
+  # Text where a structure belongs.
+  refused(function(r) "PRIVATE")
+  refused(function(r) utils::modifyList(r, list(blocks = "PRIVATE")))
+  refused(function(r) {
+    r$blocks$laps <- "PRIVATE"
+    r
+  })
+  refused(samples(function(b) {
+    b$fields$heart_rate <- "PRIVATE"
+    b
+  }))
+  expect_code(prepare_recording(list(report = "PRIVATE"), fit_rules()), "recording_invalid")
   # Another parser or field table than the one the rules name.
   refused(function(r) utils::modifyList(r, list(field_table = "21.200")), "definition_changed")
 })
@@ -277,6 +329,10 @@ test_that("a timer event before the first sample keeps its time", {
   expect_equal(only(NULL, NULL, 1262736000), list(seconds = NA_real_, absolute = FALSE))
   expect_equal(only(c(NA, 30), 20, NULL), list(seconds = 20, absolute = FALSE))
   expect_equal(only(1262736000, NULL, 20), list(problem = "mixed_clocks"))
+  # The time of a lap's message is no boundary, but it must be of the same clock.
+  written <- blocks
+  written$laps$fields$timestamp$values[1] <- 20
+  expect_equal(time_base(written), list(problem = "mixed_clocks"))
   expect_equal(fit_utc(0), "1989-12-31T00:00:00Z")
   # The last second that the type can hold.
   expect_equal(fit_utc(4294967294), "2126-02-06T06:28:14Z")

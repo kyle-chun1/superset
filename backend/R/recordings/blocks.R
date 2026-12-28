@@ -5,7 +5,7 @@
 BLOCK_FORMAT <- "fit-block/1"
 BLOCK_ENCODING <- paste0(BLOCK_FORMAT, "+gzip")
 BLOCK_KINDS <- c("samples", "laps", "timer_events")
-# The decoder accepts at most 200,000 samples, which need about 20 MiB.
+# The decoder accepts at most 50,000 samples, which need about 5 MiB.
 BLOCK_MAX_BYTES <- 32 * 1024^2
 # Why a value is missing. `rebuilt` marks a time that was put together from a compressed header.
 CELL_PROBLEMS <- c("absent", "invalid", "unreadable", "wrong_type")
@@ -44,13 +44,15 @@ is_field_spec <- function(spec) {
 # Nothing is taken on trust, neither from the decoder nor from the database. Stops with
 # `code` unless the block has exactly the fields of `spec`, and each row is explained once.
 check_block <- function(block, spec, code) {
-  sound <- is_count(block$rows) && setequal(names(block$fields), names(spec$fields)) &&
+  sound <- is.list(block) && is.list(block$fields) && all(vapply(block$fields, is.list, TRUE)) &&
+    is_count(block$rows) && setequal(names(block$fields), names(spec$fields)) &&
     !anyDuplicated(names(block$fields)) &&
     all(vapply(names(spec$fields), function(name) {
       is_field_sound(block$fields[[name]], spec$fields[[name]], name, block$rows)
     }, TRUE)) &&
     all(vapply(names(spec$only), function(name) {
-      block$rows == 0 || all(block$fields[[name]]$values %in% unlist(spec$only[[name]]))
+      values <- block$fields[[name]]$values
+      length(values) == block$rows && all(values %in% unlist(spec$only[[name]]))
     }, TRUE))
   if (!isTRUE(sound)) ingest_abort(code)
 }
@@ -130,8 +132,8 @@ parse_block <- function(text, kind) {
   block <- tryCatch(
     jsonlite::parse_json(text, simplifyVector = TRUE), error = damaged, warning = damaged
   )
-  if (!identical(block$format, BLOCK_FORMAT) || !identical(block$kind, kind) ||
-        !is.list(block$fields)) {
+  if (!is.list(block) || !identical(block$format, BLOCK_FORMAT) || !identical(block$kind, kind) ||
+        !is.list(block$fields) || !all(vapply(block$fields, is.list, TRUE))) {
     ingest_abort("block_damaged")
   }
   about <- c("number", "type", "scale", "offset", "unit")
@@ -151,24 +153,28 @@ parse_block <- function(text, kind) {
 # that its bounded reader does not accept, so the frame is replaced.
 gzip_bytes <- function(bytes) {
   packed <- memCompress(bytes, "gzip")
-  crc <- digest::digest(bytes, algo = "crc32", serialize = FALSE)
-  crc <- strtoi(substring(sprintf("%08s", crc), c(7, 5, 3, 1), c(8, 6, 4, 2)), 16L)
-  size <- length(bytes) %/% 256^(0:3) %% 256
   c(
     as.raw(c(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255)),
-    packed[seq(3, length(packed) - 4)], as.raw(c(crc, size))
+    packed[seq(3, length(packed) - 4)], gzip_end(bytes)
   )
 }
 
+# The last eight bytes of a gzip file: checksum and size of the content.
+gzip_end <- function(bytes) {
+  crc <- digest::digest(bytes, algo = "crc32", serialize = FALSE)
+  crc <- strtoi(substring(crc, c(7, 5, 3, 1), c(8, 6, 4, 2)), 16L)
+  as.raw(c(crc, length(bytes) %/% 256^(0:3) %% 256))
+}
+
 # At most `limit` bytes are ever unpacked. NULL if there would be more, or if the content
-# is not readable. Whether it is the right content is for the caller to check.
+# is not readable or something follows it. The caller checks if it is the right content.
 gunzip_bytes <- function(packed, limit) {
   tryCatch(
     {
       input <- gzcon(rawConnection(packed))
       on.exit(close(input))
       bytes <- readBin(input, "raw", limit + 1)
-      if (length(bytes) <= limit) bytes
+      if (length(bytes) <= limit && identical(utils::tail(packed, 8), gzip_end(bytes))) bytes
     },
     error = function(e) NULL, warning = function(w) NULL
   )

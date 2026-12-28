@@ -220,13 +220,15 @@ stored_payload <- function(con, revision_id) {
 # ---- Validation -----------------------------------------------------------------
 
 # Check a revision once for each version of the validation rules, and return the
-# outcome. Earlier results stay.
+# outcome. Earlier results stay. For a recording, the check includes its interpretation,
+# so there is one for each combination of rules.
 validate_revision <- function(con, rules, pipeline, revision_id, carried) {
   known <- db_query(
     con, "SELECT outcome FROM raw_validations v JOIN meta_pipeline_versions p
             USING (pipeline_version_id)
-          WHERE raw_revision_id = ? AND p.validation = ?",
-    revision_id, rules$versions$validation
+          WHERE raw_revision_id = ? AND
+            CASE WHEN ? = ? THEN pipeline_version_id = ? ELSE p.validation = ? END",
+    revision_id, rules$versions$serialization, BLOCK_ENCODING, pipeline, rules$versions$validation
   )
   if (nrow(known) > 0) {
     return(known$outcome[1])

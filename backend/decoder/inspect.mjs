@@ -119,7 +119,7 @@ function describeTimes(messages) {
 // summaries last, and about the start of the recording in files that write them first. It is
 // therefore never used as a boundary, not even when the elapsed time is missing.
 const spans = (messages) => messages
-  .filter(({ values }) => has(values.start_time) && has(values.total_elapsed_time))
+  .filter(({ values }) => [values.start_time, values.total_elapsed_time].every(Number.isFinite))
   .map(({ values }) => ({
     start: values.start_time, end: values.start_time + values.total_elapsed_time,
   }))

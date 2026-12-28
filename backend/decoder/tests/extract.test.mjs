@@ -154,6 +154,20 @@ test('a developer field with an approved number is not taken', () => {
   assert.deepEqual(unsupported, ['developer_fields'])
 })
 
+test('an event whose kind cannot be read is reported and not taken', () => {
+  const take = (type, value) => {
+    const kind = layout(4, 21, [[253, 'uint32'], [0, type], [1, 'enum']])
+    const bytes = run(laps([[START, START, 1000, 0, 1]]), kind.definition,
+      kind.data([START, value, 0]))
+    const { blocks, unsupported } = extractFit(bytes, policy)
+    return [blocks.timer_events.rows, unsupported]
+  }
+  assert.deepEqual(take('uint8', 0), [0, ['timer_events']])
+  assert.deepEqual(take('enum', 0xff), [0, ['timer_events']])
+  assert.deepEqual(take('enum', 9), [0, []])
+  assert.deepEqual(take('enum', 0), [1, []])
+})
+
 test('structures that are not supported are refused or named', () => {
   refused(fullRun({ extraSessions: 1 }), 'several_sessions')
   refused(fitFile(FILE_ID), 'empty_recording')

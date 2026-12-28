@@ -48,8 +48,8 @@ interpret_recording <- function(blocks, dictionary) {
 # earlier timer event stays in its block with its own time.
 time_base <- function(blocks) {
   times <- c(blocks$samples$fields$timestamp$values, blocks$laps$fields$start_time$values)
-  events <- blocks$timer_events$fields$timestamp$values
-  absolute <- c(times, events)[!is.na(c(times, events))] >= FIT_ABSOLUTE_TIME
+  others <- c(blocks$timer_events$fields$timestamp$values, blocks$laps$fields$timestamp$values)
+  absolute <- c(times, others)[!is.na(c(times, others))] >= FIT_ABSOLUTE_TIME
   if (any(absolute) && !all(absolute)) {
     return(list(problem = "mixed_clocks"))
   }

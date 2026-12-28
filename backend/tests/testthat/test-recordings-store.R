@@ -413,6 +413,86 @@ test_that("damage in the database is noticed and the current recording stays", {
   expect_equal(canonical(store), before)
 })
 
+test_that("damage in one recording does not stop the others", {
+  good <- local_recording_store()
+  save_file(good, "a.zip", 1)
+  payload <- sql(good, "SELECT payload FROM raw_record_revisions
+    JOIN raw_records USING (raw_record_id) WHERE operation = 'original_file'")$payload
+  forged <- c(
+    '{"blocks":5}', '{"blocks":{"samples":5}}', '"x"', "5", "[]",
+    sub('"rows":6', '"rows":"6"', payload),
+    sub('"unsupported":[^]]*]', '"unsupported":["PRIVATE"]', payload)
+  )
+  # The last one is sound in itself, but its hash is of another payload.
+  for (text in c(forged, payload)) {
+    store <- local_recording_store()
+    save_list(store, 0, id = "6")
+    normalize(store)
+    bad <- save_file(store, "b.zip", 1)$revision_id
+    save_file(store, "a.zip", 1, id = "6")
+    hash <- if (text == payload) strrep("0", 64) else sha256_text(text)
+    DBI::dbExecute(
+      store$con, "UPDATE raw_record_revisions SET payload = ?, payload_sha256 = ?
+        WHERE raw_revision_id = ?", params = list(text, hash, bad)
+    )
+    done <- recordings(store)
+    expect_equal(done$outcome, c("failed", "created"), info = text)
+    expect_equal(done$reason, c("block_damaged", NA), info = text)
+  }
+})
+
+test_that("a change of only the unsupported parts is kept", {
+  store <- local_recording_store()
+  save_file(store, "a.zip", 1)
+  edit <- function(decoded) {
+    decoded$report$recording$unsupported <- c("timer_events", "swimming_lengths")
+    decoded
+  }
+  expect_equal(save_file(store, "a.zip", 2, edit = edit)$status, "added")
+  expect_equal(save_file(store, "a.zip", 3, edit = edit)$status, "unchanged")
+  expect_equal(
+    sql(store, "SELECT field_path AS path FROM raw_validation_issues
+      JOIN raw_validations USING (raw_validation_id)
+      WHERE issue_code = 'unsupported' AND raw_revision_id = 3 ORDER BY 1")$path,
+    c("swimming_lengths", "timer_events")
+  )
+  expect_equal(recordings(store)$outcome, "created")
+  expect_sound_recordings(store)
+})
+
+test_that("a new interpretation records its own problems and names the decoder of its blocks", {
+  store <- local_recording_store()
+  save_file(store, "a.zip", 1)
+  recordings(store)
+  problems <- function() {
+    sql(store, "SELECT field_path || ' ' || issue_code AS x FROM core_activity_recordings
+      JOIN raw_validations USING (raw_revision_id, pipeline_version_id)
+      JOIN raw_validation_issues USING (raw_validation_id) ORDER BY 1")$x
+  }
+  before <- problems()
+  expect_true(all(c("samples.heart_rate positive", "timer_events unsupported") %in% before))
+  newer <- fit_rules()
+  newer$versions$normalization <- "fit-normalization/2"
+  newer$versions$validation <- "superset-decoder/1, fit-file-parser 7.2.0, fields 21.200"
+  metrics <- newer$dictionary$domains$activity_samples$metrics
+  newer$dictionary$domains$activity_samples$metrics <- lapply(metrics, function(metric) {
+    if (metric$metric == "sample.power") metric$validation <- list("finite", "positive")
+    if (metric$metric == "sample.speed") metric$validation <- list("finite", "whole")
+    metric
+  })
+  expect_equal(recordings(store, newer)$outcome, "changed")
+  expect_setequal(
+    setdiff(problems(), before), c("samples.power positive", "samples.enhanced_speed whole")
+  )
+  used <- sql(store, "SELECT parser_version, validation, normalization
+    FROM core_activity_recordings JOIN meta_pipeline_versions USING (pipeline_version_id)")
+  expect_equal(used$validation, RECORDING_DECODER)
+  expect_equal(used$parser_version, RECORDING_DECODER)
+  expect_equal(used$normalization, "fit-normalization/2")
+  expect_equal(recordings(store, newer)$outcome, "unchanged")
+  expect_sound_recordings(store)
+})
+
 test_that("the rules in use are named exactly", {
   about <- jsonlite::fromJSON(file.path(decoder_root, "package.json"))
   expect_match(RECORDING_DECODER, about$dependencies[["fit-file-parser"]], fixed = TRUE)
@@ -431,7 +511,8 @@ test_that("reading one activity uses its key and nothing is scanned", {
     "SELECT * FROM core_activity_samples WHERE observation_id = 1 ORDER BY sample_sequence",
     "SELECT * FROM core_activity_laps WHERE observation_id = 1 ORDER BY lap_sequence",
     "SELECT * FROM core_activity_recordings WHERE observation_id = 1",
-    "SELECT * FROM raw_sample_blocks WHERE raw_revision_id = 1"
+    "SELECT * FROM raw_sample_blocks WHERE raw_revision_id = 1",
+    "SELECT observation_id FROM core_activity_recordings WHERE raw_revision_id = 1"
   )
   for (query in reads) {
     expect_match(plan(query), "SEARCH")

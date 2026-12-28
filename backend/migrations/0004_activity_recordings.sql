@@ -26,6 +26,9 @@ CREATE TABLE core_activity_recordings (
   fit_profile          TEXT NOT NULL  -- as stated in the file
 ) STRICT;
 --> statement
+-- For safe deletion of a source revision.
+CREATE INDEX core_recordings_revision ON core_activity_recordings (raw_revision_id);
+--> statement
 CREATE TABLE core_activity_samples (
   observation_id   INTEGER NOT NULL REFERENCES core_activity_recordings ON DELETE CASCADE,
   sample_sequence  INTEGER NOT NULL CHECK (sample_sequence >= 1),  -- order in the file

@@ -221,6 +221,13 @@ test('laps and sessions are placed the same way in both orders of writing', () =
     { calculated_end: 0, own_start: 1, first_sample: 2 })
 })
 
+test('a lap whose start is a list has no boundary', () => {
+  const kind = layout(2, 19, [[2, 'uint32', 2], [7, 'uint32']])
+  const report = describeFit(run(samples([[START, 100, 0, 0, 0, 0]]), kind.definition,
+    kind.data([[START, START], 5000])))
+  assert.equal(report.laps.without_start_or_elapsed_time, 1)
+})
+
 test('a lap without an elapsed time has no end, and none is guessed', () => {
   const report = describeFit(run(samples([[START, 100, 0, 0, 0, 0], [START + 5, 100, 0, 0, 0, 0]]),
     laps([[START + 9, START, 0xffffffff, 0, 1], [START + 9, 0xffffffff, 9000, 0, 1]])))

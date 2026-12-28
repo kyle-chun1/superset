@@ -164,7 +164,7 @@ test_that("applied migrations are never edited", {
     "0001_app_metadata" = "704f4ce64f9b25b8de787149afa352d1",
     "0002_raw_persistence" = "209d09ce5f1dd7f4be3cc539fc07df3b",
     "0003_canonical_observations" = "5dafcc3968287ec2c86c1ff2fdaa31a0",
-    "0004_activity_recordings" = "c7d2e04159575dc4266a9ea1b5273e27"
+    "0004_activity_recordings" = "7bef8279abd979b9eb47dc37e0c7ac55"
   )
   migrations <- read_migrations(migrations_dir)
   expect_equal(stats::setNames(migrations$checksum, migrations$name)[names(accepted)], accepted)

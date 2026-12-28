@@ -6,8 +6,9 @@ import {
 } from './fit.mjs'
 import { Refused } from './zip.mjs'
 
-// Far above any single activity: 200,000 samples are 55 hours at one each second.
-export const ROW_LIMITS = { samples: 200000, laps: 5000, timer_events: 20000 }
+// 50,000 samples are 14 hours at one each second. The memory limit can come first: 40,000
+// samples with 25 fields were read, 60,000 with 41 fields were not.
+export const ROW_LIMITS = { samples: 50000, laps: 5000, timer_events: 20000 }
 
 // Kinds of message that Superset does not read yet. That a file has them is worth knowing.
 const UNREAD = { swimming_lengths: 101, heart_rate_variability: 78, strength_sets: 225 }
@@ -79,9 +80,10 @@ export function extractFit(bytes, policy, limits = ROW_LIMITS) {
     const kept = candidates.filter((message) => allowed(message, spec.only, spec.fields))
     if (kept.length > limits[kind]) throw new Refused('too_many_rows')
     blocks[kind] = takeBlock(kept, spec)
-    // A timer event of an unknown kind. Other events are of no interest.
+    // A timer event of an unknown kind, or an event whose kind cannot be read. Events that
+    // are clearly something else are of no interest.
     if (spec.message === EVENT && candidates.some((message) =>
-      cell(message, spec.fields.event).value === 0 && !kept.includes(message))) {
+      (cell(message, spec.fields.event).value ?? 0) === 0 && !kept.includes(message))) {
       unsupported.push('timer_events')
     }
   }
