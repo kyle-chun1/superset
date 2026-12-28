@@ -20,8 +20,8 @@ maintainability, usability, performance, sophistication.
 ## Ask the owner first
 
 - Starting a milestone, or anything outside the current one. M2.4,
-  original activity files, is the latest authorized scope. It stops for the owner's last
-  live check. No real import and no work on M2.5. See [docs/roadmap.md](docs/roadmap.md).
+  original activity files, is the latest authorized scope and is complete. No further live
+  check, no real import and no work on M2.5. See [docs/roadmap.md](docs/roadmap.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
 - Sending data to any outside service.

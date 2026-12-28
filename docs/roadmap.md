@@ -11,7 +11,7 @@ permission to start.
 | M1.3 | Live Garmin acceptance, by the owner | [Complete](milestones/m1.3-progress.md) |
 | M1.3a | Historical dates for the live check | Complete |
 | M1.3b | Evidence review and closeout | Complete |
-| M2 | Database and ingestion, in six parts below | **M2.1 to M2.3 complete. M2.4 in progress.** M2.5 and M2.6 are not authorized |
+| M2 | Database and ingestion, in six parts below | **M2.1 to M2.3 complete. [M2.4](milestones/m2.4-report.md) complete, waiting for the owner's merge.** M2.5 and M2.6 are not authorized |
 | M3 | Core dashboard and visualizations | Not authorized. Substantial work waits for M2 acceptance |
 | M4 | Strength, nutrition and body logging | Not authorized |
 | M5 | Statistical engine and forecasting | Not authorized |
@@ -30,7 +30,7 @@ every part must follow are in the [data model](data-model.md#rules-for-m2).
 | **M2.1** Database architecture and schema design | Three layers, source identity and revisions, canonical units of observation, time and historical time zones, provenance, missing and invalid data, units, privacy and retention, deduplication and updates, migrations, queries, storage of activity samples. Delivers a proposal, relationships, table specifications, data dictionaries, constraints, decisions and acceptance criteria. **Complete** |
 | **M2.2** Raw source persistence | Privacy-filtered records, batches, source identity and revision history, retrieval times, payload hashes, transactions, repeatable ingestion, quarantine of invalid records, reprocessing. **[Complete](milestones/m2.2-report.md), with synthetic data** |
 | **M2.3** Canonical normalization | Documented units, time rules, matching of source forms, absent, null, invalid and observed kept apart, lineage, repeatable reprocessing. **[Complete](milestones/m2.3-report.md), with synthetic data** |
-| **M2.4** Original files and FIT | [Investigation](integrations/garmin-capabilities.md#original-files-and-fit) of the download, safe bounded retrieval, archive checks, parser choice, samples and laps, GPS and identity controls, retention. **Three phases:** the [check](milestones/m2.4a-report.md) is built, the owner has [run it](milestones/m2.4b-report.md), and [storage](milestones/m2.4-report.md) is built with synthetic files. One last check by the owner is open |
+| **M2.4** Original files and FIT | [Investigation](integrations/garmin-capabilities.md#original-files-and-fit) of the download, safe bounded retrieval, archive checks, parser choice, samples and laps, GPS and identity controls, retention. **Complete, waiting for the owner's merge:** the [check](milestones/m2.4a-report.md), its [first run](milestones/m2.4b-report.md), and [storage](milestones/m2.4-report.md) with a last run by the owner |
 | **M2.5** Synchronization and backfill | Bounded history, incremental and overlapping reads, paging, update detection, retries, deadlines, rate limits, checkpoints, partial and failed batches. An empty answer never deletes stored history |
 | **M2.6** Integrity and acceptance | Owner-authorized live ingestion, integrity, duplicates, updates, provenance, backup and restore, query benchmarks, failure recovery, privacy, data quality, inputs for analysis |
 
@@ -42,7 +42,7 @@ The owner agreed to continue without these. **None of them is verified.**
 |---|---|
 | Real sleep, HRV and weight records, and which fields the devices supply | When suitable data exists |
 | Comparison of units, times and both activity forms with real values | M2.6 |
-| Placing of samples in real laps | M2.4, one more check |
+| Original files from other devices and profile versions | When they exist |
 | Paging at scale, backfill, incremental reads, update detection | M2.5 |
 
 Details are in [Garmin capabilities](integrations/garmin-capabilities.md).

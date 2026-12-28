@@ -115,7 +115,7 @@ authorization of M2.3.
 | OD-27 | Units: daily energy, respiration, HRV, VO₂ max, training load, vertical ratio, body composition | No canonical column until settled | Comparison with Garmin's display by the owner, or official text. M2.3 left all of them without a column | M2.6 |
 | OD-28 | Sleep: time format, dates, naps, whether stages add up | Table may change | One real record | When available |
 | OD-29 | HRV and weight: identity, method, measured or typed | Same | One real record of each | When available |
-| OD-30 | Original file: format, size, units, laps, sample times | All of M2.4 | **Mostly answered** by three files of the owner ([report](../milestones/m2.4b-report.md)). Open: samples in laps, which needs one more check, and units against Garmin's display (M2.6) | M2.4 |
+| OD-30 | Original file: format, size, units, laps, sample times | All of M2.4 | **Mostly answered** by files of the owner ([first run](../milestones/m2.4b-report.md), [last run](../milestones/m2.4-report.md#the-last-check)). Open: units against Garmin's display (M2.6), and other devices | M2.4 |
 | OD-31 | FIT parser: options, license, safety, profile version | Trust in samples | **Decided:** `fit-file-parser` 7.2.0, [decision 9](../decisions/0009-fit-decoder.md) | M2.4 |
 | OD-32 | Largest page, retention at Garmin, rate limits | Backfill and budget | Official text first, then careful authorized reads | M2.5 |
 

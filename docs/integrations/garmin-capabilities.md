@@ -187,7 +187,7 @@ held one readable FIT recording. What was seen is in the [report](../milestones/
 |---|---|
 | Download, media type, archive, FIT version | D, three files |
 | Fields of samples and laps, their types, sample times, pauses | D, three files. One kind of device cannot show what others write |
-| Which samples lie in which laps | B. **Not verified** with a real file. One more check is authorized |
+| Which samples lie in which laps | D, [one file](../milestones/m2.4-report.md#the-last-check). Summaries came first in it |
 | Units | A. Not compared with Garmin's display |
 | Multisport, swimming, strength, heart rate variability | A. Not supported |
 

@@ -5,7 +5,8 @@ is stored. Part of the [database design](../data-model.md). This page is the aut
 what they mean. The tables are in [migration 0004](../../backend/migrations/0004_activity_recordings.sql).
 
 **Evidence.** The FIT profile **documents** every field. None is **verified** against Garmin's own display. In the owner's
-[check](../milestones/m2.4b-report.md), every listed field that was present had the listed type.
+[first check](../milestones/m2.4b-report.md), every listed field that was present had the listed type. In the
+[last one](../milestones/m2.4-report.md#the-last-check), the rule for laps placed the samples of one real recording.
 
 ## Storage policy for FIT, version 1
 

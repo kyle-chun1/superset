@@ -6,8 +6,8 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Current milestone: M2.4, original activity files.** Samples and laps can be [stored](docs/database/fit-recordings.md), tested with
-synthetic files. One last check of a real file by the owner is open. No real record is stored. See the [roadmap](docs/roadmap.md).
+**Latest milestone: M2.4, original activity files**, [complete](docs/milestones/m2.4-report.md) and waiting for the owner's merge. Samples and laps
+can be [stored](docs/database/fit-recordings.md), tested with synthetic files. No real record is stored. See the [roadmap](docs/roadmap.md).
 
 ## What works today
 
@@ -21,7 +21,7 @@ synthetic files. One last check of a real file by the owner is open. No real rec
 | Running, Strength, Recovery, Body, Nutrition, Schedule, Analytics | Not built, pages describe the plan |
 | Garmin adapter | Built and tested with **synthetic responses only**, off by default |
 | Garmin live access | All six reads succeeded in the owner's check. Real activities and daily summaries seen. **Sleep, HRV and weight were empty** |
-| Original activity files (FIT) | Bounded check for the owner, used on three real files. Storage of samples and laps tested with **synthetic files only** |
+| Original activity files (FIT) | Bounded check for the owner, used by the owner in two runs on real files. Storage of samples and laps tested with **synthetic files only** |
 | Garmin import | Not built |
 | Google Calendar | Not connected |
 | Login, HTTPS, deployment, backups | Not built |
@@ -111,7 +111,7 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
 ## Known limitations
 
 - Garmin sleep, HRV and weight have not been seen with real records. Several units, update behavior,
-  long history and the placing of samples in real laps are unverified. See
+  and long history are unverified. Original files were seen from one kind of device only. See
   [Garmin capabilities](docs/integrations/garmin-capabilities.md).
 - CI does not check R packages for known vulnerabilities, because the available tool needs
   a third-party account.

@@ -1,7 +1,7 @@
 # Original activity files
 
-**Status: built, and used once by the owner on three past activities** ([result](../milestones/m2.4b-report.md)). The owner
-authorized **one more run with one activity**, at the end of M2.4. The check stores nothing. Why it is built this way is
+**Status: built, and used twice by the owner**, on [three activities](../milestones/m2.4b-report.md) and then on
+[one](../milestones/m2.4-report.md#the-last-check). **Both runs are used up. Another one needs a new decision by the owner.** The check stores nothing. Why it is built this way is
 in [decision 9](../decisions/0009-fit-decoder.md). Storage is separate and [described here](../database/fit-recordings.md). No
 command connects the two yet, because the first real import belongs to M2.6.
 
