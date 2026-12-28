@@ -298,8 +298,8 @@ reproducibility. Step 2 needs the owner's confirmation each time.
 
 ## Original files and FIT
 
-The owner has checked three files, which were deleted. No decoded value is stored yet. Which ones may be is
-[proposed](fit-recordings.md#storage-policy-for-fit-version-1) and needs approval.
+The owner approved [44 fields](fit-recordings.md#storage-policy-for-fit-version-1). Storage is built and tested with
+synthetic files. The files of the owner's check were deleted, and nothing real is stored.
 
 **While processing:** memory or a private temporary folder (mode 700, files 600), outside backups and logs. Limits on
 packed size, unpacked size and number of entries, checked before unpacking. Entry names are never used as paths.
@@ -316,10 +316,14 @@ identify the unfiltered file. Keeping it would need its own approval.
 **What this costs.** Values the parser did not decode are gone. A better parser needs the file again, if Garmin
 still offers it. Stored samples cannot replace it.
 
-**Where decoded samples live (Owner).** The proposal keeps the filtered samples twice: compressed and unchanged in
+**Where decoded samples live (Owner).** The filtered samples are kept twice: compressed and unchanged in
 `raw_sample_blocks`, and as rows in `core_activity_samples`. Then canonical rows can be rebuilt when a unit or rule
-changes. In a small synthetic trial, a sample took about 11 bytes compressed and 48 as a row, so about 0.2 GB and
-1 GB for 20 million. Real data will differ.
+changes. Measured with synthetic recordings, a sample takes 16 to 20 bytes compressed and about 50 as a row. For 20 million
+that would be roughly 0.4 GB and 1 GB. This is an estimate, and real data will differ.
+
+**Deletion.** Blocks go with their revision, and samples and laps with their recording. A revision that a recording still names
+cannot be deleted, so the canonical rows must go first. A deleted activity cannot return through its file, because
+suppression is checked before both steps.
 
 ## Retention
 

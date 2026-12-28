@@ -6,8 +6,8 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Current milestone: M2.4, original activity files.** The owner checked three real files, which were deleted, and a
-[proposal for storage](docs/database/fit-recordings.md) waits for approval. No real record is stored. See the [roadmap](docs/roadmap.md).
+**Current milestone: M2.4, original activity files.** Samples and laps can be [stored](docs/database/fit-recordings.md), tested with
+synthetic files. One last check of a real file by the owner is open. No real record is stored. See the [roadmap](docs/roadmap.md).
 
 ## What works today
 
@@ -21,7 +21,7 @@ It is a personal project and is unrelated to Apache Superset.
 | Running, Strength, Recovery, Body, Nutrition, Schedule, Analytics | Not built, pages describe the plan |
 | Garmin adapter | Built and tested with **synthetic responses only**, off by default |
 | Garmin live access | All six reads succeeded in the owner's check. Real activities and daily summaries seen. **Sleep, HRV and weight were empty** |
-| Original activity files (FIT) | Bounded check for the owner, tested with **synthetic files only**. Nothing is stored |
+| Original activity files (FIT) | Bounded check for the owner, used on three real files. Storage of samples and laps tested with **synthetic files only** |
 | Garmin import | Not built |
 | Google Calendar | Not connected |
 | Login, HTTPS, deployment, backups | Not built |
@@ -70,7 +70,7 @@ options without contacting anyone, run this from `backend/`:
 Rscript garmin_check.R --help
 ```
 
-A second check inspects the original files of at most three activities and deletes them at once. See
+A second check inspects the original file of one activity and deletes it at once. See
 [original activity files](docs/integrations/garmin-files.md).
 
 See [docs/integrations/garmin.md](docs/integrations/garmin.md). Settings does not show the result of
@@ -111,7 +111,7 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
 ## Known limitations
 
 - Garmin sleep, HRV and weight have not been seen with real records. Several units, update behavior,
-  long history and original files are unverified. See
+  long history and the placing of samples in real laps are unverified. See
   [Garmin capabilities](docs/integrations/garmin-capabilities.md).
 - CI does not check R packages for known vulnerabilities, because the available tool needs
   a third-party account.

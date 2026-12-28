@@ -10,7 +10,7 @@
 A database file is stamped with its environment on creation. A process running as another
 environment refuses to use it.
 
-Migrations `0002` and `0003` add 20 tables, listed under [tables](#tables) as built. **They hold no real data.** Nothing
+Migrations `0002` to `0004` add 24 tables, listed under [tables](#tables) as built. **They hold no real data.** Nothing
 in the running application writes to them yet: synchronization is M2.5 and the first authorized import is M2.6.
 
 ## Database design
@@ -21,7 +21,7 @@ authorization.
 | Document | Answers |
 |---|---|
 | [Schema](database/schema.md) | Which tables, columns, constraints and indexes? |
-| [Samples and laps](database/fit-recordings.md) | **Proposed:** which FIT fields may be stored, and what do they mean? |
+| [Samples and laps](database/fit-recordings.md) | Which FIT fields are stored, how, and what do they mean? |
 | [Identity and revisions](database/identity-and-revisions.md) | What is the same record? How are changes, hashes, batches and lineage kept? |
 | [Measurement dictionary](database/measurement-dictionary.md) | What does a value mean? What if it is missing or invalid? |
 | [Privacy and retention](database/privacy-and-retention.md) | What may be stored? How is it deleted? |
@@ -56,7 +56,7 @@ observations or mix with them.
 
 ## Tables
 
-39 in the design, besides the two above. **Built: M2.2 and M2.3**, except `core_hrv_daily`. The rest is design only.
+39 in the design, besides the two above. **Built: M2.2 to M2.4**, except `core_hrv_daily`. The rest is design only.
 
 | Group | Tables | Milestone |
 |---|---|---|
@@ -79,8 +79,8 @@ erDiagram
   core_observations ||--o| core_activities : "is"
   core_activities ||--o| core_running_activities : "extends"
   core_activities ||--o| core_activity_recordings : "recorded as"
-  core_activities ||--o{ core_activity_samples : "has"
-  core_activities ||--o{ core_activity_laps : "has"
+  core_activity_recordings ||--o{ core_activity_samples : "has"
+  core_activity_recordings ||--o{ core_activity_laps : "has"
   core_observations ||--o| core_daily_health : "is"
   core_observations ||--o| core_sleep_sessions : "is"
   core_observations ||--o| core_hrv_daily : "is"

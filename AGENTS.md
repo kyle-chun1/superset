@@ -20,8 +20,8 @@ maintainability, usability, performance, sophistication.
 ## Ask the owner first
 
 - Starting a milestone, or anything outside the current one. M2.4,
-  original activity files, is the latest authorized scope. It stops for the owner twice: before
-  a live check, and before anything decoded is stored. No real import and no work on M2.5. See [docs/roadmap.md](docs/roadmap.md).
+  original activity files, is the latest authorized scope. It stops for the owner's last
+  live check. No real import and no work on M2.5. See [docs/roadmap.md](docs/roadmap.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
 - Sending data to any outside service.
@@ -72,6 +72,7 @@ Decide routine implementation details yourself. Record material ones in `docs/de
   `SUPERSET_ENV=test` and ignore `.env`.
 - Original files follow [the guide](docs/integrations/garmin-files.md): one attempt, private folder,
   separate process, deleted at once. Never raise a limit or keep a file without the owner.
+- Store only the FIT fields in [the approved list](docs/database/fit-recordings.md). Another field needs the owner.
 - Mocked tests are not live acceptance. Use the evidence levels in
   [garmin-capabilities.md](docs/integrations/garmin-capabilities.md), and never turn the owner's
   reports into fixtures.

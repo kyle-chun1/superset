@@ -1,7 +1,7 @@
 # 9. FIT decoder
 
-**Status:** Provisional, December 27, 2026. The decoder read all three files of the owner's check, and the
-[M2.4b report](../milestones/m2.4b-report.md) recommends making it final. That needs the owner's approval.
+**Status:** Accepted by the owner, December 27, 2026, after the decoder read all three files of the
+[owner's check](../milestones/m2.4b-report.md).
 
 **Context.** Original files should be FIT files inside a ZIP archive. They are untrusted input, contain location and
 identity, and must be decoded without exhausting the owner's computer. The owner prefers R where it fits, and does not
@@ -52,7 +52,7 @@ the definition. The protocol does not, and two of the public sample files do not
 |---|---|
 | Too much memory | Node.js ends itself at 256 MiB of heap. What lies outside is bounded by the accepted sizes. The R process also measures the total and ends the decoder above 512 MiB |
 | Never finishing | Ended at its time limit, or if the R process disappears |
-| Reading or changing other files, starting programs | Node.js permission mode: it may read its own code and one file |
+| Reading or changing other files, starting programs | Node.js permission mode: it may read its own code, one file, and for storage the list of approved fields |
 | Network | Permission mode in Node.js 24 does not cover it. `guard.mjs` refuses every built-in module except four and removes the global functions |
 | Leaking through errors | Error output is discarded. Every failure becomes a fixed code |
 | Leaking through a crash | Core dumps are off |
@@ -79,4 +79,5 @@ The R packages are still not checked for known vulnerabilities, as before.
 
 **Consequences.** A new version of the parser or the field table needs the same tests again. The table comes from fitdecode
 and agrees with two independent tables on every scale and offset they share. A field newer than 21.171 is counted as unknown.
-The owner's files use profile 21.186. Every field in our table is the same in 21.171, 21.188, 21.195 and 21.223.
+The owner's files use profile 21.186. Every field in our table is the same in 21.171, 21.188, 21.195 and 21.223. The
+table of 21.186 itself was not available.

@@ -26,7 +26,7 @@ does not make writes safe.
 
 - **All writes use `with_transaction()`**, which exists and takes the write lock at once with `BEGIN IMMEDIATE`.
   Writers wait in line for up to 5 seconds.
-- **Short.** One page of results, one manual entry, or one block of samples. No network, no model fitting and no
+- **Short.** One page of results, one manual entry, or one recording. No network, no model fitting and no
   file reading inside. Aim: under 1 second. Then a manual entry never waits for a whole import.
 - **Fairness.** SQLite does not queue fairly. The worker pauses briefly between transactions.
 - **Busy.** Try a whole transaction again at most twice, then report. Nothing is retried halfway.
@@ -48,8 +48,9 @@ To be set with evidence by the owning milestone. Each needs a test that exceeds 
 |---|---|---|
 | Answer | 10 MB, 32 levels, 64 characters in one number. Built, with a test for each | M2.2 |
 | Payload of one record | 64 KB after filtering, 12 levels, 2,000 members, 10,000 characters in one text. Built, with a test for each | M2.2 |
-| Rows of samples in one transaction | One activity | M2.4 |
-| Packed, unpacked size and entries of an archive | To propose | M2.4 |
+| Rows in one transaction | One recording: 200,000 samples, 5,000 laps. Built | M2.4 |
+| Block, unpacked | 32 MiB, enforced while unpacking. Built, with a test | M2.4 |
+| Packed, unpacked size and entries of an archive | [Built](../integrations/garmin-files.md#limits) | M2.4 |
 | Requests and total time of a synchronization | From Garmin's documents, careful by default. **Not** the live check's 7 days | M2.5 |
 | Free disk space before import, migration and backup | At least twice the database | M2.2, M2.6 |
 | Memory | Read samples by activity, never all | M2.4 |
@@ -173,7 +174,7 @@ provisionally 30 minutes to restore.
 | Repeated JSON names refused | **M2.2** |
 | Changes in Garmin's schema noticed by counting unlisted fields | M2.2 |
 | Production database never opened by development | Exists. Keep the test |
-| Archive and parser safety | M2.4 |
+| Archive and parser safety | M2.4. Built. The decoder is not isolated by the operating system, which production should add |
 | Deadline for a whole run, and a request budget | M2.5 |
 | Saved client object would hold key and token. The worker must never save its workspace | M2.5, the first background worker |
 | Encrypted backups, ledger, restore and deletion | **M2.6, before real data is kept** |

@@ -1,8 +1,9 @@
 # Original activity files
 
-**Status: built, and used once by the owner on three past activities** ([result](../milestones/m2.4b-report.md)). That
-authorization is used up, so **do not run `--live` again without a new one**. Nothing is stored. Why it is built this way is
-in [decision 9](../decisions/0009-fit-decoder.md), and what may be stored is [proposed here](../database/fit-recordings.md).
+**Status: built, and used once by the owner on three past activities** ([result](../milestones/m2.4b-report.md)). The owner
+authorized **one more run with one activity**, at the end of M2.4. The check stores nothing. Why it is built this way is
+in [decision 9](../decisions/0009-fit-decoder.md). Storage is separate and [described here](../database/fit-recordings.md). No
+command connects the two yet, because the first real import belongs to M2.6.
 
 ## What Garmin documents
 
@@ -36,7 +37,7 @@ Deleting removes the file from the file system. It is not a promise about what a
 
 | Resource | Approved | In use |
 |---|---:|---:|
-| Activities in one run | 3 | 3 |
+| Activities in one run | 1 | 1, enforced by the command |
 | Downloaded, each | 50 MiB | 50 MiB |
 | Unpacked, each | 200 MiB | 200 MiB, and **32 MiB for one file inside** |
 | Files in the archive | 32 | 32 |
@@ -54,8 +55,8 @@ A file above a limit is refused and reported. No limit is ever raised automatica
 |---|---|---|
 | Attempts | Up to 3 | **1** |
 | Repeated after a refused token | Once | **Never** |
-| Token requests | As needed | **At most 2 in a run**, normally 1 |
-| Total | - | **At most 3 downloads** |
+| Token requests | As needed | **1 in a run** |
+| Total | - | **1 download** |
 
 The check asks for no list of activities. It stops at the first credential, permission or rate-limit problem.
 
@@ -81,9 +82,9 @@ The check asks for no list of activities. It stops at the first credential, perm
    install -m 600 /dev/null ~/superset-activities.txt
    ```
 
-   Open it in an editor and write one identifier on each line, for 1 to 3 activities. The identifier is the number at
-   the end of the activity's address on Garmin Connect. An editor keeps them out of the command history. A useful choice
-   is an ordinary run, one with pauses or manual laps, and an older one or one from another device.
+   Open it in an editor and write one identifier. It is the number at the end of the activity's address on Garmin
+   Connect. An editor keeps it out of the command history. Best is a run from the first check with several laps and at
+   least one pause.
 
 4. Check the list. This also contacts nobody:
 
@@ -108,7 +109,7 @@ because it downloads again.
 
 ### What the report says
 
-Activities are called "Activity 1" to "Activity 3", in the order of the list.
+The activity is called "Activity 1".
 
 - **Printed:** outcome, HTTP status, sizes, formats, versions, time and memory used, counts of known message types,
   and for each known field its unit, type and how many samples have a value, are marked invalid or lack it. Also counts of
@@ -116,8 +117,9 @@ Activities are called "Activity 1" to "Activity 3", in the order of the list.
 - **Never printed:** a measurement, a time or date, a place, a name, an identifier, a file name, a hash, the name of an
   unknown or developer field, or a message from Garmin or a library.
 
-For laps and sessions, `samples` counts how many samples lie `in_one`, `in_several`, `at_an_edge` (within a second of a start
-or end) or `outside`. `summaries_first` tells whether they come before the samples in the file, and `message_time_agrees_with` what
+For laps and sessions, `samples` counts each sample once: `in_one`, `shared_by_rounding`, `ambiguous`, `beside_an_edge`,
+`outside` or `without_time`. These are the [cases](../database/fit-recordings.md#which-lap-a-sample-is-in) `exact`, `rounding`, `ambiguous`,
+`adjacent`, `outside` and `no_time`. `within_1_second_of_an_edge` is counted beside them. `summaries_first` tells whether they come before the samples in the file, and `message_time_agrees_with` what
 the times of their messages match.
 
 `needs_attention` is true if an activity was not read or a temporary file remained. Outcomes other than `ok`:

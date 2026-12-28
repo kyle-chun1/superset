@@ -438,3 +438,35 @@ test_that("reading one activity uses its key and nothing is scanned", {
     expect_no_match(plan(query), "SCAN|TEMP B-TREE")
   }
 })
+
+test_that("one activity goes through its whole life", {
+  store <- local_recording_store()
+  save_detail(store, 1)
+  normalize(store)
+  activity <- current(store)
+  expect_equal(save_file(store, "a.zip", 2)$status, "added")
+  expect_equal(recordings(store)$outcome, "created")
+  expect_equal(save_file(store, "two_sessions.zip", 3)$status, "refused")
+  expect_equal(save_file(store, "b.zip", 4)$status, "added")
+  # The list changes too. The recording and the activity stay apart.
+  save_list(store, 5, duration = "1600.5")
+  save_detail(store, 5, summaryDTO.duration = "1600.5")
+  normalize(store)
+  expect_equal(recordings(store)$outcome, "changed")
+  expect_equal(current(store)$observation_id, activity$observation_id)
+  expect_equal(current(store)$duration_s, 1600.5)
+  expect_equal(current(store)$start_utc, activity$start_utc)
+  expect_equal(sql(store, "SELECT hr_bpm AS x FROM core_activity_samples LIMIT 1")$x, 125)
+  expect_equal(sql(store, "SELECT count(DISTINCT operation) AS n FROM raw_records")$n, 3)
+  # Everything can be made again from the raw layer.
+  before <- canonical(store)[2:3]
+  run_sql(store, "DELETE FROM core_activity_recordings")
+  expect_equal(recordings(store)$outcome, "created")
+  expect_equal(canonical(store)[2:3], before)
+  expect_sound_recordings(store)
+
+  suppress(store, "activity", "id:5")
+  for (name in c("a.zip", "b.zip")) expect_equal(save_file(store, name, 6)$status, "suppressed")
+  expect_equal(recordings(store)$outcome, "suppressed")
+  expect_equal(nrow(revisions(store)), 2)
+})

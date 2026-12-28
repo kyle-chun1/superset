@@ -45,6 +45,11 @@ test_that("the same content always gives the same text", {
     expect_identical(block_text(kind, shuffled, spec), text)
     expect_identical(gzip_bytes(charToRaw(text)), gzip_bytes(charToRaw(text)))
   }
+  # On every platform. Confirmed with Python: json.dumps() with sorted keys and no spaces.
+  hashes <- vapply(prepared("a.zip")$blocks, `[[`, "", "sha256")
+  expect_equal(
+    unname(substr(hashes, 1, 16)), c("8409aa46bebe7a0c", "134fb9e6b3d25d8b", "8792209dda6ff855")
+  )
 })
 
 test_that("a damaged block is never used", {
