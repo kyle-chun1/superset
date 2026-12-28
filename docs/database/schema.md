@@ -721,6 +721,7 @@ other index above supports a named query:
 | `raw_validations_problems` | Quarantine review. Small, because valid rows are left out |
 | `core_lineage_revision`, `core_status_revision` | What depends on a source revision, and safe deletion |
 | `core_status_metric` | Missing-value coverage |
+| `core_recordings_revision` | Safe deletion of a source revision |
 | `core_activities_date`, `core_activities_type_date` | History, recent runs |
 | Other `*_date` indexes | Ranges of dates |
 | `core_strength_exercise_history` | One exercise over time |

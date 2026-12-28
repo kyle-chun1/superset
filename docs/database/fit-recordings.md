@@ -160,6 +160,8 @@ One text for each kind of block, format `fit-block/1`: JSON with one array per f
 - A reason is a list of `[first row, number of rows]`. A field without any value has no `values`.
 - Names are in byte order and there are no spaces, so the same content always gives the same text. **SHA-256 covers this text** and
   not the compressed bytes, which could differ between versions of the library.
+- A block is not protected against somebody who can write to the database and hides bytes in the compressed part on purpose. They never
+  become a value, because the hash covers the text.
 - Compressed as ordinary gzip with R's own zlib. `gzip -dc` reads it.
 - A block describes itself, so it can be read without the policy that made it.
 - **Nothing read back is trusted.** Unpacking stops at the stated size and never passes 32 MiB. Size, hash, format, row count, types and
@@ -177,6 +179,8 @@ and profile versions of the file, and the names of the unsupported parts. It is 
 
 - **A new decoder that reads the same content makes no revision**, only another validation. If content changes together with the
   decoder or policy, the cause is `undetermined`, because the file is gone and cannot be read again.
+- A decoder that recognizes more unsupported parts does make a revision, because the list of them belongs to it.
+- An earlier policy is named only if its files are still the same. Otherwise the recording stays as it is, with `definition_invalid`.
 - `core_activity_recordings` names the exact revision and the exact rules of the current samples and laps: the policy, format and
   decoder that its blocks were read with, and the dictionary and normalization used now.
 - **What can be rebuilt:** the blocks hold every kept number, reason, time and order, forever and without any code of ours.
@@ -206,7 +210,7 @@ would let a recording name a revision of another operation. The code cannot.
 |---|---|
 | More than one session (multisport) | Refused: `several_sessions`. Needs a design of its own |
 | More than one FIT recording in an archive | Refused: `several_recordings` |
-| Both kinds of clock | Refused: `mixed_clocks` |
+| Both kinds of clock, also when only a lap's message time differs | Refused: `mixed_clocks` |
 | Another format, or a FIT file that is no activity | Refused: `no_recording`, `not_an_activity` |
 | Neither samples nor laps | Refused: `empty_recording` |
 | Laps without samples | Laps are kept, with zero samples |
