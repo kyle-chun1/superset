@@ -1021,6 +1021,19 @@ test_that("Q-01 the newest activities alone do not decide either", {
   expect_false(found$activities$details_refused)
 })
 
+test_that("S-02 one refused activity at the top does not decide for all", {
+  s <- local_sync()
+  activities_every(s, 4, 30, file = FALSE)
+  answer_with(s, "activity_detail", 403L, function(request) activity_of(request) %in% c(1, 12:22))
+  for (i in 1:8) {
+    s$run(domains = "activities")
+    s$time$pass(DAY)
+  }
+  found <- sync_state(s)$activities
+  expect_equal(found$with_detail, 18)
+  expect_false(found$details_refused)
+})
+
 test_that("Q-01 many refused years of history do not stop the latest days", {
   for (status in c(400L, 403L)) {
     s <- local_sync(settings = list(history_start = "2027-01-01"))

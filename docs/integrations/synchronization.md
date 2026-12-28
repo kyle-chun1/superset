@@ -222,8 +222,12 @@ The state is also in **Settings** and at `GET /api/v1/sync/status`. Both only re
 - A file is read after the details of its activity. If Garmin does not allow details at all, new files wait too.
 - If Garmin takes away the access to details or files while old ones are still being loaded, this is noticed when three new
   activities are refused. Until then, old ones are asked for once each, three in each execution.
-- If at least nine neighbouring activities and also the three newest ones are refused, others that are allowed wait too. After
-  the next activity that Garmin gives, `--retry` helps.
+- Details or files can stop although Garmin allows some of them. This needs nine refusals without an answer since, and refusals
+  for the three newest activities that there was an answer for. It can also happen after `--retry`, which asks for refused ones
+  again, and if `--backfill` runs first. Newer activities then wait. It is shown, and `--retry` repairs it as soon as there is a
+  newer activity that Garmin allows. Refused activities that were deleted here count until `--retry`.
+- Fewer than nine refused activities do not stop the kind. The execution that asked for them is no success, but the next one can
+  be. The refused ones are still shown as failed.
 - If Garmin never allows a kind of data, no execution of everything counts as a success. No setting leaves a kind out yet.
 - A range of history that is interrupted five times has failed, also if it got further each time. It is shown and waits for
   `--retry`.
