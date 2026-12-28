@@ -180,10 +180,10 @@ test_that("a recording waits for its activity, and never creates one", {
   save_file(store, "a.zip", 1, id = "9007199254740993")
   expect_equal(recordings(store)$outcome, "no_activity")
   expect_equal(count_rows(store, "core_observations"), 0)
-  save_list(store, 2, id = "9007199254740992")
+  save_recorded(store, 2, id = "9007199254740992")
   normalize(store)
   expect_equal(recordings(store)$outcome, "no_activity")
-  save_list(store, 3, id = "9007199254740993")
+  save_recorded(store, 3, id = "9007199254740993")
   normalize(store)
   expect_equal(recordings(store)$outcome, "created")
   expect_equal(
@@ -195,7 +195,7 @@ test_that("a recording waits for its activity, and never creates one", {
 
 test_that("one batch can be normalized alone", {
   store <- local_recording_store()
-  save_list(store, 0, id = "6")
+  save_recorded(store, 0, id = "6")
   normalize(store)
   save_file(store, "a.zip", 1)
   second <- save_file(store, "b.zip", 1, id = "6")
@@ -321,7 +321,7 @@ test_that("a suppressed activity does not come back through its file", {
   expect_equal(save_file(store, "b.zip", 2)$status, "suppressed")
   recordings(store)
   expect_equal(canonical(store), before)
-  save_list(store, 2, id = "55")
+  save_recorded(store, 2, id = "55")
   normalize(store)
   expect_equal(save_file(store, "b.zip", 3, id = "55")$status, "added")
   expect_equal(recordings(store)$outcome, c("suppressed", "created"))
@@ -426,7 +426,7 @@ test_that("damage in one recording does not stop the others", {
   # The last one is sound in itself, but its hash is of another payload.
   for (text in c(forged, payload)) {
     store <- local_recording_store()
-    save_list(store, 0, id = "6")
+    save_recorded(store, 0, id = "6")
     normalize(store)
     bad <- save_file(store, "b.zip", 1)$revision_id
     save_file(store, "a.zip", 1, id = "6")
@@ -530,7 +530,7 @@ test_that("an earlier policy is named only if its files are still the same", {
 
 test_that("a record deleted during the work does not stop the others", {
   store <- local_recording_store()
-  save_list(store, 0, id = "6")
+  save_recorded(store, 0, id = "6")
   normalize(store)
   save_file(store, "a.zip", 1)
   save_file(store, "b.zip", 1, id = "6")
@@ -571,7 +571,7 @@ test_that("reading one activity uses its key and nothing is scanned", {
 
 test_that("one activity goes through its whole life", {
   store <- local_recording_store()
-  save_detail(store, 1)
+  save_recorded_detail(store, 1)
   normalize(store)
   activity <- current(store)
   expect_equal(save_file(store, "a.zip", 2)$status, "added")
@@ -579,8 +579,8 @@ test_that("one activity goes through its whole life", {
   expect_equal(save_file(store, "two_sessions.zip", 3)$status, "refused")
   expect_equal(save_file(store, "b.zip", 4)$status, "added")
   # The list changes too. The recording and the activity stay apart.
-  save_list(store, 5, duration = "1600.5")
-  save_detail(store, 5, summaryDTO.duration = "1600.5")
+  save_recorded(store, 5, duration = "1600.5")
+  save_recorded_detail(store, 5, summaryDTO.duration = "1600.5")
   normalize(store)
   expect_equal(recordings(store)$outcome, "changed")
   expect_equal(current(store)$observation_id, activity$observation_id)

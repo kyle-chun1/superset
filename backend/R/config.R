@@ -166,3 +166,19 @@ load_garmin_config <- function(env = Sys.getenv()) {
   }
   config
 }
+
+# The optional file with settings for synchronization, checked in R/sync/settings.R. As for
+# Garmin, a mistake must not stop the rest of the application, so it becomes a `problem`.
+load_sync_config <- function(env = Sys.getenv()) {
+  key <- "SUPERSET_SYNC_SETTINGS_FILE"
+  path <- if (key %in% names(env)) path.expand(trimws(env[[key]])) else ""
+  if (nzchar(path) && !startsWith(path, "/")) {
+    return(list(settings = sync_settings(), problem = paste(key, "must be an absolute path")))
+  }
+  tryCatch(
+    list(settings = read_sync_settings(if (nzchar(path)) path), problem = NULL),
+    superset_config_error = function(e) {
+      list(settings = sync_settings(), problem = conditionMessage(e))
+    }
+  )
+}

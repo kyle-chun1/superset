@@ -1,23 +1,3 @@
-# Real processes on a real file, because an in-memory database has no WAL file.
-in_background <- function(path, work, ..., env = parent.frame()) {
-  ready <- file.path(local_dir(env), "ready")
-  process <- callr::r_bg(
-    function(root, path, ready, work, ...) {
-      source(file.path(root, "R", "load.R"))
-      load_backend(root)
-      environment(work) <- globalenv()
-      with_database(path, function(con) work(con, function() file.create(ready), ...))
-    },
-    list(backend_root, path, ready, work, ...), env = c(SUPERSET_ENV = "test"), supervise = TRUE
-  )
-  do.call(on.exit, list(bquote(.(process$kill)()), add = TRUE), envir = env)
-  for (i in 1:200) {
-    if (file.exists(ready) || !process$is_alive()) break
-    Sys.sleep(0.05)
-  }
-  stopifnot(file.exists(ready))
-  process
-}
 runs <- function(...) json_list(list_activity(...))
 
 test_that("a process killed while saving leaves nothing of its page", {

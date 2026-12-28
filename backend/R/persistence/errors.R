@@ -26,11 +26,23 @@ ingest_abort <- function(code) {
 
 # Run a whole write transaction, at most three times if the database is busy, and
 # replace any unexpected error by a fixed one.
+#
+# A connection can carry a `write_guard`. It runs first, under the write lock, and stops every
+# change by a synchronization that is no longer the owner (see R/sync/coordinator.R).
 ingest_transaction <- function(con, fn) {
+  guard <- attr(con, "write_guard")
+  guarded <- if (is.null(guard)) {
+    fn
+  } else {
+    function() {
+      guard()
+      fn()
+    }
+  }
   tryCatch(
-    with_transaction(con, fn, attempts = 3L),
+    with_transaction(con, guarded, attempts = 3L),
     error = function(e) {
-      if (inherits(e, "ingest_error")) stop(e)
+      if (inherits(e, c("ingest_error", "sync_stop"))) stop(e)
       ingest_abort(if (is_database_busy(e)) "database_busy" else "database_failure")
     }
   )

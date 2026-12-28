@@ -32,9 +32,10 @@ garmin_send <- function(request, origin = GARMIN_ORIGIN, max_bytes = garmin_max_
   req <- httr2::req_error(req, is_error = function(response) FALSE)
   req <- httr2::req_timeout(req, request$timeout)
   # A redirect could carry the credential elsewhere, so none is followed.
+  # An empty proxy means none, whatever the environment says.
   req <- httr2::req_options(
     req,
-    followlocation = FALSE, ssl_verifypeer = TRUE, ssl_verifyhost = 2L, netrc = 0L
+    followlocation = FALSE, ssl_verifypeer = TRUE, ssl_verifyhost = 2L, netrc = 0L, proxy = ""
   )
   to_sink <- !is.null(request$sink)
   if (to_sink) {

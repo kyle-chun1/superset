@@ -43,3 +43,42 @@ send_request <- function(api, method, path) {
   response$json <- jsonlite::fromJSON(response$body)
   response
 }
+
+# Check a JSON value, with everything inside it, against a schema in the OpenAPI document.
+expect_conforms <- function(value, schema, contract, where = "body") {
+  if (!is.null(schema[["$ref"]])) schema <- contract$components$schemas[[basename(
+    schema[["$ref"]]
+  )]]
+  if (!is.null(schema$oneOf)) {
+    if (is.null(value)) {
+      return(
+        testthat::expect_true("null" %in% unlist(lapply(schema$oneOf, `[[`, "type")), info = where)
+      )
+    }
+    return(expect_conforms(value, schema$oneOf[[1]], contract, where))
+  }
+  types <- unlist(schema$type)
+  if (is.null(value)) {
+    return(testthat::expect_true("null" %in% types, info = where))
+  }
+  if ("object" %in% types) {
+    testthat::expect_setequal(names(value), names(schema$properties))
+    testthat::expect_setequal(unlist(schema$required), names(schema$properties))
+    for (name in names(value)) {
+      expect_conforms(value[[name]], schema$properties[[name]], contract, paste0(where, ".", name))
+    }
+  } else if ("array" %in% types) {
+    testthat::expect_null(names(value), info = where)
+    for (item in value) expect_conforms(item, schema$items, contract, paste0(where, "[]"))
+  } else {
+    right <- (is.character(value) && "string" %in% types) ||
+      (is.logical(value) && "boolean" %in% types) ||
+      (is.numeric(value) && value == round(value) && value >= 0 && "integer" %in% types)
+    testthat::expect_true(right && length(value) == 1, info = where)
+    if (!is.null(schema$enum)) testthat::expect_true(value %in% schema$enum, info = where)
+    pattern <- list(
+      date = "^\\d{4}-\\d{2}-\\d{2}$", `date-time` = "^\\d{4}-\\d{2}-\\d{2}T[0-9:]{8}Z$"
+    )
+    if (!is.null(schema$format)) testthat::expect_match(value, pattern[[schema$format]])
+  }
+}

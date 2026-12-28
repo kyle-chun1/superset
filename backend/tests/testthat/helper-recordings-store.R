@@ -27,9 +27,24 @@ save_file <- function(store, name, minute, id = "5", rules = fit_rules(), edit =
 
 recordings <- function(store, rules = fit_rules()) normalize_recordings(store$con, rules)
 
+# The synthetic files start at 2030-01-05 00:00:00 UTC. An activity only gets a recording that
+# belongs to it, so it has to start then too.
+save_recorded <- function(store, minute, ..., id = "5") {
+  save_list(
+    store, minute, startTimeGMT = quoted("2030-01-05 00:00:00"),
+    startTimeLocal = quoted("2030-01-04 19:00:00"), ..., id = id
+  )
+}
+save_recorded_detail <- function(store, minute, ..., id = "5") {
+  save_detail(
+    store, minute, summaryDTO.startTimeGMT = quoted("2030-01-05 00:00:00"),
+    summaryDTO.startTimeLocal = quoted("2030-01-04 19:00:00"), ..., id = id
+  )
+}
+
 local_recording_store <- function(env = parent.frame()) {
   store <- local_store(env)
-  save_list(store, 0)
+  save_recorded(store, 0)
   normalize(store)
   store
 }

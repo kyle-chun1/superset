@@ -2,6 +2,8 @@
 # blocks, then the current samples and laps of the activity. Each of the two steps is one
 # transaction. If the second fails, the first is kept and it can be repeated without a
 # download. The current recording names the revision and the rules it was made from.
+#
+# The second step is only taken if the file belongs to the activity (see identity.R).
 
 RECORDING_OPERATION <- "original_file"
 # The decoder, its parser and its field table. A test compares them with the installed ones.
@@ -40,6 +42,7 @@ load_recording_rules <- function(definitions_dir, policy = "fit/1", dictionary =
     validate = function(payload, operation, carried, ...) {
       list(outcome = if (nrow(carried) > 0) "partial" else "valid", issues = carried)
     },
+    identity = load_identity_rules(definitions_dir),
     sha256 = definitions_sha256(definitions_dir, definition_folders(policy, dictionary))
   )
 }
@@ -50,18 +53,19 @@ load_recording_rules <- function(definitions_dir, policy = "fit/1", dictionary =
 # itself is not touched. Returns the status (added, unchanged, repeated, suppressed or
 # refused), and for "refused" a fixed reason, in which case nothing is saved.
 ingest_original_file <- function(con, rules, batch_id, activity_id, file, retrieved_at,
-                                 decode = run_decoder) {
+                                 decode = run_decoder, seconds = FILE_CHECK_DECODER_SECONDS,
+                                 then = NULL) {
   if (!is_file_id(activity_id) ||
         !identical(retrieved_at, paste0(strict_time(sub("Z$", "", retrieved_at)), "Z"))) {
     ingest_abort("invalid_argument")
   }
   prepared <- prepare_recording(
-    decode(file, FILE_CHECK_DECODER_SECONDS, policy = rules$policy_file), rules
+    decode(file, seconds, policy = rules$policy_file), rules
   )
   if (!is.null(prepared$refused)) {
     return(list(status = "refused", reason = prepared$refused))
   }
-  save_recording_revision(con, rules, batch_id, activity_id, prepared, retrieved_at)
+  save_recording_revision(con, rules, batch_id, activity_id, prepared, retrieved_at, then)
 }
 
 # Everything that takes time or can fail, before the database is locked.
@@ -151,7 +155,9 @@ unpack_block <- function(stored, kind) {
   block
 }
 
-save_recording_revision <- function(con, rules, batch_id, activity_id, prepared, retrieved_at) {
+# `then(status)` runs in the same transaction, as in ingest_page().
+save_recording_revision <- function(con, rules, batch_id, activity_id, prepared, retrieved_at,
+                                    then = NULL) {
   ingest_transaction(con, function() {
     batch <- running_batch(con, batch_id)
     if (batch$operation != RECORDING_OPERATION) ingest_abort("invalid_argument")
@@ -181,6 +187,7 @@ save_recording_revision <- function(con, rules, batch_id, activity_id, prepared,
       as.integer(saved$status == "unchanged"), as.integer(saved$status == "added"),
       as.integer(saved$status == "suppressed"), record$unlisted, utc_now(), batch_id
     )
+    if (!is.null(then)) then(saved$status)
     saved[intersect(c("status", "revision_id"), names(saved))]
   })
 }
@@ -224,14 +231,18 @@ read_blocks <- function(con, revision_id, manifest = read_manifest(con, revision
 # Bring the current recordings up to date, for one batch or for everything stored. Like
 # normalize_all(), it can be repeated at any time, and a failure concerns one activity.
 # Outcomes: created, changed, unchanged, suppressed, no_activity (it has not been read from
-# the activity list or detail yet) or failed.
+# the activity list or detail yet), withheld (the reason is the result of the identity check)
+# or failed.
 normalize_recordings <- function(con, rules, batch_id = NA_integer_) {
-  entities <- db_query(con, "
+  normalize_recording_entities(con, rules, db_query(con, "
     SELECT source_id, identity_key, raw_record_id FROM raw_records r
     WHERE operation = ? AND (? IS NULL OR EXISTS (
       SELECT 1 FROM raw_record_revisions v JOIN raw_retrievals t USING (raw_revision_id)
       WHERE v.raw_record_id = r.raw_record_id AND t.batch_id = ?))
-    ORDER BY 1, 2", RECORDING_OPERATION, batch_id, batch_id)
+    ORDER BY 1, 2", RECORDING_OPERATION, batch_id, batch_id))
+}
+
+normalize_recording_entities <- function(con, rules, entities) {
   results <- lapply(seq_len(nrow(entities)), function(row) {
     tryCatch(
       normalize_recording(con, rules, as.list(entities[row, ])),
@@ -248,14 +259,14 @@ normalize_recording <- function(con, rules, entity) {
     revision <- current_recording_revision(con, entity)
     if (nrow(revision) == 0) ingest_abort("stale_input") # deleted in between
     manifest <- read_manifest(con, revision$raw_revision_id)
-    result <- interpret_recording(
-      read_blocks(con, revision$raw_revision_id, manifest), rules$dictionary
-    )
+    blocks <- read_blocks(con, revision$raw_revision_id, manifest)
+    result <- interpret_recording(blocks, rules$dictionary)
     if (!is.null(result$problem)) {
       return(list(outcome = "failed", reason = result$problem))
     }
     result$issues <- with_unsupported(result$issues, unlist(manifest$unsupported))
     result$profile <- manifest$profile
+    result$evidence <- recording_evidence(blocks)
     saved <- ingest_transaction(con, function() {
       # Somebody saved another recording in between. Start again with that one.
       if (identical(current_recording_revision(con, entity), revision)) {
@@ -263,7 +274,7 @@ normalize_recording <- function(con, rules, entity) {
       }
     })
     if (!is.null(saved)) {
-      return(list(outcome = saved))
+      return(if (is.list(saved)) saved else list(outcome = saved))
     }
   }
   ingest_abort("stale_input")
@@ -300,12 +311,19 @@ interpretation_rules <- function(rules, revision) {
 }
 
 # The whole recording is replaced or nothing is. Children go with their recording.
+#
+# A file that is not accepted never replaces an earlier recording, which stays and is marked by
+# the view core_recording_states. But samples that are in use and turn out to come from a file
+# that contradicts its activity are taken out of use. Their blocks stay, so they can be put back
+# without a download.
 save_recording <- function(con, rules, entity, revision, result) {
   if (is_suppressed(con, entity$source_id, "activity", entity$identity_key)) {
     return("suppressed")
   }
   activity <- db_query(
-    con, "SELECT a.observation_id, c.raw_revision_id, p.dictionary, p.normalization
+    con, "SELECT a.observation_id, o.current_version_id AS version_id, a.start_utc,
+                 a.elapsed_duration_s, a.source_type_key,
+                 c.raw_revision_id, p.dictionary, p.normalization
           FROM core_observations o
           JOIN core_activities a USING (observation_id)
           LEFT JOIN core_activity_recordings c USING (observation_id)
@@ -315,6 +333,19 @@ save_recording <- function(con, rules, entity, revision, result) {
   )
   if (nrow(activity) == 0) {
     return("no_activity")
+  }
+  identity <- save_identity_check(
+    con, rules$identity, revision$raw_revision_id, activity, result$evidence
+  )
+  if (!identity %in% IDENTITY_ACCEPTED) {
+    if (identity == "conflict") {
+      db_execute(
+        con, "DELETE FROM core_activity_recordings
+              WHERE observation_id = ? AND raw_revision_id = ?",
+        activity$observation_id, revision$raw_revision_id
+      )
+    }
+    return(list(outcome = "withheld", reason = identity))
   }
   if (activity$raw_revision_id %in% revision$raw_revision_id &&
         activity$dictionary == rules$versions$dictionary &&
