@@ -101,6 +101,42 @@ authorization of M2.3.
 - **Proposal:** look at real cases first. Then perhaps a reviewed release of one file, with a record of who decided and why.
 - **Risk:** a release that is too easy would let a wrong file into statistics.
 
+### OD-35
+
+**Which time zone tables were used.** Policy. Before M2.6. From the audit of December 2026 (F04).
+
+- **Why:** local times are checked and converted with the tables of this R installation. After an update, the same source could give another
+  result, and nothing would say why.
+- **Proposal:** record the version, `attr(OlsonNames(), "Version")`, with the rules of each interpretation, in a new migration.
+- **Alternative:** note it in the backup and restore procedure only.
+
+### OD-36
+
+**Protecting history in the database itself.** Policy. Before M2.6, together with [OD-04](#od-04). From the audit (F05).
+
+- **Why:** the application only adds revisions, but any program that opens the file can change one. The [hash](identity-and-revisions.md#hashing)
+  notices a changed payload and nothing else.
+- **Proposal:** triggers that refuse to change finished revisions and versions, with one deliberate way for deletion and redaction. They can
+  only be written once OD-02 and OD-04 are decided.
+- **Alternative:** leave it to the code and to backups.
+
+### Meanings for M3 and later
+
+Proposals of the same audit. **None is approved or built.** Each needs the owner before the first number that depends on it.
+
+| ID | Proposal | Needed for |
+|---|---|---|
+| D-01 | Weeks start on Monday, by the stored local date | M3 |
+| D-02 | Pace from moving time. Pace from elapsed time has its own name | M3 |
+| D-03 | Splits are interpolated between samples, and refused if distance runs backwards | M3 |
+| D-04 | Warm-up sets do not count in volume | M4 |
+| D-05 | A set done on each side counts twice | M4 |
+| D-06 | Estimated one-rep max by Epley, for 1 to 10 repetitions. One repetition is the measurement itself | M4 |
+| D-07 | Weight trend: weighted by age, half after 7 days, 42 days, at least 5 weigh-ins, none if the last is two weeks old | M3 |
+| D-08 | Averages of food use only days logged in full, at least 4 of 7 | M4 |
+| D-09 | Forecast: a straight line through 42 days with a prediction interval, always beside "repeat the last value" | M5 |
+| D-10 | A plan entry matches one session of the same kind within one day | M6 |
+
 ## Technical, approved with the design
 
 | ID | Question | Proposal | Alternative and risk | Milestone |
@@ -134,6 +170,8 @@ authorization of M2.3.
 | OD-30 | Original file: format, size, units, laps, sample times | All of M2.4 | **Mostly answered** by files of the owner ([first run](../milestones/m2.4b-report.md), [last run](../milestones/m2.4-report.md#the-last-check)). Open: units against Garmin's display (M2.6), and other devices | M2.4 |
 | OD-31 | FIT parser: options, license, safety, profile version | Trust in samples | **Decided:** `fit-file-parser` 7.2.0, [decision 9](../decisions/0009-fit-decoder.md) | M2.4 |
 | OD-32 | Largest page, retention at Garmin, rate limits | Backfill and budget | No official number was found. Careful authorized reads, within the owner's [limits](../integrations/synchronization.md#limits) | M2.6 |
+| OD-37 | Do stress values of -1 or -2 mean "not measured"? | They are stored as `invalid` today, which reads like an error | One real answer (audit Q01) | M2.6 |
+| OD-38 | What does a REM time of zero mean if the device does not say whether it detects REM? | It counts as measured today. Only an explicit "no" changes that | One real record, then the owner decides (audit Q02) | When available |
 
 **Real data is needed to settle most of these.** M2.3 was built and tested with synthetic records, and
 its units and precedence stay `documented`, not `verified`, until the owner authorizes a comparison.

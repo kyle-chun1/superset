@@ -3,6 +3,8 @@
 The full approved texts are the [M1.1](milestones/m1.1-specification.md),
 [M1.2](milestones/m1.2-specification.md), [M1.3a](milestones/m1.3a-specification.md),
 [M1.3b](milestones/m1.3b-specification.md) and [M2.1](milestones/m2.1-specification.md) specifications. This page is the working summary.
+Specifications and reports in `milestones/` are history: each describes its own time and is not updated. What holds now is in the
+[roadmap](roadmap.md) and in the pages about each part.
 
 ## Product scope
 

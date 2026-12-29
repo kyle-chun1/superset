@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Audit reconciliation
+
+The 17 findings of an outside audit were [checked](docs/milestones/duet-audit-reconciliation.md). Still synthetic data only, no new migration.
+
+- Fixed: a stored record that no longer matches its hash was interpreted without notice. It is now refused, and saved again when it is next read.
+- Fixed: after a clock was ahead, changes read by synchronization later stayed out of use until the clock caught up.
+- Fixed: an outdated activity was not counted if only its detail was stored.
+- Fixed: "Check again" on Overview lost the keyboard focus.
+- Corrected texts that were out of date, in the documents, the API description and Settings.
+- The backend tests copy an empty database instead of migrating one each time, and CI runs them in two processes.
+- `@types/node` now matches the Node.js version in use.
+
 ### M2.5 Synchronization
 
 Tested with synthetic data only. **Reading from Garmin is refused in the code until M2.6**, and nothing runs by itself.

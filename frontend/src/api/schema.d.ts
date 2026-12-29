@@ -206,7 +206,7 @@ export interface components {
              */
             status: "disabled" | "not_configured" | "configuration_invalid" | "live_unverified";
             /**
-             * @description Always false until live acceptance in M1.3.
+             * @description Always false. The owner's separate check saves no result, so it is not known here.
              * @enum {boolean}
              */
             live_verified: false;

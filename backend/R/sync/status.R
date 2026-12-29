@@ -164,8 +164,12 @@ outdated_interpretations <- function(con) {
   db_query(con, "
     SELECT count(*) AS n FROM (
       SELECT o.observation_id FROM sync_work w
-      JOIN raw_records r USING (source_id, operation, identity_key)
-      JOIN core_observations o USING (source_id, domain, identity_key)
+      -- An activity has one item, named after the list, also if only its detail is stored.
+      JOIN raw_records r ON r.source_id = w.source_id AND r.identity_key = w.identity_key
+        AND (r.operation = w.operation OR
+             (r.operation = 'activity_detail' AND w.operation = 'activity_list'))
+      JOIN core_observations o ON o.source_id = r.source_id AND o.domain = r.domain
+        AND o.identity_key = r.identity_key
       WHERE w.kind = 'interpret' AND w.state IN ('pending', 'running', 'failed', 'review')
       UNION
       SELECT o.observation_id FROM raw_validations a

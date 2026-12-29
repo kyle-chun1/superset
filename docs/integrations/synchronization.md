@@ -86,6 +86,9 @@ while the computer is off. Then an attempt that seems to lie in the future count
 If the clock is ahead by a day, a new access token looks as if it had expired. Then everything stops as with a refused key.
 After the clock is right, `--retry` goes on.
 
+What was read while the clock was ahead keeps that time. Later answers still replace it, because one execution reads one thing after the
+other and the order of reading decides, not the clock. The later checks of those days wait as much longer as the clock was ahead.
+
 ## Which days
 
 | Data | Read again each time | Checked again after | Longest range |
@@ -171,6 +174,7 @@ sport it was.
 | Three failures in a row | The execution ends |
 | The database or a definition is broken | The execution ends |
 | Interpretation fails, or the newest answer cannot be used | The last good one stays in use and counts as out of date. The answer is stored, so repairing it needs no request |
+| A stored answer is [damaged](../database/identity-and-revisions.md#hashing) | The same, until the record is read again. Then the new copy is used. The list is read again within the days above. A detail or a file only when the list changes, when it is due, or with `--activities` |
 | Decoder not installed | Files wait. Everything else goes on |
 
 **When does a whole kind count as refused?** Old data that is refused, however much it is, says nothing about the rest. So the

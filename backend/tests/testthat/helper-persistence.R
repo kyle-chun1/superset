@@ -44,10 +44,26 @@ daily_day <- function(date = "2030-01-01", ...) {
 }
 daily_page <- function(...) sprintf('{"data":%s}', json_list(...))
 
+# A closed, empty database with all migrations, made once in each test process. Nothing opens it
+# again: each test gets a copy of its own. The migrations have tests of their own.
+empty_database <- new.env()
+copy_empty_database <- function(config) {
+  if (is.null(empty_database$path)) {
+    dir <- tempfile("superset-empty-")
+    dir.create(dir)
+    empty <- test_config(dir)
+    initialize_database(empty, migrations_dir)
+    stopifnot(identical(list.files(dir), basename(empty$db_path))) # no WAL is left
+    Sys.chmod(empty$db_path, "0400")
+    empty_database$path <- empty$db_path
+  }
+  stopifnot(file.copy(empty_database$path, config$db_path), Sys.chmod(config$db_path, "0600"))
+}
+
 # A new database file with the full schema and one source.
 local_store <- function(env = parent.frame(), rules = load_rules(definitions_dir)) {
   config <- test_config(local_dir(env))
-  initialize_database(config, migrations_dir)
+  copy_empty_database(config)
   con <- open_database(config$db_path)
   do.call(on.exit, list(bquote(DBI::dbDisconnect(.(con))), add = TRUE, after = FALSE), envir = env)
   list(con = con, path = config$db_path, rules = rules, source_id = ensure_source(con, "garmin"))

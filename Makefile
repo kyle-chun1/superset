@@ -1,7 +1,7 @@
 # Development commands. Run "make" to list them.
 .DEFAULT_GOAL := help
 .PHONY: help prereqs setup db-init backend frontend dev test test-backend \
-	test-decoder test-frontend test-e2e typecheck lint lint-backend lint-decoder lint-frontend contract measurements build audit check screenshots
+	test-backend-slow test-backend-other test-decoder test-frontend test-e2e typecheck lint lint-backend lint-decoder lint-frontend contract measurements build audit check screenshots
 
 help: ## List commands
 	@awk -F ':.*## ' '/^[a-z0-9-]+:.*## /{printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -30,6 +30,10 @@ test: test-backend test-decoder test-frontend test-e2e ## Run every test suite
 
 test-backend: ## Run the R tests
 	cd backend && Rscript tests/testthat.R
+
+# Together the same as test-backend. CI runs them at the same time.
+test-backend-slow test-backend-other:
+	cd backend && Rscript tests/testthat.R $(@:test-backend-%=%)
 
 test-decoder: ## Run the tests of the activity file decoder
 	cd backend/decoder && node --test 'tests/*.test.mjs'

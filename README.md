@@ -6,8 +6,8 @@ dashboard, with statistics that are documented and reproducible.
 
 It is a personal project and is unrelated to Apache Superset.
 
-**Latest milestone: M2.5, synchronization**, [complete](docs/milestones/m2.5-report.md) with synthetic data and waiting for the owner's
-review. No real record is stored, and synchronization refuses to contact Garmin. See the [roadmap](docs/roadmap.md).
+**Latest milestone: M2.5, synchronization**, [complete](docs/milestones/m2.5-report.md) with synthetic data and merged. The findings of an
+[outside audit](docs/milestones/duet-audit-reconciliation.md) were checked after it. No real record is stored, and synchronization refuses to contact Garmin. See the [roadmap](docs/roadmap.md).
 
 ## What works today
 

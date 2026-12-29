@@ -53,11 +53,11 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+button:hover:not([aria-disabled='true']) {
   border-color: var(--text-muted);
 }
 
-button:disabled {
+button[aria-disabled='true'] {
   color: var(--text-muted);
   cursor: default;
 }

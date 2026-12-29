@@ -1,7 +1,7 @@
 # 10. Synchronization
 
 **Status:** The 39 decisions behind this are the owner's ([specification](../milestones/m2.5-specification.md), December 2026).
-How they are built is described here and waits for the owner's review.
+How they are built is described here. The owner merged it on December 28, 2026.
 
 **Context.** Years of history have to be read through an interface with unknown limits, by a home computer that may sleep,
 lose its connection or be switched off at any moment. Nothing may be stored twice, lost without a trace, or asked for
