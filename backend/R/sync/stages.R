@@ -444,7 +444,7 @@ unread_stage_days <- function(sync, operation) {
 }
 
 # What a stage has not read: "none", "refused" if the provider has refused all of it for good, or
-# "open" if something can still be read. A stage of which every kind was refused stays open.
+# "open" if something can still be read. A stage that has read no day at all stays open.
 stage_gaps <- function(sync) {
   if (is.null(sync$stage)) {
     return("none")
@@ -452,11 +452,14 @@ stage_gaps <- function(sync) {
   windows <- intersect(WINDOW_OPERATIONS, sync$operations)
   unread <- lapply(stats::setNames(nm = windows), function(one) unread_stage_days(sync, one))
   unrefused <- lapply(windows, function(one) setdiff(unread[[one]], refused_days(sync, one)))
-  if (any(waiting_operations(sync) %in% sync$operations) || any(lengths(unrefused) > 0)) {
+  blocked <- intersect(blocked_operations(sync$con), sync$operations)
+  waiting <- setdiff(intersect(waiting_operations(sync), sync$operations), blocked)
+  asked <- length(days_between(sync$stage$window_start, sync$stage$window_end))
+  if (length(waiting) > 0 || any(lengths(unrefused) > 0)) {
     "open"
-  } else if (!any(lengths(unread) > 0)) {
+  } else if (!any(lengths(unread) > 0) && length(blocked) == 0) {
     "none"
-  } else if (all(lengths(unread) > 0)) {
+  } else if (all(lengths(unread) == asked)) {
     "open"
   } else {
     "refused"
@@ -472,8 +475,9 @@ waiting_operations <- function(sync) {
 
 refused_days <- function(sync, operation) {
   refused <- db_query(
-    sync$con, paste("SELECT window_start, window_end FROM sync_work
-                     WHERE source_id = ? AND operation = ? AND kind = 'window' AND", REFUSED),
+    sync$con, "SELECT window_start, window_end FROM sync_work
+               WHERE source_id = ? AND operation = ? AND kind = 'window' AND state = 'failed'
+                 AND reason IN ('authorization_denied', 'invalid_request', 'not_found')",
     sync$source_id, operation
   )
   unlist(lapply(seq_len(nrow(refused)), function(row) {
@@ -587,6 +591,7 @@ stage_report <- function(con, stage) {
     recordings = db_query(con, "SELECT outcome, count(*) AS n FROM core_recording_states
                                 GROUP BY 1 ORDER BY 1"),
     days = if (stage != "G1") stage_day_counts(con, row),
+    failed_activities = if (stage != "G1") stage_failed_activities(con, row),
     suspended = !is.null(read_suspension(database_file(con)))
   )
 }
@@ -608,6 +613,16 @@ stage_day_counts <- function(con, row) {
       USE.NAMES = FALSE
     )
   )
+}
+
+# Details and files of activities in the days of the stage that could not be read, by reason.
+stage_failed_activities <- function(con, row) {
+  db_query(con, paste(
+    "SELECT operation, reason, count(*) AS n FROM sync_work w
+     WHERE kind IN ('detail', 'recording') AND state = 'failed'",
+    stage_condition(list(stage = row)),
+    "GROUP BY 1, 2 ORDER BY 1, 2"
+  ))
 }
 
 # ---- After a restoration -------------------------------------------------------------------

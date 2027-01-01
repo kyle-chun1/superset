@@ -102,7 +102,8 @@ what_is_missing <- function(sync) {
     "provider_refused"
   } else if ("incremental" %in% sync$workloads && length(not_up_to_date(sync, windows)) > 0) {
     "recent_days_unread"
-  } else if (isFALSE(sync$decoder) && RECORDING_OPERATION %in% waiting_operations(sync)) {
+  } else if (isFALSE(sync$decoder) && RECORDING_OPERATION %in% sync$operations &&
+               RECORDING_OPERATION %in% waiting_operations(sync)) {
     "decoder_missing"
   } else {
     switch(stage_gaps(sync), open = "stage_days_unread", refused = "provider_refused")

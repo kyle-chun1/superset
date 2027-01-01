@@ -697,3 +697,54 @@ test_that("an authorization that nobody used ends, and acceptance frees all back
   accept_stage(s$con, "G1")
   expect_equal(sql(s, "SELECT count(held_for) AS n FROM meta_backups")$n, 0)
 })
+
+test_that("files that are refused again and again end a stage, and the report counts them", {
+  for (number in c(1, 9, 12)) {
+    s <- local_stage()
+    for (i in seq_len(number)) {
+      s$provider$add(invented_activity(i, sprintf("2030-05-10 %02d:00:00", 5 + i)))
+    }
+    make_ready(s)
+    authorize(s, "G4", domains = list("activities", "recordings"))
+    answer_with(s, "activity_file", 403L)
+    for (execution in 1:4) {
+      if (!is.na(authorization(s)$ended_at)) break
+      run_stage(s, "G4")
+      s$time$pass(2 * 3600)
+    }
+    expect_equal(s$provider$count("activity_file"), min(number, 9))
+    expect_equal(authorization(s)$end_reason, if (number < 9) "completed" else "provider_refused")
+    failed <- stage_report(s$con, "G4")$failed_activities
+    expect_equal(failed$n[failed$operation == "original_file"], min(number, 9))
+    accept_stage(s$con, "G4")
+  }
+})
+
+test_that("a day that does not exist and a kind refused in part can be accepted", {
+  s <- local_stage()
+  make_ready(s)
+  authorize(s, "G2", domains = list("sleep", "hrv"))
+  answer_with(s, "hrv_daily", 404L)
+  run_stage(s, "G2")
+  expect_equal(authorization(s)$end_reason, "provider_refused")
+
+  t <- local_stage()
+  make_ready(t)
+  authorize(t, "G5", domains = list("sleep"), first_day = "2030-02-10")
+  answer_with(t, "sleep_daily", 400L, function(request) first_day(request) < "2030-03-01")
+  run_stage(t, "G5")
+  expect_equal(authorization(t)$end_reason, "provider_refused")
+  days <- stage_report(t$con, "G5")$days
+  expect_equal(days$unread, days$refused)
+  expect_gt(days$unread, 0)
+  expect_lt(days$unread, days$asked)
+})
+
+test_that("files that the owner has left out do not wait for a decoder", {
+  s <- local_sync(settings = list(history_start = "2030-06-10"))
+  s$provider$add(invented_activity(1, "2030-06-14 11:00:00"))
+  s$decoder_available <- FALSE
+  expect_equal(s$run("full")$reason, "decoder_missing")
+  s$settings$excluded_domains <- "recordings"
+  expect_true(is.na(s$run("full")$reason))
+})
