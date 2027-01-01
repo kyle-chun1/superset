@@ -305,6 +305,28 @@ test_that("another copy than the confirmed one never stays in place", {
   expect_equal(count_rows(reopened(store), "raw_records"), 2)
 })
 
+test_that("a prepared copy that disappears leaves the database where it is", {
+  store <- small_store()
+  about <- back_up(store)
+  plan <- restore_plan(store, about$name)
+  DBI::dbDisconnect(store$con)
+  before <- file_sha256(store$path)
+  exchange <- exchange_databases
+  staged <- file.path(restore_folder(store$path), ARCHIVE_DATABASE)
+  activate <- function() {
+    activate_restore(store$config, store$backup, repo_root, plan$confirmation)
+  }
+  local({
+    local_constant("exchange_databases", function(config) {
+      unlink(staged)
+      exchange(config)
+    })
+    expect_maintenance_error("restore_unprepared", activate())
+  })
+  expect_equal(file_sha256(store$path), before)
+  expect_null(read_suspension(store$path))
+})
+
 test_that("a restoration that was interrupted keeps everything else out", {
   store <- small_store()
   about <- back_up(store)

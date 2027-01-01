@@ -518,9 +518,7 @@ activate_restore <- function(config, backup, source_root, confirmation) {
     # The journal replaces an earlier suspension in one step. What it was about is being replaced.
     suspend_database(
       path, "access", "restoring", staged_sha256 = plan$staged_sha256,
-      # Different also for two restorations in one second.
-      stamp = paste0(format(Sys.time(), "%Y%m%dT%H%M%SZ", tz = "UTC"), "-",
-                     substr(random_id(), 1, 8)), fingerprint = plan$fingerprint,
+      stamp = exchange_stamp(), fingerprint = plan$fingerprint,
       directives_state = plan$directives_state, earlier = read_suspension(path)
     )
     exchange_databases(config)
@@ -543,6 +541,7 @@ exchange_databases <- function(config) {
   staged <- file.path(restore_folder(path), ARCHIVE_DATABASE)
   # While the new file is in its folder, whatever has the name of the database is the old one.
   kept <- paste0(path, ".replaced-", journal$stamp)
+  if (!is.null(journal$undo)) finish_undo(path, kept, journal)
   if (is_plain_file(staged)) {
     move_database(path, kept)
     problem <- while_unchanged(config, kept, journal$fingerprint, function() {
@@ -551,10 +550,8 @@ exchange_databases <- function(config) {
     })
     if (!is.null(problem)) undo_exchange(path, kept, journal, problem)
   }
-  if (!file.exists(path)) maintenance_abort("restore_unprepared")
   # Looked at under its final name, so that it cannot be another one than the owner has confirmed.
-  if (!identical(file_sha256(path), journal$staged_sha256)) {
-    unlink(paste0(path, c("", "-wal", "-shm")))
+  if (!file.exists(path) || !identical(file_sha256(path), journal$staged_sha256)) {
     undo_exchange(path, kept, journal, "restore_unprepared")
   }
   with_database(path, suspended_too = TRUE, function(con) {
@@ -572,15 +569,56 @@ exchange_databases <- function(config) {
   list(restored = TRUE)
 }
 
-# The replaced database takes its place again, with whatever was wrong with it before.
+# The replaced database takes its place again, with whatever was wrong with it before. What has to
+# be done is written down first, because an interrupted undo looks like an interrupted exchange.
+# Nothing is deleted: an unexpected new file gets the name of a replaced one.
 undo_exchange <- function(path, kept, journal, problem) {
-  move_database(kept, path)
+  moved <- file.exists(kept)
+  # Otherwise the file with the name of the database is still the old one.
+  unexpected <- file.exists(path) && (moved || identical(journal$fingerprint, "missing"))
+  journal$undo <- list(
+    problem = problem, moved = moved,
+    aside = if (unexpected) paste0(basename(path), ".replaced-", exchange_stamp())
+  )
+  write_private_json(journal, suspension_file(path))
+  finish_undo(path, kept, journal)
+}
+
+# Can be repeated after an interruption at any point. Always stops with the reason of the undo.
+finish_undo <- function(path, kept, journal) {
+  undo <- journal$undo
+  if (!is.null(undo$aside) && (!undo$moved || file.exists(kept))) {
+    move_main_last(path, file.path(dirname(path), undo$aside))
+  }
+  if (undo$moved) move_main_last(kept, path)
+  sync_to_disk(dirname(path))
   if (is.null(journal$earlier)) {
     lift_suspension(path, "restoring")
   } else {
     write_private_json(journal$earlier, suspension_file(path))
   }
-  maintenance_abort(problem)
+  maintenance_abort(undo$problem)
+}
+
+# As long as the main file is at its old name, something is left to move. Once it is gone, a file
+# beside that name belongs to another database.
+move_main_last <- function(from, to) {
+  if (!file.exists(from)) {
+    return(invisible())
+  }
+  for (suffix in c("-shm", "-wal", "")) {
+    old <- paste0(from, suffix)
+    new <- paste0(to, suffix)
+    if (file.exists(old) && (file.exists(new) || !file.rename(old, new))) {
+      maintenance_abort("tool_failed")
+    }
+  }
+  sync_to_disk(dirname(from))
+}
+
+# Different also for two restorations in one second.
+exchange_stamp <- function() {
+  paste0(format(Sys.time(), "%Y%m%dT%H%M%SZ", tz = "UTC"), "-", substr(random_id(), 1, 8))
 }
 
 move_database <- function(from, to) {

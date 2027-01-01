@@ -143,6 +143,42 @@ test_that("new keys serve new backups, and old backups stay as they are", {
   expect_equal(tested_restore(store, first$name, identities()$two)$rows$raw_records, 0)
 })
 
+test_that("a rotation that is interrupted can be repeated", {
+  rotated <- function(step) {
+    store <- filled_vault()
+    back_up(store)
+    store$backup$recipients <- unname(identities()$keys[c("two", "other")])
+    rotate <- function(code = NULL) {
+      rotate_recipients(store$con, store$config, store$backup, repo_root, store$rules,
+                        migrations_dir, c(identities()$two, identities()$other), code)
+    }
+    Sys.sleep(1.1)
+    code <- rotate()$confirmation
+    count <- 0
+    save <- write_private_json
+    local({
+      local_constant("write_private_json", function(...) {
+        count <<- count + 1
+        if (count == step) stop("stopped here")
+        save(...)
+      })
+      if (is.finite(step)) expect_error(rotate(code)) else rotate(code)
+    })
+    if (is.finite(step)) {
+      Sys.sleep(1.1)
+      tryCatch(resume_now(store), maintenance_error = function(e) NULL)
+      rotate(rotate()$confirmation)
+      Sys.sleep(1.1)
+      expect_true(back_up(store)$bytes > 0)
+      expect_null(ledger_problem(store$con, store$backup$dir))
+    }
+    count
+  }
+  total <- rotated(Inf)
+  expect_gt(total, 3)
+  for (step in seq_len(total)) rotated(step)
+})
+
 test_that("another disk keeps the keys and the list, and an old backup does not bring old keys", {
   store <- filled_vault()
   old <- back_up(store)

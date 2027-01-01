@@ -103,7 +103,8 @@ unencrypted: when everything is right, remove it yourself, together with the fil
    prepared copy. If a field was removed since, a backup with a damaged record is refused, because the field could hide in it.
 2. Read the preview. If the old database cannot be read, it shows the two approved keys: compare them with your identities. Then `activate-restore --confirm CODE`. It needs the backup disk, and the application must not run. If anything that
    protects you has changed since the preview, it stops, and step 1 is needed again. The old database stays beside the new one, unencrypted.
-3. After an interruption: `continue-restore`.
+3. After an interruption: `continue-restore`. If the new file is not the one that you have confirmed, the old database takes its place again,
+   and the command says that the restoration has to be prepared again. Nothing is deleted.
 4. When everything is right: `remove-leftovers`.
 
 Counted requests, pauses and refusals are taken over, and no stage authorization survives. **If the old database cannot be read, live
