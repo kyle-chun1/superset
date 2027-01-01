@@ -10,11 +10,18 @@ database_abort <- function(...) {
 # guarantees the same settings on every connection and always disconnects.
 
 BUSY_TIMEOUT_MS <- 5000L
+# The oldest one with everything that the schema and the queries use. An older one could open the
+# file and then fail in the middle of something.
+SQLITE_MINIMUM <- "3.38.0"
+sqlite_version <- function() RSQLite::rsqliteVersion()[["library"]]
 
 # `create = FALSE` makes a missing file an error. Without it SQLite would
 # silently create an empty database, hiding a lost or misconfigured file.
 # A suspended database opens only for the commands that check or repair it.
 open_database <- function(path, create = FALSE, suspended_too = FALSE) {
+  if (numeric_version(sqlite_version()) < SQLITE_MINIMUM) {
+    database_abort("This version of SQLite is too old")
+  }
   if (!suspended_too && identical(read_suspension(path)$scope, "access")) {
     database_abort("The database is suspended")
   }

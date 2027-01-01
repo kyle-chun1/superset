@@ -152,8 +152,11 @@ read_newest_ledger <- function(dir, identity, evidence) {
   ledger <- tryCatch(jsonlite::fromJSON(text), error = function(e) NULL)
   if (!is_ledger(ledger, newest)) maintenance_abort("ledger_inconsistent")
   earlier <- ledger$earlier
+  # An older file that is gone takes nothing with it, because the newest one is complete. One that
+  # is there and differs means that somebody has changed the folder.
   intact <- vapply(seq_along(earlier$generation), function(row) {
-    ledger_file_intact(dir, earlier$generation[row], earlier$sha256[row])
+    !earlier$generation[row] %in% present ||
+      ledger_file_intact(dir, earlier$generation[row], earlier$sha256[row])
   }, TRUE)
   if (!all(intact)) maintenance_abort("ledger_inconsistent")
   ledger$sha256 <- file_sha256(file)

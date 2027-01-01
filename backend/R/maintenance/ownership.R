@@ -11,7 +11,7 @@ with_maintenance <- function(path, fn, suspended = character()) {
   present <- read_suspension(path)
   if (!is.null(present) && !present$reason %in% suspended) maintenance_abort("suspended")
   clean_maintenance_folders(path)
-  with_database(path, suspended_too = TRUE, function(con) {
+  stop_if_damaged(path, with_database(path, suspended_too = TRUE, function(con) {
     DBI::dbExecute(con, "PRAGMA fullfsync = ON")
     if (DBI::dbExistsTable(con, "sync_coordinator")) {
       fence <- ingest_transaction(con, function() {
@@ -27,6 +27,18 @@ with_maintenance <- function(path, fn, suspended = character()) {
       }
     }
     fn(con)
+  }))
+}
+
+# A file can be so damaged that no check runs on it. SQLite says so in these words.
+DAMAGED_FILE <- "database disk image is malformed|file is not a database"
+stop_if_damaged <- function(path, code) {
+  tryCatch(code, error = function(e) {
+    if (!inherits(e, SAFE_ERRORS) && grepl(DAMAGED_FILE, conditionMessage(e))) {
+      suspend_database(path, "access", "structure_damaged")
+      maintenance_abort("structure_damaged")
+    }
+    stop(e)
   })
 }
 

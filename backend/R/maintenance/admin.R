@@ -296,6 +296,32 @@ with_implications <- function(con, use, preview) {
   ), preview["confirmation"])
 }
 
+# What the log says at every start, as fixed codes. A start never fails because of it.
+overdue_work <- function(path) {
+  tryCatch(
+    {
+      suspension <- read_suspension(path)
+      found <- if (!is.null(suspension)) "suspended"
+      if (identical(suspension$scope, "access")) {
+        return(found)
+      }
+      c(found, with_database(path, function(con) {
+        if (!holds_personal_data(con)) {
+          return(NULL)
+        }
+        backups <- backup_status(con)
+        checks <- integrity_status(con)
+        c(
+          if (backups$backup_overdue) "backup", if (backups$restore_test_overdue) "restore_test",
+          if (checks$full_overdue || checks$content_overdue) "full_check",
+          if (nrow(open_deletions(con)) > 0) "unfinished_deletion"
+        )
+      }))
+    },
+    error = function(e) "unknown"
+  )
+}
+
 # Everything that needs the owner, without the lock, so that it also works during an execution.
 admin_status <- function(use) {
   path <- use$config$db_path
@@ -304,7 +330,13 @@ admin_status <- function(use) {
     suspended = if (!is.null(suspension)) suspension[c("scope", "reason", "since")],
     restoration = if (dir.exists(restore_folder(path))) "prepared_or_interrupted" else "none",
     unencrypted_copies = length(leftover_copies(path)),
-    backup_settings = if (is.null(use$backup$dir)) "missing" else "present"
+    backup_settings = if (is.null(use$backup$dir)) {
+      "missing"
+    } else if (length(use$backup$recipients) != 2) {
+      "public_keys_missing"
+    } else {
+      "present"
+    }
   )
   inside <- tryCatch(
     with_database(path, suspended_too = TRUE, function(con) {

@@ -137,7 +137,8 @@ stage_readiness <- function(con, use, request, permitted = LIVE_STAGES_PERMITTED
 has_stage_backup <- function(con, dir, now) {
   last <- db_query(con, "
     SELECT backup_id, created_at, sha256, bytes, ledger_generation FROM meta_backups
-    WHERE kind = 'live_stage' AND removed_at IS NULL ORDER BY created_at DESC, backup_id DESC LIMIT 1")
+    WHERE kind = 'live_stage' AND removed_at IS NULL 
+    ORDER BY created_at DESC, backup_id DESC LIMIT 1")
   found <- list_backups(dir)
   found <- found[found$backup_id %in% last$backup_id, ]
   changed <- db_query(con, "SELECT max(coalesce(finished_at, started_at)) AS at FROM sync_runs")$at

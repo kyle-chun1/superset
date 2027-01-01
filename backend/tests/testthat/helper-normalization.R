@@ -18,9 +18,9 @@ save_detail <- function(store, minute, ..., id = "5") {
 }
 
 # What the schema alone cannot guarantee, checked with plain SQL.
-expect_sound_canonical_layer <- function(store) {
+expect_sound_canonical_layer <- function(store, deleted = FALSE) {
   none <- function(query) testthat::expect_equal(nrow(sql(store, query)), 0, info = query)
-  expect_sound_raw_layer(store)
+  expect_sound_raw_layer(store, deleted)
   none("SELECT * FROM core_observations WHERE current_version_id IS NULL")
   # The current version is the newest, and versions are numbered without gaps.
   none("SELECT observation_id FROM core_observations o

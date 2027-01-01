@@ -65,7 +65,9 @@ local_store <- function(env = parent.frame(), rules = load_rules(definitions_dir
   config <- test_config(local_dir(env))
   copy_empty_database(config)
   con <- open_database(config$db_path)
-  do.call(on.exit, list(bquote(DBI::dbDisconnect(.(con))), add = TRUE, after = FALSE), envir = env)
+  # A test that exchanges the file has closed it already.
+  do.call(on.exit, list(bquote(if (DBI::dbIsValid(.(con))) DBI::dbDisconnect(.(con))),
+                        add = TRUE, after = FALSE), envir = env)
   list(con = con, path = config$db_path, rules = rules, source_id = ensure_source(con, "garmin"))
 }
 

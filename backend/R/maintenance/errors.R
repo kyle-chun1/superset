@@ -3,11 +3,13 @@
 MAINTENANCE_ERRORS <- list(
   busy = "A synchronization or another maintenance command is running. Try again later.",
   lease_held = "The last synchronization ended without cleaning up. Try again in a few minutes.",
-  suspended = "The database is suspended after a failed check. See --status.",
+  suspended = "The database is suspended after a failed check. Run status.",
   not_ready = "The database is not ready. Run: make db-init",
   age_missing = "The program age is not installed.",
   recipients_invalid = "Two different, usable public keys are needed for backups.",
   encryption_failed = "The encryption failed. Nothing was published.",
+  structure_damaged =
+    "The database file is damaged. Nothing uses it until it is restored. Nothing was repaired.",
   decryption_failed = "The file cannot be decrypted with this identity, or it is damaged.",
   identity_unsafe = "The identity file must be yours alone (chmod 600) and outside the repository.",
   destination_unset = "No place for backups is set up. See docs/backup-and-recovery.md.",
@@ -29,7 +31,7 @@ MAINTENANCE_ERRORS <- list(
   ledger_inconsistent = "The deletion ledger does not match the database or has gaps.",
   ledger_expected =
     "The database is not readable. State the number of the newest ledger that you know.",
-  privacy_pending = "A deletion or redaction has begun and is not finished. Run --resume first.",
+  privacy_pending = "A deletion or redaction has begun and is not finished. Run resume first.",
   privacy_failed = "Something that should be deleted is still there. The operation stays open.",
   nothing_to_remove = "There is nothing to remove.",
   nothing_selected = "The list selects nothing that is stored.",

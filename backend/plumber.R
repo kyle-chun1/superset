@@ -36,6 +36,11 @@ main <- function(args) {
     log_event("warn", "sync_config_invalid", reason = sync$problem)
   }
 
+  overdue <- overdue_work(config$db_path)
+  if (length(overdue) > 0) {
+    log_event("warn", "owner_attention", reason = paste(overdue, collapse = ","))
+  }
+
   migrations_dir <- normalizePath("migrations")
   source_root <- normalizePath("..")
   api <- build_api(

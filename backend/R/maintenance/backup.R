@@ -17,6 +17,8 @@ create_backup <- function(con, config, backup, source_root, kind = "routine",
   began <- proc.time()[["elapsed"]]
   dir <- open_destination(con, config, backup, source_root)
   check_recipients(backup)
+  # First of all, because what an interrupted command left behind would be in the way.
+  clean_partial_files(dir)
   with_ledger <- DBI::dbExistsTable(con, "meta_ledger_generations")
   if (with_ledger) {
     if (nrow(open_deletions(con)) > 0) maintenance_abort("privacy_pending")
@@ -27,7 +29,6 @@ create_backup <- function(con, config, backup, source_root, kind = "routine",
   size <- database_bytes(con)
   require_space(dirname(config$db_path), size)
   require_space(dir, size)
-  clean_partial_files(dir)
 
   id <- random_id()
   about <- with_private_folder(config$db_path, function(folder) {
@@ -63,7 +64,7 @@ describe_snapshot <- function(con, snapshot, id, kind, environment) {
     format = BACKUP_FORMAT, backup_id = id, kind = kind, created_at = utc_now(),
     environment = environment, schema_version = max(history$version),
     migrations = as.list(stats::setNames(history$checksum, history$name)),
-    sqlite_version = RSQLite::rsqliteVersion()[["library"]],
+    sqlite_version = sqlite_version(),
     ledger = list(generation = ledger$generation, sha256 = ledger$sha256),
     database = list(bytes = file.size(snapshot), sha256 = file_sha256(snapshot)),
     rows = as.list(counts)
