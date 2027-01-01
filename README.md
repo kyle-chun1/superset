@@ -1,4 +1,4 @@
-# Superset
+# superset
 
 A private, single-user fitness analytics application. It will bring resistance training,
 running, recovery, body measurements, nutrition, scheduling and forecasting into one
