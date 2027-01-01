@@ -7,6 +7,11 @@ MAINTENANCE_ERRORS <- list(
   not_ready = "The database is not ready. Run: make db-init",
   age_missing = "The program age is not installed.",
   recipients_invalid = "Two different, usable public keys are needed for backups.",
+  recipients_unapproved = paste(
+    "These are not the public keys that were approved for this database.",
+    "See the part on other keys in docs/backup-and-recovery.md."
+  ),
+  identity_differs = "The two identities do not belong to the two public keys in the settings.",
   encryption_failed = "The encryption failed. Nothing was published.",
   structure_damaged =
     "The database file is damaged. Nothing uses it until it is restored. Nothing was repaired.",
@@ -14,7 +19,12 @@ MAINTENANCE_ERRORS <- list(
   identity_unsafe = "The identity file must be yours alone (chmod 600) and outside the repository.",
   destination_unset = "No place for backups is set up. See docs/backup-and-recovery.md.",
   destination_missing = "The backup disk is not connected, or it is not the one that was set up.",
-  destination_unsafe = "The place for backups is not a plain folder with a direct path.",
+  destination_unsafe =
+    "The place for backups is not a plain folder with a direct path that only you can change.",
+  destination_ownerless = paste(
+    "The system ignores who owns the files on the backup disk.",
+    "See the part on setting up in docs/backup-and-recovery.md."
+  ),
   destination_not_separate = "The place for backups is on the same physical disk as the database.",
   destination_unverified = "It cannot be shown that the backup disk is a separate physical disk.",
   destination_used = "The place for backups already belongs to another database.",
@@ -25,7 +35,7 @@ MAINTENANCE_ERRORS <- list(
   backup_unknown = "There is no such backup on the backup disk.",
   backup_damaged = "The backup is damaged or incomplete.",
   archive_invalid = "The backup contains something that is not allowed.",
-  schema_newer = "The backup was made by a newer version of Superset.",
+  schema_newer = "The backup was made by a newer version of superset.",
   environment_differs = "The backup belongs to another environment.",
   ledger_incomplete = paste(
     "The list of deletions in the database is damaged, so it was not written to the backup disk.",
@@ -34,7 +44,12 @@ MAINTENANCE_ERRORS <- list(
   ledger_missing = "The newest deletion ledger cannot be found. Nothing is restored without it.",
   ledger_inconsistent = "The deletion ledger does not match the database or has gaps.",
   ledger_expected =
-    "The database is not readable. State the number of the newest ledger that you know.",
+    "The database is not readable. State the receipt of the newest ledger that you know.",
+  ledger_unproven = paste(
+    "The file that says which deletions are complete is missing or damaged. Run verify-ledger."
+  ),
+  ledger_pending = "A change of the list of deletions was interrupted. Run resume first.",
+  receipt_invalid = "This is not a receipt of a ledger, such as 3-0123456789abcdef.",
   privacy_pending = "A deletion or redaction has begun and is not finished. Run resume first.",
   privacy_failed = "Something that should be deleted is still there. The operation stays open.",
   nothing_to_remove = "There is nothing to remove.",

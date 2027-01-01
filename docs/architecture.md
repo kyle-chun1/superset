@@ -5,7 +5,7 @@ nothing that exists yet.
 
 ## Shape
 
-Superset is a modular monolith: one R backend, one React frontend, one SQLite file.
+superset is a modular monolith: one R backend, one React frontend, one SQLite file.
 
 ```
 Garmin Personal API ┐
@@ -113,7 +113,7 @@ It uses the adapter, `R/persistence/`, `R/normalization/` and `R/recordings/`, a
 
 The frontend formats values and converts display units. It never computes canonical metrics.
 In development, Vite proxies `/api` to the backend, so the browser sees one origin and the
-API needs no CORS.
+API needs no CORS. Everything except the health needs a [session](api.md#signing-in).
 
 ## Design
 

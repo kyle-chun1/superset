@@ -8,7 +8,7 @@ Five things are kept apart: the local source, the provider's record identity, th
 internal raw record, and the internal canonical observation.
 
 **Sources** are local names such as `garmin` and `manual`. No Garmin account identifier is stored. The cost
-is that Superset cannot notice a change of Garmin account. If that ever happens, the owner declares a new
+is that superset cannot notice a change of Garmin account. If that ever happens, the owner declares a new
 source, such as `garmin-2`.
 
 **Identity keys** are text with a prefix that says what they rest on:
@@ -18,7 +18,7 @@ source, such as `garmin-2`.
 | `id:` | The provider's identifier | `id:12345678901` |
 | `date:` | The local calendar date | `date:2026-01-31` |
 | `time:` | The measurement time as the provider sent it, in ms | `time:1769840000000` |
-| `new:` | A random UUID made by Superset | `new:…` |
+| `new:` | A random UUID made by superset | `new:…` |
 | `unresolved:` | Nothing reliable. Quarantine only | `unresolved:` and a hash of the payload and its problems |
 
 | Operation | Domain | Key | Status |
@@ -75,7 +75,7 @@ Hashes therefore have **no** uniqueness constraint. This sequence was tried on t
 An unchanged read stores no payload again. A reversion does, which costs a few KB and is rare, so there is
 no separate table for shared content.
 
-**Order.** Superset's own reading order decides what is current. Garmin's `lastUpdateDate` exists only in
+**Order.** superset's own reading order decides what is current. Garmin's `lastUpdateDate` exists only in
 the detail form and may not move for every change, so it is kept as evidence and does not decide.
 
 | Case | Rule |

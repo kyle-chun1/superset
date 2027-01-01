@@ -12,7 +12,7 @@ From the OpenAPI document 1.0.0, read on 2026-12-26.
 | Topic | Finding |
 |---|---|
 | Request | `GET https://personal.connectapi.garmin.com/download-service/files/activity/{activityId}` |
-| Identifier | A 64-bit integer in the path. Superset keeps it as text, because R rounds whole numbers above 2^53 |
+| Identifier | A 64-bit integer in the path. superset keeps it as text, because R rounds whole numbers above 2^53 |
 | Answer | 200 with `application/x-zip-compressed`. No other status is listed |
 | Token | As for every data request |
 | Size, contents of the archive, file format, limits | **Not stated** |

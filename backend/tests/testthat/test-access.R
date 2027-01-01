@@ -7,7 +7,7 @@ counting_api <- function(hosts = allowed_hosts()) {
   seen$api <- build_api(function() {
     seen$reads <- seen$reads + 1
     TRUE
-  }, hosts = hosts)
+  }, hosts = hosts, access = OWNER)
   seen$ask <- function(...) send_request(seen$api, "GET", "/api/v1/health", ...)
   seen
 }

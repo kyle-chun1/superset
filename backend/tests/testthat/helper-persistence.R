@@ -95,6 +95,8 @@ suppress <- function(store, domain, identity_key, source_id = store$source_id) {
     store, "INSERT INTO meta_deletion_suppressions VALUES (%d, '%s', '%s', '%s')",
     source_id, domain, identity_key, id
   )
+  # As if it had been approved. What was not is in test-maintenance-anchor.R.
+  write_anchor(database_file(store$con), directives_state(store$con))
 }
 
 # What the schema alone cannot guarantee, checked with plain SQL.

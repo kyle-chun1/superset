@@ -340,11 +340,11 @@ suppression is checked before both steps.
 
 ## Deletion
 
-| Event | Effect in Superset |
+| Event | Effect in superset |
 |---|---|
 | Garmin's answer is empty, or lacks a record | None |
 | Garmin says that a record does not exist (404 for one activity) | Recorded as an issue. Data stays |
-| Owner deletes something in Superset | Permanent deletion, below |
+| Owner deletes something in superset | Permanent deletion, below |
 | Owner wants it hidden for a while | Not deletion. No such feature is planned |
 | Privacy policy no longer allows a field | Redaction, above |
 

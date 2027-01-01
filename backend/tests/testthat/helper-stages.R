@@ -7,10 +7,14 @@ local_stage <- function(env = parent.frame(), history_start = "2030-01-01", ...)
   s <- local_sync(env, settings = list(history_start = history_start, ...), store = store)
   s$use <- list(
     config = store$config, backup = store$backup, garmin = garmin_settings(s$key_file),
-    sync = list(settings = sync_settings(s$settings), problem = NULL), source_root = repo_root
+    sync = list(settings = sync_settings(s$settings), problem = NULL), source_root = repo_root,
+    volume = encrypted_volume
   )
-  s$encrypted <- function(folder) TRUE
   s
+}
+
+encrypted_volume <- function(folder) {
+  list(id = "synthetic", disks = "synthetic", encrypted = TRUE)
 }
 
 # What the owner does before asking for a stage.
@@ -41,7 +45,7 @@ stage_request <- function(stage, ...) {
 }
 
 readiness <- function(s, request, permitted = request$stage) {
-  stage_readiness(s$con, s$use, request, permitted, s$time$clock, s$encrypted)
+  stage_readiness(s$con, s$use, request, permitted, s$time$clock)
 }
 
 # Authorize as the owner would, with the code from the preview.
@@ -51,11 +55,10 @@ authorize <- function(s, stage, ..., accept_earlier = TRUE) {
   earlier <- utils::head(names(STAGE_LIMITS), match(stage, names(STAGE_LIMITS)) - 1)
   if (accept_earlier) for (one in earlier) accepted_stage(s, one)
   preview <- preview_stage(
-    s$con, s$use, request, permitted = stage, clock = s$time$clock, encrypted = s$encrypted
+    s$con, s$use, request, permitted = stage, clock = s$time$clock
   )
   authorize_stage(
-    s$con, s$use, request, preview$confirmation, s$time$clock, permitted = stage,
-    encrypted = s$encrypted
+    s$con, s$use, request, preview$confirmation, s$time$clock, permitted = stage
   )
 }
 

@@ -129,6 +129,7 @@ redact_history <- function(con, config, backup, source_root, rules, confirmation
         preview$fields$field_path[row], rules$versions$privacy_policy
       )
     }
+    announce_directives(con)
   })
   c(preview["counts"], finish_privacy_operations(con, config, backup, dir, rules))
 }

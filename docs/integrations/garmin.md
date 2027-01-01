@@ -45,7 +45,7 @@ The OpenAPI document does not describe the token endpoint or any security scheme
 | Topic | Finding |
 |---|---|
 | Rate limits | They exist and can change. No number is published, and 429 is not in the OpenAPI document. Applications should handle such answers and ask less often |
-| A report of another user | One person wrote [in Garmin's forum](https://forums.garmin.com/developer/fit-sdk/f/discussion/448263/personal-api-request-for-batched-reads-graphql-or-a-multi-metric-daily-endpoint) in late 2026 that the answer 429 came after about 47 requests in one day. **Not official, not confirmed, and no answer from Garmin.** It means that the real limit may be below Superset's own ceiling for a day. The first 429 stops a live stage |
+| A report of another user | One person wrote [in Garmin's forum](https://forums.garmin.com/developer/fit-sdk/f/discussion/448263/personal-api-request-for-batched-reads-graphql-or-a-multi-metric-daily-endpoint) in late 2026 that the answer 429 came after about 47 requests in one day. **Not official, not confirmed, and no answer from Garmin.** It means that the real limit may be below superset's own ceiling for a day. The first 429 stops a live stage |
 | `Retry-After` | Unknown. Both standard forms are supported |
 | Suspension of access | The FAQ does not say when Garmin would block a key or for how long |
 | Errors | 400, 401, 403, 404 and 500 are documented for some routes, without a body format |
@@ -64,7 +64,7 @@ The OpenAPI document does not describe the token endpoint or any security scheme
 - **Supplemental Terms for Personal API Access:** the FAQ names them, but no public copy was found,
   so the implementation agent has not read them. Garmin shows terms during key creation.
 - **Owner's confirmation, December 2026:** the owner has reviewed the general and the supplemental API
-  terms, states that Superset's intended use complies, and found no additional relevant restriction. This is the
+  terms, states that superset's intended use complies, and found no additional relevant restriction. This is the
   owner's statement and not an independent review. See
   [M1.3 progress](../milestones/m1.3-progress.md#final-acceptance).
 
@@ -95,7 +95,7 @@ All routes are GET and need a token. Dates are local calendar dates written `YYY
 | | `/wellness-service/wellness/bodyBattery/reports/daily` | 31 days | Deferred |
 | | `/wellnessactivity-service/activity/summary/range/…` | None documented | Deferred |
 | | Nutrition logs, hydration, SpO₂, fitness age | Various | Not planned |
-| | Women's health (2 routes), user profile settings | Various | Excluded from Superset |
+| | Women's health (2 routes), user profile settings | Various | Excluded from superset |
 
 **Laps and samples:** no route returns laps or a time series for an activity. The schemas have
 a lap count and split summaries only. Laps and samples would have to come from the original
@@ -124,7 +124,7 @@ counts both ends is unknown, so the stricter reading is used.
 the OpenAPI document. Which fields real records had is in
 [Garmin capabilities](garmin-capabilities.md#fields-seen-in-real-records).
 
-| Superset metric | Operation | Field | Type, unit | Nature | Availability |
+| superset metric | Operation | Field | Type, unit | Nature | Availability |
 |---|---|---|---|---|---|
 | Activity identity | `activity_list` | `activityId` | int64 | Identifier | Documented |
 | Start | `activity_list` | `startTimeGMT`, `startTimeLocal` | text, no zone | Measured | Documented |

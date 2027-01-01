@@ -263,7 +263,7 @@ One row is one start or stop of the timer.
 
 Any other key becomes `unknown` and keeps its source key.
 
-| Garmin's key | Superset's type |
+| Garmin's key | superset's type |
 |---|---|
 | `running` | `running` |
 | `trail_running` | `running` |

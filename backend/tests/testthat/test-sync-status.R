@@ -4,7 +4,7 @@ contract <- yaml::read_yaml(file.path(backend_root, "..", "contracts", "openapi.
 
 # The answer of the API, checked against the contract each time.
 shown <- function(s) {
-  api <- build_api(function() TRUE, garmin_disabled, function() sync_state(s))
+  api <- build_api(function() TRUE, garmin_disabled, function() sync_state(s), access = OWNER)
   response <- send_request(api, "GET", "/api/v1/sync/status")
   expect_equal(response$status, 200)
   body <- jsonlite::parse_json(response$body)

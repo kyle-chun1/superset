@@ -16,7 +16,7 @@ Usage, from the backend directory:
   Rscript garmin_sync.R --cancel
   Rscript garmin_sync.R --live [--incremental | --backfill | --reconcile]
                         [--only NAMES] [--activities FILE] [--retry] [--if-due]
-  Rscript garmin_sync.R --stage NAME [--retry]
+  Rscript garmin_sync.R --stage NAME [--retry]      (--retry: not with G1)
   Rscript garmin_sync.R --help
 
 Reading from Garmin is not approved yet, so --live is refused in this version, and so is every
@@ -84,6 +84,10 @@ parse_sync_arguments <- function(args) {
           !values[["--stage"]] %in% names(STAGE_LIMITS)) {
       refuse("--stage needs one of G1 to G6, and only --retry can be added.")
     }
+    # The first stage only exchanges the key. There is nothing that it could take up again.
+    if (values[["--stage"]] == "G1" && "--retry" %in% given) {
+      refuse("--retry is not possible with the stage G1.")
+    }
     return(list(action = "run", request = list(
       mode = if (values[["--stage"]] == "G1") "incremental" else "backfill",
       stage = values[["--stage"]], retry = "--retry" %in% given
@@ -136,7 +140,7 @@ sync_is_due <- function(con, now = as.numeric(Sys.time())) {
 }
 between <- function(x, low, high) x >= low && x < high
 
-# Run the command. `load()` reads the settings and returns list(config, garmin, sync), and
+# Run the command. `load()` reads the settings and returns list(config, backup, garmin, sync), and
 # `send` replaces the network in tests. Returns the exit status and the text to print.
 run_sync_command <- function(args, load, migrations_dir, definitions_dir, source_root = "..",
                              live_authorized = LIVE_SYNC_AUTHORIZED,
@@ -178,7 +182,9 @@ run_sync_command <- function(args, load, migrations_dir, definitions_dir, source
         synchronize(
           path, definitions_dir, settings$sync$settings, request,
           open_client = sync_client(settings$garmin, source_root, send),
-          source_root = source_root, ...
+          source_root = source_root,
+          use = c(settings[setdiff(names(settings), "source_root")],
+                  list(source_root = source_root)), ...
         )
       }
       status <- with_database(path, function(con) sync_status(con, settings$sync))

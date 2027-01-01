@@ -1,11 +1,11 @@
-# Working on Superset
+# Working on superset
 
 Instructions for every contributor and coding agent. This repository, not any
 conversation, is the source of technical context.
 
 ## Purpose
 
-Superset is one person's fitness analytics application. The owner studies statistics:
+superset is one person's fitness analytics application. The owner studies statistics:
 numerical correctness, transparent methods and reproducibility come before features.
 
 Priorities, in order: correctness, data integrity, privacy and security, reproducibility,
@@ -22,9 +22,32 @@ maintainability, usability, performance, sophistication.
 - Starting a milestone, or anything outside the current one. M2.6, readiness for real data, is in
   progress. Its synthetic part is authorized. Each live stage G1 to G6, a schedule, and every operation on
   the owner's real database, backups or keys needs a separate authorization. See [docs/roadmap.md](docs/roadmap.md).
+- Installing anything on the computer, or any other action in [the table below](#what-needs-approval-for-the-exact-action).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
 - Sending data to any outside service.
+
+### What needs approval for the exact action
+
+Each of these needs the owner's explicit approval in the conversation, **before** it happens, for this action and this target. An approval
+covers nothing else and does not carry over to later. A specification or a general "go on" is not one, unless it names the action.
+
+| Area | Needs approval |
+|---|---|
+| Software on the owner's computer | Installing, upgrading or removing programs (Homebrew, system packages, browsers, runtimes), downloads that are run on their own, and global packages or their settings |
+| The system | Administrator commands, more permissions, system and security settings, services, login items, schedules, and anything else that stays after the task |
+| Private things | Opening real credentials, private recovery identities, the owner's database, its backups and ledgers, or files that do not belong to this task |
+| The world outside | Contact with Garmin, uploading evidence, and deploying or scheduling anything |
+| What cannot be undone | Deleting, redacting, restoring or replacing anything real |
+
+- Prefer a procedure that the owner runs, and ask only for its result without private content.
+- Never ask for the content of a secret, in a conversation, a file or a log. If one appears by accident, say so and do not repeat it.
+- Say what will change, where, and how to undo it. If there is no answer, leave it and go on with the rest.
+
+Without asking: work in this repository and its branches, the packages that its lock files name, installed inside of it with `make setup`,
+and the existing tests with synthetic data. If `make setup` would download the test browser, which lies outside, ask first. What a CI job installs on its own runner is a change of this repository and is reviewed as one.
+
+These are rules for careful people and agents. They are no sandbox, and nothing here enforces them.
 
 Decide routine implementation details yourself. Record material ones in `docs/decisions/`.
 
@@ -87,14 +110,17 @@ Decide routine implementation details yourself. Record material ones in `docs/de
 - A new table that refers to an observation or a record belongs in `R/maintenance/deletion.R`. A test finds a missing one.
 - Never read or ask for a private identity. Tests make their own.
 - `superset_admin.R` is for the owner. Use it only with a test database.
+- Before the list of deletions is used or changed, it has to agree with its file and the backup disk: `R/maintenance/anchor.R`. Announce a
+  change there in the same transaction. Never write that file to make a difference disappear.
 - Everything irreversible shows a preview first. Never add an option that skips it.
 
 **API**
-- Only the hosts and origins in `R/api/access.R` get an answer.
+- Only the hosts and origins in `R/api/access.R` get an answer, and only the health needs no session. Never open another address.
+- Never log what a caller sent. Use the labels in `R/api/errors.R`.
 - Change `contracts/openapi.yaml` first, then run `npm run api:types` in `frontend/`.
 
 **Dependencies**
-- Add one only when it is clearly needed, and note why in the pull request.
+- Add one only when it is clearly needed, and note why in the pull request. A tool outside of the lock files needs the owner first.
 - R: list direct packages in `backend/DESCRIPTION`, then run `renv::snapshot()`.
 - npm: exact versions, with npm 11 or newer.
 

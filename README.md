@@ -1,4 +1,4 @@
-# Superset
+# superset
 
 A private, single-user fitness analytics application. It will bring resistance training,
 running, recovery, body measurements, nutrition, scheduling and forecasting into one
@@ -55,7 +55,13 @@ make setup
 make dev
 ```
 
-Then open <http://127.0.0.1:5173>. `make backend` and `make frontend` start each half
+When both parts run, open and sign in to the application from another terminal:
+
+```bash
+make open
+```
+
+Repeat that after each start. Without it, <http://127.0.0.1:5173> shows that it is not signed in. `make backend` and `make frontend` start each half
 separately. The API creates and upgrades the development database when it starts.
 `make db-init` does only that step.
 
@@ -107,7 +113,8 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
 
 - Never commit real fitness data, databases, exports, credentials or `.env`. A private
   repository is not a safe place for health data.
-- The API accepts only loopback addresses and has no login. **It is a development server,
+- The API accepts only loopback addresses, and a [random key](docs/api.md#signing-in) for each start. That does not keep out programs
+  that run as the owner. **It is a development server,
   not a production one.**
 - The running application makes no requests to outside services. Only the two separate Garmin checks
   can, and only when the owner starts them.
@@ -124,6 +131,6 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
 
 ## Acknowledgment
 
-Superset is developed and maintained by Kyle Chun using an AI-assisted engineering workflow involving
+superset is developed and maintained by Kyle Chun using an AI-assisted engineering workflow involving
 ChatGPT, Claude Code, and OpenAI Codex. Architectural decisions and milestone acceptance remain under
 the owner's control.

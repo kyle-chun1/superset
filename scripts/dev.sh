@@ -24,6 +24,8 @@ pids+=($!)
 (cd frontend && exec node_modules/.bin/vite) &
 pids+=($!)
 
+echo "To open and sign in, run in another terminal: make open"
+
 # macOS ships bash 3.2, which has no "wait -n".
 while kill -0 "${pids[0]}" 2>/dev/null && kill -0 "${pids[1]}" 2>/dev/null; do
   sleep 1

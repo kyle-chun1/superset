@@ -22,6 +22,7 @@ The SQL is illustrative. It was run once in an in-memory database to check that 
 | - | `core_recording_checks` and the view `core_recording_states` | Whether a file belongs to its activity, decided in M2.5 |
 | `meta_ingestion_batches` | Also `sync_work_id` | Which item of the queue a batch belongs to |
 | - | In migration 0006: `meta_timezone_rules`, `meta_ledger_generations`, `meta_redactions`, `meta_redacted_revisions`, `meta_backups`, `meta_restore_tests`, `meta_integrity_checks`, `meta_stage_authorizations`, `meta_history_exception`, and triggers on history | [Readiness for real data](../decisions/0011-real-data-readiness.md) |
+| - | Migration 0007: what exactly a backup, a test of a restoration and an authorization were | [Security hardening](../decisions/0012-security-hardening.md) |
 | `raw_sample_blocks` | Also the kind `timer_events` and `uncompressed_bytes` | Pauses cannot be told from gaps otherwise. The size bounds unpacking |
 
 ## Conventions
@@ -345,7 +346,7 @@ CREATE TABLE core_running_activities (
   max_power_w               REAL CHECK (max_power_w >= 0),                -- [O]
   normalized_power_w        REAL CHECK (normalized_power_w >= 0)          -- [O]
   -- avg_vertical_ratio: [U] no unit stated
-  -- fastest-split times: [D] M5 decides whether Garmin's or Superset's are used
+  -- fastest-split times: [D] M5 decides whether Garmin's or superset's are used
 ) STRICT;
 ```
 

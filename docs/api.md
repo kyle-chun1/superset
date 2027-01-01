@@ -12,8 +12,18 @@ backend's responses and routes with it, and the frontend's types are generated f
   { "error": { "code": "not_found", "message": "The requested resource does not exist." } }
   ```
 
-- Codes: `forbidden` (403, a host or origin that is not Superset's own), `not_found` (404), `method_not_allowed` (405), `internal_error` (500).
-- There is no authentication yet, so the server accepts only loopback addresses.
+- Codes: `signed_out` (401), `forbidden` (403, a host or origin that is not superset's own), `not_found` (404), `method_not_allowed` (405), `internal_error` (500).
+- The server accepts only loopback addresses, and everything except the health needs a session.
+- The log has fixed names of addresses and methods, never what a caller sent.
+
+## Signing in
+
+`make open` opens a page that the running backend has written beside the database, readable only by the owner. The page sends its key to
+`POST /api/v1/session`, which answers with a cookie and goes to the start page. A program of the owner can send
+`Authorization: Bearer KEY` instead. Key and cookie are random, and end with the backend. After a restart, run `make open` again.
+
+The cookie belongs to `127.0.0.1`, so use that address and not `localhost`. What this protects against, and what not, is in
+[decision 12](decisions/0012-security-hardening.md#the-local-api).
 
 ## GET /api/v1/health
 
@@ -52,6 +62,6 @@ What [synchronization](integrations/synchronization.md) has done, from the datab
 | `outdated_interpretations` | Observations that show an earlier version, because the newest data could not be used |
 | `backfill` | Progress of the history. `not_configured` without an earliest day |
 | `activities`, `recordings`, `work` | Counts by state, and whether Garmin refuses all details or all files |
-| `budgets` | What is left of the limits. They are Superset's own |
+| `budgets` | What is left of the limits. They are superset's own |
 
 It contains counts, dates and fixed codes, and no identifier or measurement.

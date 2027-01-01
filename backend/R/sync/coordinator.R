@@ -21,9 +21,11 @@ sync_stop <- function(reason, category = NULL) {
 SYNC_SUSPENDED <- c("budget", "cooldown", "deadline", "provider_unavailable")
 
 # Take ownership, clean up after an earlier owner, and run `fn(sync)`. `sync` is an environment
-# with everything an execution needs. Returns list(state, reason, run_id).
+# with everything an execution needs. Without `queue`, nothing that waits or was left behind is
+# touched. Returns list(state, reason, run_id).
 with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
-                             base = dirname(tempdir()), source_root = "..", stage = NULL) {
+                             base = dirname(tempdir()), source_root = "..", stage = NULL,
+                             use = NULL, queue = TRUE) {
   release <- take_process_lock(paste0(path, ".sync-lock"))
   if (is.null(release)) {
     return(list(state = "refused", reason = "already_running"))
@@ -36,6 +38,10 @@ with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
     # What is being deleted must not come back, and nothing may be added in the middle of it.
     if (nrow(open_deletions(con)) > 0) {
       return(list(state = "refused", reason = "privacy_pending"))
+    }
+    refused <- directives_refusal(con, use, mode)
+    if (!is.null(refused)) {
+      return(list(state = "refused", reason = refused))
     }
     # Without this, macOS may lose the last commits in a power failure, and with them requests
     # that were already sent. No effect on Linux.
@@ -54,7 +60,11 @@ with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
     sync$up_to_date <- FALSE
     limit <- if (mode == "backfill") settings$backfill_seconds else settings$incremental_seconds
     sync$seconds <- limit - settings$shutdown_seconds
-    if (!is.null(stage)) sync$code <- code_fingerprint(source_root)
+    sync$queue <- queue
+    if (!is.null(stage)) {
+      sync$code <- code_fingerprint(source_root)
+      sync$evidence <- present_evidence(con, use, stage)
+    }
     refused <- take_lease(sync, con, stage)
     if (!is.null(refused)) {
       return(list(state = "refused", reason = refused))
@@ -62,7 +72,7 @@ with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
     sync$con <- fenced(con, sync)
     outcome <- tryCatch(
       {
-        recover(sync)
+        if (queue) recover(sync)
         fn(sync)
         list(state = "finished", reason = c(sync$note, NA_character_)[1])
       },
@@ -77,6 +87,29 @@ with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
     finish_run(sync, outcome)
     c(outcome, run_id = sync$run_id)
   })
+}
+
+# A deleted observation must not come back because its row in the list is gone. So whatever reads
+# from the provider needs the list, the file beside the database and the backup disk to agree.
+# Without the provider nothing can come back, and the disk may be away. Returns a reason, or NULL.
+directives_refusal <- function(con, use, mode) {
+  problem <- anchor_problem(con)
+  if (!is.null(problem) || mode == "local") {
+    return(problem)
+  }
+  # There never was a ledger, and no place for one is known.
+  if (is.null(use$backup$dir) && is.null(use$backup$problem) &&
+        is.na(get_metadata(con, "backup_destination")) && directives_state(con)$generation == 0) {
+    return(NULL)
+  }
+  if (is.null(use)) {
+    return("backup_disk_missing")
+  }
+  tryCatch(
+    ledger_problem(con, open_destination(con, use$config, use$backup, use$source_root)),
+    maintenance_error = function(e) "backup_disk_missing",
+    superset_config_error = function(e) "backup_disk_missing"
+  )
 }
 
 stopped <- function(reason) {
@@ -250,7 +283,7 @@ finish_run <- function(sync, outcome) {
     ingest_transaction(con, function() {
       # Only an unexpected end leaves something running.
       open <- db_query(con, "SELECT * FROM sync_work WHERE state = 'running'")
-      for (row in seq_len(nrow(open))) {
+      for (row in if (sync$queue) seq_len(nrow(open))) {
         if (outcome$state == "cancelled") {
           release_work(sync, open$work_id[row])
         } else {

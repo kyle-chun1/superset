@@ -11,7 +11,7 @@ permission to start.
 | M1.3 | Live Garmin acceptance, by the owner | [Complete](milestones/m1.3-progress.md) |
 | M1.3a | Historical dates for the live check | Complete |
 | M1.3b | Evidence review and closeout | Complete |
-| M2 | Database and ingestion, in six parts below | **M2.1 to [M2.5](milestones/m2.5-report.md) complete, with synthetic data.** The findings of an [outside audit](milestones/duet-audit-reconciliation.md) were checked before M2.6. **M2.6 is in progress:** the part without real data is built. Live stages need the owner one by one |
+| M2 | Database and ingestion, in six parts below | **M2.1 to [M2.5](milestones/m2.5-report.md) complete, with synthetic data.** The findings of an [outside audit](milestones/duet-audit-reconciliation.md) were checked before M2.6. **M2.6 is in progress:** the part without real data is built, and [hardened](milestones/m2.6-security-hardening-report.md) after a review. Live stages need the owner one by one |
 | M3 | Core dashboard and visualizations | Not authorized. Substantial work waits for M2 acceptance |
 | M4 | Strength, nutrition and body logging | Not authorized |
 | M5 | Statistical engine and forecasting | Not authorized |
@@ -67,6 +67,7 @@ Details are in [Garmin capabilities](integrations/garmin-capabilities.md).
 | The list of documented field names must be renewed when Garmin changes its document | Maintenance | With each new version of the storage allowlist |
 | The check describes only the first element of a list | Known limit | Only if a later check needs it |
 | `garmin_check.R` and `garmin_fit_check.R` were separate ways to contact Garmin, outside of stages | Switched off in M2.6 | Remove them, or send them through the stages, when nobody needs them |
+| Programs that run as the owner can read the database and the local key | Known limit, [decision 12](decisions/0012-security-hardening.md) | A separate account on the server |
 | Releasing the suppression of a deleted item | Not built | When needed |
 | Real rate limits are unknown | Unverified behavior | Stay cautious, never measure by force |
 | Settings cannot know about the owner's separate check | Known limit, shown truthfully | - |

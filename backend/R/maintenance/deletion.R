@@ -176,6 +176,7 @@ delete_items <- function(con, config, backup, source_root, rules, items, confirm
         id, preview$source_id, preview$items$domain[row], preview$items$identity_key[row]
       )
     }
+    announce_directives(con)
   })
   c(preview["counts"], finish_privacy_operations(con, config, backup, dir, rules))
 }
@@ -184,10 +185,12 @@ delete_items <- function(con, config, backup, source_root, rules, items, confirm
 prepare_privacy_operation <- function(con, config, backup, source_root) {
   if (nrow(open_deletions(con)) > 0) maintenance_abort("privacy_pending")
   dir <- open_destination(con, config, backup, source_root)
-  check_recipients(backup)
+  check_recipients(con, backup, dir)
   require_space(dir, LEDGER_MAX_BYTES)
   require_space(dirname(config$db_path), 0)
   clean_partial_files(dir)
+  # One that was interrupted before it was noted is replaced by what the owner asks for now.
+  settle_anchor(con, dir, abandon = TRUE)
   renew_ledger(con, dir, backup)
   dir
 }
@@ -206,9 +209,10 @@ begin_privacy_operation <- function(con, cause) {
 # Also the way to go on after an interruption.
 resume_privacy <- function(con, config, backup, source_root, rules) {
   dir <- open_destination(con, config, backup, source_root)
-  check_recipients(backup)
+  check_recipients(con, backup, dir)
   clean_partial_files(dir)
-  finish_privacy_operations(con, config, backup, dir, rules)
+  forgotten <- settle_anchor(con, dir, abandon = TRUE)
+  c(finish_privacy_operations(con, config, backup, dir, rules), list(never_begun = forgotten))
 }
 
 finish_privacy_operations <- function(con, config, backup, dir, rules) {

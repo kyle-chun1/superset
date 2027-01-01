@@ -17,6 +17,20 @@ Synthetic data only. **The code permits no live stage.**
 - [Measured](docs/milestones/m2.6-benchmark-report.md) with ten years of invented data and 20 million samples.
 - `garmin_check.R --live` and `garmin_fit_check.R --live` are switched off, because they are outside of the stages.
 
+### Security hardening after M2.6
+
+Seven findings of a review, each [reproduced and closed](docs/milestones/m2.6-security-hardening-report.md). Synthetic data only, still no live stage.
+
+- The stage G1 exchanges the key once and touches nothing else. It refuses `--retry`.
+- A file beside the database and the ledger on the backup disk have to agree with the list of deletions before anything is read or saved.
+- New: `verify-ledger`, `rotate-keys`, and a receipt of the newest ledger, which a restoration without a database needs instead of a number.
+- The authorization of a stage holds one backup that both identities have opened. It is compared again at each execution.
+- Keys, folders and the volume for backups cannot be exchanged without notice. The file with the public keys must be private.
+- A restoration stops if anything that protects the owner has changed since the preview.
+- The API needs a session for everything except its health: `make open`. The log no longer has paths or types that a caller sent.
+- The encryption of both volumes is checked separately.
+- Migration 0007.
+
 ### Audit reconciliation
 
 The 17 findings of an outside audit were [checked](docs/milestones/duet-audit-reconciliation.md). Still synthetic data only, no new migration.
@@ -126,7 +140,7 @@ Tested with synthetic responses only. M1.3 itself is not complete.
 - Field names that Garmin does not document are no longer printed.
 - Fixed: a "no data" answer (204) was reported as 200.
 - Fixed: an owner identifier inside sleep records was not removed.
-- Tests no longer inherit Superset settings from the shell.
+- Tests no longer inherit superset settings from the shell.
 
 ### M1.2 Official Garmin integration foundation
 

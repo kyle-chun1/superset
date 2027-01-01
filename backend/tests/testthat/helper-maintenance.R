@@ -56,8 +56,8 @@ expect_maintenance_error <- function(code, expr) {
 # The same store with a connection to the file that has the name now.
 reopened <- function(store, env = parent.frame()) {
   store$con <- open_database(store$path)
-  do.call(on.exit, list(bquote(DBI::dbDisconnect(.(store$con))), add = TRUE, after = FALSE),
-          envir = env)
+  close <- bquote(if (DBI::dbIsValid(.(store$con))) DBI::dbDisconnect(.(store$con)))
+  do.call(on.exit, list(close, add = TRUE, after = FALSE), envir = env)
   store
 }
 
@@ -66,6 +66,20 @@ restore_plan <- function(store, name, identity = identities()$one, ...) {
   prepare_restore(
     store$config, store$backup, repo_root, store$rules, migrations_dir, identity, name, ...
   )
+}
+activate_now <- function(store, code) {
+  force(code)
+  # Nobody may have the database open, as in the owner's command.
+  if (DBI::dbIsValid(store$con)) DBI::dbDisconnect(store$con)
+  activate_restore(store$config, store$backup, repo_root, code)
+}
+# As the owner has noted it, or as somebody would read it from the disk.
+receipt_of <- function(store, generation) {
+  file <- ledger_file(store$backup$dir, generation)
+  ledger_receipt(list(
+    generation = generation,
+    sha256 = if (file.exists(file)) file_sha256(file) else strrep("0", 64)
+  ))
 }
 tested_restore <- function(store, name, identity = identities()$one) {
   test_restore(store$con, store$config, store$backup, repo_root, store$rules, migrations_dir,
@@ -163,4 +177,9 @@ filled_vault <- function(env = parent.frame()) {
 left_behind <- function(store) {
   c(list.files(dirname(store$path), "[.]work-", all.files = TRUE),
     list.files(store$backup$dir, "partial", all.files = TRUE))
+}
+
+# As if each folder were a disk of its own.
+separate_volumes <- function(path) {
+  list(id = c(path), disks = c(path), encrypted = TRUE, owners = TRUE)
 }

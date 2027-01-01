@@ -51,7 +51,7 @@ test_that("a revoked field disappears from all history, and everything else stay
   store$rules <- rules
   plan <- restore_plan(store, old$name)
   expect_equal(plan$directives, 1)
-  activate_restore(store$config, plan$confirmation)
+  activate_now(store, plan$confirmation)
   store <- reopened(store)
   expect_length(left_in_files(store, "NAMEMARK"), 0)
   expect_equal(count_rows(store, "meta_redactions"), 2)

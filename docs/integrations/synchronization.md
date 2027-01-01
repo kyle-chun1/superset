@@ -49,12 +49,15 @@ Exit status: 0 done, 2 stopped at a limit or by the owner, 1 refused, failed, or
 | `decoder_missing` | Files wait, because the decoder is not installed here, or cannot be [isolated](garmin-files.md) |
 | `stage_days_unread` | A stage has ended although some of its days or records could not be read |
 
+Before it begins, an execution can be refused with `backup_disk_missing`, or with a code for the
+[list of deletions](../backup-and-recovery.md#the-deletion-ledger). Nothing is asked from Garmin while it is uncertain what was deleted.
+
 **The last success** is the end of the last execution that read the latest days of every kind of data and had no failure and no
 such reason. One for a part, such as `--backfill` or `--only sleep`, can end with status 0 and still does not move it.
 
 ## Limits
 
-These are Superset's own ceilings, lowered by the owner for the first live use (from 100, 150 and 500). Raising them needs evidence and the owner. **Garmin documents none**, and nothing here is a statement about what Garmin allows.
+These are superset's own ceilings, lowered by the owner for the first live use (from 100, 150 and 500). Raising them needs evidence and the owner. **Garmin documents none**, and nothing here is a statement about what Garmin allows.
 
 | Attempts | One execution | Any 60 minutes | Any 24 hours |
 |---|---:|---:|---:|
@@ -117,8 +120,12 @@ with a private file and a confirmation:
  "valid_hours": 48, "garmin_terms_confirmed": true}
 ```
 
-`superset_admin.R authorize-stage --request FILE` shows what is still missing, such as a fresh backup, a restore test with both identities, a
-complete check, disk encryption, or the acceptance of the stage before. G1 takes the same file without days and domains. An authorization fits one
+`superset_admin.R authorize-stage --request FILE` shows what is still missing, such as a fresh backup, a restore test of **this backup** with
+both identities, a complete check, encryption of both volumes, or the acceptance of the stage before. The authorization holds exactly this
+backup, its ledger, both keys and both disks. If one of them differs later, the stage is refused with `stage_recovery_differs`, and needs a
+new authorization. So the backup disk stays connected during a stage.
+
+G1 does nothing but exchange the key once. It takes up no waiting work and has no `--retry`. G1 takes the same file without days and domains. An authorization fits one
 database, one version of the code and one file of settings. It ends when it is used up, expires or is withdrawn with `end-stage`, and after a restoration.
 
 **Every request is compared with it**, whatever the plan says: kind, days, numbers and time. A stage stops at once, and for good, for example if a

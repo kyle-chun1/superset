@@ -119,7 +119,7 @@ summaries. Several optional metadata fields were null.
 | Identity and time | `uuid`, `source`, `calendarDate`, `includesActivityData`, `includesWellnessData`, `wellnessChronology` | Stability of `uuid` is not described |
 
 Hydration and altitude fields were also present. A field being available does not add it to
-Superset's scope, and Body Battery does not permit a readiness score.
+superset's scope, and Body Battery does not permit a readiness score.
 
 ### Limits of these lists
 
@@ -158,11 +158,11 @@ For M2.1. No value was inspected, so formats below are Garmin's documentation.
 | Local date | `startTimeLocal`, `calendarDate` | Must be kept as sent, never recomputed from today's time zone |
 | Historical zone | `timeZoneUnitDTO.timeZone`, in the detail only | Whether it is always present and valid |
 | Upload and update | `metadataDTO.uploadedDate`, `lastUpdateDate`, in the detail only | Whether every change moves it |
-| Retrieval and normalization | Recorded by Superset | To be designed |
+| Retrieval and normalization | Recorded by superset | To be designed |
 
 | Identity | Open |
 |---|---|
-| `activityId` | Uniqueness and stability after an edit. Large values must stay exact, so it is text in Superset |
+| `activityId` | Uniqueness and stability after an edit. Large values must stay exact, so it is text in superset |
 | `activityUUID` | Text in the list, an object holding `uuid` in the detail. Relation to `activityId` |
 | Daily summary `uuid` | Whether it changes when the day is recalculated |
 | HRV and weight | No identifier exists, so a rule is needed |

@@ -38,7 +38,7 @@ flowchart LR
   G[Garmin answer, in memory] --> F[Storage allowlist]
   F --> R[(raw_<br/>what the source reported)]
   R --> N[Normalization with the dictionary]
-  N --> C[(core_<br/>what Superset understands)]
+  N --> C[(core_<br/>what superset understands)]
   M[Manual entry] --> C
   C --> S[R statistics]
   S --> A[(analytics_<br/>what methods infer)]
@@ -133,7 +133,7 @@ table. Nothing real is stored yet.
 |---|---|
 | `source`, `operation`, `schema_reference` | Where it came from and which Garmin schema describes it |
 | `source_record_id` | Garmin's identifier as text, or missing. Never invented. HRV and weight have none |
-| `retrieved_at_utc` | When Superset read it |
+| `retrieved_at_utc` | When superset read it |
 | `source_timestamp_utc` | When it happened, only where Garmin states that clearly |
 | `source_date` | Garmin's local calendar date |
 | `source_updated_at_utc` | Garmin's last change, only in activity details |

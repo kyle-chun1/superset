@@ -51,7 +51,7 @@ pending_migrations <- function(con, migrations) {
   applied <- applied_migrations(con)
   known <- match(applied$version, migrations$version)
   if (anyNA(known)) {
-    database_abort("Database has migrations that this version of Superset does not know")
+    database_abort("Database has migrations that this version of superset does not know")
   }
   if (!identical(applied$checksum, migrations$checksum[known])) {
     database_abort("An applied migration file has changed since it was applied")

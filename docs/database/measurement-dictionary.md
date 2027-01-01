@@ -51,7 +51,7 @@ An illustration, not a file:
 
 | Field | Allowed values |
 |---|---|
-| `origin` | `direct` observation, `device_aggregate`, `provider_estimate`, `manual`, `derived` by Superset |
+| `origin` | `direct` observation, `device_aggregate`, `provider_estimate`, `manual`, `derived` by superset |
 | `status` | `unresolved`, `documented`, `verified` |
 | `conversion`, `validation` | Names from a fixed list in R. Never code or a formula |
 | `expected` | Whether a missing value deserves a status row |

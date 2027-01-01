@@ -67,7 +67,7 @@ leftover_copies <- function(path) {
   beside <- list.files(dirname(path), full.names = TRUE)
   name <- basename(path)
   replaced <- beside[startsWith(basename(beside), paste0(name, ".replaced-")) & grepl(
-    "^[0-9]{8}T[0-9]{6}Z(-wal|-shm)?$",
+    "^[0-9]{8}T[0-9]{6}Z(-[0-9a-f]{8})?(-wal|-shm)?$",
     substring(basename(beside), nchar(name) + nchar(".replaced-") + 1)
   )]
   old <- list.files(file.path(dirname(path), MIGRATION_COPIES), "[.]sqlite(-wal|-shm)?$",

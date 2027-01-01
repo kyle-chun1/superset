@@ -67,7 +67,7 @@ describe('navigation', () => {
       const link = screen.getByRole('link', { name: title })
       await userEvent.click(link)
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title)
-      expect(document.title).toBe(`${title} · Superset`)
+      expect(document.title).toBe(`${title} · superset`)
       expect(link).toHaveAttribute('aria-current', 'page')
     }
     expect(screen.getByRole('main')).toHaveFocus()
@@ -185,6 +185,21 @@ describe('Garmin status', () => {
     expect(await within(section()).findByText('Unknown')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Backend connected')
   })
+})
+
+it('says how to sign in when the backend asks for it', async () => {
+  const error = { code: 'signed_out', message: 'x' }
+  fetchMock.mockImplementation((url) =>
+    Promise.resolve(
+      url === '/api/v1/health' ? healthy() : Response.json({ error }, { status: 401 }),
+    ),
+  )
+  await renderApp('/settings')
+  for (const name of ['Garmin integration', 'Synchronization']) {
+    const section = screen.getByRole('region', { name })
+    expect(await within(section).findByText(/Run: make open/)).toBeInTheDocument()
+  }
+  expect(screen.getByRole('status')).toHaveTextContent('Backend connected')
 })
 
 describe('honest presentation', () => {

@@ -1,15 +1,58 @@
 openapi: 3.1.0
 info:
-  title: Superset API
+  title: superset API
   version: 0.1.0
   description: >
-    Private API between the Superset frontend and its local backend.
+    Private API between the superset frontend and its local backend.
     Errors never include internal details.
 servers:
   - url: /
+# Everything except the health needs one of these. Both are random and end with the backend.
+security:
+  - session: []
+  - key: []
 paths:
+  /api/v1/session:
+    post:
+      operationId: createSession
+      summary: Exchange the key of the running backend for a session cookie
+      description: >
+        Sent by the form of the page that the backend writes for the owner, which only the owner can
+        read. The Host is checked as for every request, but not the Origin, because a browser gives
+        none for a local file. Nothing is accepted in the address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+      responses:
+        '303':
+          description: The cookie is set. The address is the start page.
+          headers:
+            Set-Cookie:
+              description: HttpOnly and SameSite=Strict, without an end, and only for the API.
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+        default:
+          description: The key is wrong or missing, or any other failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/health:
     get:
+      security: []
       operationId: getHealth
       summary: Report whether the application and its database are usable
       responses:
@@ -73,6 +116,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: superset_session
+    key:
+      type: http
+      scheme: bearer
+      description: For programs of the owner. The value is in the page for signing in.
   schemas:
     SyncStatus:
       type: object
