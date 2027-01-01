@@ -5,7 +5,10 @@
 # the hash of the files reveals an edit. Rules written in R (serialization,
 # validation and normalization) have version constants beside them that must change with them.
 
-load_rules <- function(definitions_dir, privacy_policy = "1", dictionary = "1") {
+# The storage policy in force. Redaction removes what an older one allowed and this one does not.
+PRIVACY_POLICY <- "1"
+
+load_rules <- function(definitions_dir, privacy_policy = PRIVACY_POLICY, dictionary = "1") {
   versions <- list(
     privacy_policy = privacy_policy, serialization = SERIALIZATION, validation = VALIDATION,
     dictionary = dictionary, normalization = NORMALIZATION
@@ -50,6 +53,7 @@ pipeline_version_id <- function(con, rules) {
             AND dictionary = ? AND normalization = ?",
     v$privacy_policy, v$serialization, v$validation, v$dictionary, v$normalization
   )
+  if (allows_removed_field(con, rules)) ingest_abort("policy_revoked")
   intact <- added == 0 || used_definitions_intact(con, rules)
   if (found$definitions_sha256 != rules$sha256 || !intact) {
     ingest_abort("definition_changed")
@@ -73,4 +77,12 @@ used_definitions_intact <- function(con, rules) {
     }
   }
   TRUE
+}
+
+# A field that was removed from history must not come back with older rules.
+allows_removed_field <- function(con, rules) {
+  removed <- db_query(con, "SELECT DISTINCT operation, field_path FROM meta_redactions")
+  any(vapply(seq_len(nrow(removed)), function(row) {
+    removed$field_path[row] %in% names(rules$policy[[removed$operation[row]]]$fields)
+  }, TRUE))
 }

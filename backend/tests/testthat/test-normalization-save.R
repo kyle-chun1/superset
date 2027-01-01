@@ -554,7 +554,7 @@ test_that("the canonical tables refuse impossible rows", {
   normalize(store)
   refuse <- function(...) {
     expect_error(
-      run_sql(store, ...), "constraint failed|cannot store", info = ..1
+      tamper(store, ...), "constraint failed|cannot store", info = ..1
     )
   }
   day <- sql(store, "SELECT observation_id AS id FROM core_daily_health")$id

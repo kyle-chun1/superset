@@ -15,6 +15,11 @@ M2_5_TABLES <- c(
   "sync_coordinator", "sync_runs", "sync_work", "sync_requests", "sync_coverage",
   "sync_absence_checks", "core_recording_checks"
 )
+M2_6_TABLES <- c(
+  "meta_timezone_rules", "meta_ledger_generations", "meta_redactions", "meta_redacted_revisions",
+  "meta_backups", "meta_restore_tests", "meta_integrity_checks", "meta_stage_authorizations",
+  "meta_history_exception"
+)
 
 test_that("a clean database initializes and records its migrations", {
   config <- test_config(local_dir())
@@ -23,7 +28,7 @@ test_that("a clean database initializes and records its migrations", {
 
   with_database(config$db_path, function(con) {
     expected <- c("app_metadata", "schema_migrations", M2_2_TABLES, M2_3_TABLES, M2_4_TABLES,
-                  M2_5_TABLES, "core_recording_states")
+                  M2_5_TABLES, M2_6_TABLES, "core_recording_states")
     expect_setequal(table_names(con), expected)
     recorded <- DBI::dbGetQuery(con, "SELECT * FROM schema_migrations")
     expect_equal(recorded$version, seq_along(applied))
@@ -172,15 +177,30 @@ test_that("applied migrations are never edited", {
     "0001_app_metadata" = "704f4ce64f9b25b8de787149afa352d1",
     "0002_raw_persistence" = "209d09ce5f1dd7f4be3cc539fc07df3b",
     "0003_canonical_observations" = "5dafcc3968287ec2c86c1ff2fdaa31a0",
-    "0004_activity_recordings" = "7bef8279abd979b9eb47dc37e0c7ac55"
-    # 0005 is added here when M2.5 is accepted.
+    "0004_activity_recordings" = "7bef8279abd979b9eb47dc37e0c7ac55",
+    "0005_synchronization" = "b0a3582fc13c917668de5a9582ac30fc"
+    # 0006 is added here when M2.6 is accepted.
   )
   migrations <- read_migrations(migrations_dir)
   expect_equal(stats::setNames(migrations$checksum, migrations$name)[names(accepted)], accepted)
 })
 
-test_that("an upgrade keeps data, equals a new database and leaves a verified copy", {
+test_that("an upgrade keeps data, equals a new database and has a verified copy meanwhile", {
   config <- older_database(1)
+  # The copy is there while the migrations run, and is kept here to look at.
+  kept <- file.path(local_dir(), "copy.sqlite")
+  original <- apply_migration
+  withr::defer(assign("apply_migration", original, envir = globalenv()))
+  assign("apply_migration", envir = globalenv(), function(con, migration) {
+    if (database_file(con) == config$db_path) {
+      copy <- copies_of(config)
+      expect_length(copy, 1)
+      expect_equal(format(file.mode(copy)), "600")
+      expect_equal(format(file.mode(dirname(copy))), "700")
+      file.copy(copy, kept)
+    }
+    original(con, migration)
+  })
   expect_equal(
     initialize_database(config, migrations_dir), read_migrations(migrations_dir)$name[-1]
   )
@@ -192,19 +212,18 @@ test_that("an upgrade keeps data, equals a new database and leaves a verified co
     expect_equal(get_metadata(con, "note"), "SYNTHETIC kept")
     expect_no_error(check_integrity(con))
   })
-  copy <- copies_of(config)
-  expect_length(copy, 1)
-  expect_equal(format(file.mode(copy)), "600")
-  expect_equal(format(file.mode(dirname(copy))), "700")
-  con <- DBI::dbConnect(RSQLite::SQLite(), copy)
+  # Nothing unencrypted stays after the success.
+  expect_false(dir.exists(file.path(dirname(config$db_path), MIGRATION_COPIES)))
+  con <- DBI::dbConnect(RSQLite::SQLite(), kept)
   on.exit(DBI::dbDisconnect(con), add = TRUE)
   expect_equal(table_names(con), c("app_metadata", "schema_migrations"))
   expect_equal(get_metadata(con, "note"), "SYNTHETIC kept")
   expect_equal(applied_migrations(con)$version, 1)
 
   # Nothing pending, so no other copy.
-  initialize_database(config, migrations_dir)
-  expect_length(copies_of(config), 1)
+  assign("apply_migration", function(...) stop("not expected"), envir = globalenv())
+  expect_length(initialize_database(config, migrations_dir), 0)
+  expect_length(copies_of(config), 0)
 })
 
 # An older database with everything that its version stores. The rows are those that a new
@@ -269,7 +288,7 @@ test_that("G1.3 to G1.5 and G1.9 the upgrade to M2.5 keeps every row and recordi
   expect_true(all(vapply(before[c("raw_sample_blocks", "core_activity_samples",
                                   "core_observation_lineage")], nrow, 1L) > 0))
   schema <- schema_of(config$db_path)
-  expect_equal(initialize_database(config, migrations_dir), "0005_synchronization")
+  expect_equal(initialize_database(config, first_migrations(5)), "0005_synchronization")
   con <- open_database(config$db_path)
   on.exit(DBI::dbDisconnect(con))
   expect_equal(stored_in(con), before)
@@ -280,7 +299,14 @@ test_that("G1.3 to G1.5 and G1.9 the upgrade to M2.5 keeps every row and recordi
   same <- after$name %in% setdiff(schema$name, "meta_ingestion_batches")
   expect_equal(as.list(after[same, ]), as.list(schema[schema$name != "meta_ingestion_batches", ]))
   expect_setequal(setdiff(after$name[after$type == "table"], schema$name), M2_5_TABLES)
-  expect_length(copies_of(config), 1)
+  DBI::dbDisconnect(con)
+  expect_equal(initialize_database(config, migrations_dir), "0006_real_data_readiness")
+  con <- open_database(config$db_path)
+  # Two tables have more columns. No row and no value has changed.
+  now <- stored_in(con)
+  for (table in names(before)) {
+    expect_equal(now[[table]][names(before[[table]])], before[[table]], info = table)
+  }
 
   # The recording stays in use. Nobody has checked yet whether it belongs to the activity, and
   # that is what is stated until the next interpretation.
@@ -325,8 +351,16 @@ test_that("G1.6 and G1.7 an upgrade that is killed leaves the old database, and 
     expect_length(intersect(table_names(con), c(M2_5_TABLES, "slow")), 0)
     expect_equal(stored_in(con), before)
   })
-  expect_equal(initialize_database(config, migrations_dir), "0005_synchronization")
-  with_database(config$db_path, function(con) expect_equal(stored_in(con), before))
+  expect_equal(
+    initialize_database(config, migrations_dir),
+    c("0005_synchronization", "0006_real_data_readiness")
+  )
+  with_database(config$db_path, function(con) {
+    now <- stored_in(con)
+    for (table in names(before)) {
+      expect_equal(now[[table]][names(before[[table]])], before[[table]], info = table)
+    }
+  })
 })
 
 test_that("no migration runs unless its copy was made and checked", {
@@ -373,7 +407,8 @@ test_that("a failed upgrade rolls back, keeps the copy and can be repeated", {
   expect_length(
     initialize_database(config, migrations_dir), nrow(read_migrations(migrations_dir)) - 1
   )
-  expect_length(copies_of(config), 2)
+  # The copy of the failed upgrade stays for the owner to look at.
+  expect_length(copies_of(config), 1)
 })
 
 test_that("a damaged database is not migrated", {

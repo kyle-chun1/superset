@@ -29,7 +29,14 @@ with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
     return(list(state = "refused", reason = "already_running"))
   }
   on.exit(release())
+  if (!is.null(read_suspension(path))) {
+    return(list(state = "refused", reason = "suspended"))
+  }
   with_database(path, function(con) {
+    # What is being deleted must not come back, and nothing may be added in the middle of it.
+    if (nrow(open_deletions(con)) > 0) {
+      return(list(state = "refused", reason = "privacy_pending"))
+    }
     # Without this, macOS may lose the last commits in a power failure, and with them requests
     # that were already sent. No effect on Linux.
     DBI::dbExecute(con, "PRAGMA fullfsync = ON")

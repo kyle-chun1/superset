@@ -21,6 +21,7 @@ normalize_batch <- function(con, rules, batch_id) {
 
 normalize_all <- function(con, rules) {
   revalidate_revisions(con, rules)
+  rules$all_again <- TRUE
   normalize_entities(con, rules, db_query(con, "
     SELECT DISTINCT source_id, domain, identity_key FROM raw_records ORDER BY 1, 2, 3"))
 }
@@ -116,9 +117,25 @@ save_interpretation <- function(con, rules, entity, inputs, result) {
   snapshot <- snapshot_json(result)
   sha256 <- sha256_text(snapshot)
   pipeline <- pipeline_version_id(con, rules)
+  zones <- timezone_rules_id(con)
   current <- current_version(con, entity)
-  if (nrow(current) == 1 && current$snapshot_sha256 == sha256) {
-    return("unchanged")
+  if (nrow(current) == 1) {
+    if (current$snapshot_sha256 == sha256) {
+      # The same result with these tables: noted beside the version, which never changes.
+      if (isTRUE(rules$all_again) && !identical(current$timezone_rules_id, zones)) {
+        db_execute(
+          con, "UPDATE core_observations SET timezone_rules_id = ? WHERE observation_id = ?",
+          zones, current$observation_id
+        )
+      }
+      return("unchanged")
+    }
+    # Only the time zone tables differ. The owner decides when history is interpreted again.
+    other_tables <- !is.na(current$timezone_rules_id) && current$timezone_rules_id != zones
+    if (other_tables && !isTRUE(rules$all_again) && current$pipeline_version_id == pipeline &&
+          same_inputs(con, current$observation_version_id, inputs)) {
+      return("unchanged")
+    }
   }
   if (nrow(current) == 0) {
     observation_id <- db_query(
@@ -129,7 +146,8 @@ save_interpretation <- function(con, rules, entity, inputs, result) {
     cause <- "initial"
   } else {
     observation_id <- current$observation_id
-    same_rules <- current$pipeline_version_id == pipeline
+    same_rules <- current$pipeline_version_id == pipeline &&
+      current$timezone_rules_id %in% c(NA, zones)
     cause <- if (!same_rules && rules_explain_change(con, rules, entity, current, snapshot)) {
       "rules_changed"
     } else {
@@ -139,19 +157,28 @@ save_interpretation <- function(con, rules, entity, inputs, result) {
   version_id <- db_query(
     con, "INSERT INTO core_observation_versions
             (observation_id, version_number, cause, pipeline_version_id, created_at,
-             snapshot_sha256, snapshot)
-          VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING observation_version_id",
-    observation_id, sum(current$version_number) + 1L, cause, pipeline, utc_now(), sha256, snapshot
+             snapshot_sha256, snapshot, timezone_rules_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING observation_version_id",
+    observation_id, sum(current$version_number) + 1L, cause, pipeline, utc_now(), sha256, snapshot,
+    zones
   )$observation_version_id
   for (revision_id in inputs$raw_revision_id) {
     db_execute(con, "INSERT INTO core_observation_lineage VALUES (?, ?)", version_id, revision_id)
   }
   db_execute(
-    con, "UPDATE core_observations SET current_version_id = ? WHERE observation_id = ?",
-    version_id, observation_id
+    con, "UPDATE core_observations SET current_version_id = ?, timezone_rules_id = ?
+          WHERE observation_id = ?", version_id, zones, observation_id
   )
   write_current_rows(con, rules, entity$domain, observation_id, result)
   if (nrow(current) == 0) "created" else "changed"
+}
+
+same_inputs <- function(con, version_id, inputs) {
+  used <- db_query(
+    con, "SELECT raw_revision_id AS id FROM core_observation_lineage
+          WHERE observation_version_id = ?", version_id
+  )$id
+  setequal(used, inputs$raw_revision_id)
 }
 
 # Would the new rules give the new result from the old revisions alone? If one of them is damaged,
@@ -180,7 +207,8 @@ rules_explain_change <- function(con, rules, entity, current, snapshot) {
 current_version <- function(con, entity) {
   db_query(
     con, "SELECT o.observation_id, v.observation_version_id, v.version_number, v.snapshot_sha256,
-           v.pipeline_version_id
+           v.pipeline_version_id, coalesce(o.timezone_rules_id, v.timezone_rules_id)
+             AS timezone_rules_id
     FROM core_observations o
     JOIN core_observation_versions v ON v.observation_version_id = o.current_version_id
     WHERE o.source_id = ? AND o.domain = ? AND o.identity_key = ?",

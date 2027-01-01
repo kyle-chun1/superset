@@ -9,7 +9,7 @@ one_activity <- function(env = parent.frame()) {
   s
 }
 damage_list <- function(s, from = "5000", to = "9000") {
-  run_sql(s, "UPDATE raw_record_revisions SET payload = replace(payload, '%s', '%s')
+  tamper(s, "UPDATE raw_record_revisions SET payload = replace(payload, '%s', '%s')
               WHERE raw_record_id IN (SELECT raw_record_id FROM raw_records
                                       WHERE operation = 'activity_list')", from, to)
 }
@@ -103,7 +103,7 @@ test_that("F02 a changed hash alone is no reason to download the file again", {
   s <- one_activity()
   s$provider$change("1", file = TRUE)
   s$run("incremental", domains = c("activities", "recordings"))
-  run_sql(s, "UPDATE raw_record_revisions SET payload_sha256 = '%s' WHERE raw_record_id IN
+  tamper(s, "UPDATE raw_record_revisions SET payload_sha256 = '%s' WHERE raw_record_id IN
     (SELECT raw_record_id FROM raw_records WHERE operation = 'activity_list')", strrep("0", 64))
   s$time$pass(3600)
   s$run("incremental", domains = c("activities", "recordings"))
@@ -123,7 +123,7 @@ test_that("F02 a window whose saved pages were damaged is read from its start ag
     s$run("backfill", domains = "activities")
     expect_equal(count_rows(s, "raw_record_revisions"), 20)
     run_sql(s, "PRAGMA ignore_check_constraints = 1")
-    run_sql(s, "UPDATE raw_record_revisions SET payload = replace(payload, '04-10', '%s')", to)
+    tamper(s, "UPDATE raw_record_revisions SET payload = replace(payload, '04-10', '%s')", to)
     run_sql(s, "PRAGMA ignore_check_constraints = 0")
     s$provider$answer <- function(request, number) NULL
     s$time$pass(DAY)
@@ -147,7 +147,7 @@ test_that("F02 a damaged date is no evidence that a record has disappeared", {
     s$run(domains = "daily")
     s$provider$days$daily_summary <- "2030-05-06"
     run_sql(s, "PRAGMA ignore_check_constraints = 1")
-    run_sql(s, "UPDATE raw_record_revisions SET payload = replace(payload, '05-05', '%s')", to)
+    tamper(s, "UPDATE raw_record_revisions SET payload = replace(payload, '05-05', '%s')", to)
     run_sql(s, "PRAGMA ignore_check_constraints = 0")
     s$time$pass(31 * DAY)
     expect_equal(s$run("reconciliation", domains = "daily")$state, "finished", info = to)
@@ -159,7 +159,7 @@ test_that("Q04 a value is out of date also if only the detail of the activity is
   s <- one_activity()
   s$run("incremental", activities = "1", domains = "activities")
   expect_equal(sql(s, "SELECT operation FROM raw_records")$operation, "activity_detail")
-  run_sql(s, "UPDATE raw_record_revisions SET payload = replace(payload, '5000', '9000')")
+  tamper(s, "UPDATE raw_record_revisions SET payload = replace(payload, '5000', '9000')")
   s$run("local")
   expect_equal(s$distance(), 5000)
   expect_equal(sync_state(s)$outdated_interpretations, 1)

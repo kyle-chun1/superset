@@ -15,7 +15,9 @@ test_that("valid settings are parsed", {
     SUPERSET_ENV = "test", SUPERSET_HOST = "::1",
     SUPERSET_PORT = "9001", SUPERSET_DB_PATH = path
   )
-  expect_equal(config, list(environment = "test", host = "::1", port = 9001L, db_path = path))
+  expect_equal(config, list(
+    environment = "test", host = "::1", port = 9001L, frontend_port = 5173L, db_path = path
+  ))
 })
 
 test_that("invalid settings are rejected", {

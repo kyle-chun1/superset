@@ -17,8 +17,12 @@ local_rows <- function(env = parent.frame()) {
   store
 }
 
-# Change one column of a valid row at a time.
+# Change one column of a valid row at a time. Without the protection of history, which would refuse
+# every change before the rule of the column is asked.
 expect_column_rules <- function(store, table, key, rules) {
+  unprotected(store, check_column_rules(store, table, key, rules))
+}
+check_column_rules <- function(store, table, key, rules) {
   for (column in names(rules)) {
     for (value in rules[[column]]) {
       expect_error(
@@ -130,7 +134,7 @@ test_that("records and revisions are constrained", {
     current_revision_id = c("99", "2")
   ))
   expect_equal(
-    run_sql(store, "UPDATE raw_records SET current_revision_id = 1 WHERE raw_record_id = 1"), 1
+    tamper(store, "UPDATE raw_records SET current_revision_id = 1 WHERE raw_record_id = 1"), 1
   )
   expect_column_rules(store, "raw_record_revisions", "raw_revision_id = 2", list(
     raw_record_id = c("99", "NULL", "1"), revision_number = c("0", "NULL"),
@@ -164,7 +168,7 @@ test_that("retrievals and validations are constrained", {
   )
   # A record goes with everything below it, but a batch in use cannot be deleted.
   expect_error(run_sql(store, "DELETE FROM meta_ingestion_batches"), "FOREIGN KEY")
-  run_sql(store, "DELETE FROM raw_records WHERE raw_record_id = 1")
+  tamper(store, "DELETE FROM raw_records WHERE raw_record_id = 1")
   for (table in c("raw_retrievals", "raw_validations")) expect_equal(count_rows(store, table), 0)
 })
 

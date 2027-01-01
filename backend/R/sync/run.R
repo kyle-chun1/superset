@@ -126,7 +126,10 @@ revalidate_stored <- function(sync) {
       ingest_transaction(con, function() settle_interpretations(sync, results))
     }
   }
-  in_steps(entities, function(entity) normalize_entities(con, sync$rules, entity))
+  # The owner asked for it, so new time zone tables count too.
+  rules <- sync$rules
+  rules$all_again <- TRUE
+  in_steps(entities, function(entity) normalize_entities(con, rules, entity))
   in_steps(recordings, function(entity) {
     found <- normalize_recording_entities(con, sync$recording_rules, entity)
     found$domain <- RECORDING_OPERATION

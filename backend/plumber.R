@@ -19,7 +19,7 @@ main <- function(args) {
   init_only <- "--init-db" %in% args
   # Production upgrades must be a deliberate step taken after a backup.
   if (init_only || config$environment != "production") {
-    applied <- initialize_database(config, "migrations")
+    applied <- initialize_database(config, "migrations", load_backup_config())
     log_event("info", "database_ready", migrations_applied = length(applied))
   }
   if (init_only) {
@@ -55,7 +55,7 @@ tryCatch(
   main(commandArgs(trailingOnly = TRUE)),
   interrupt = function(i) invisible(),
   error = function(e) {
-    log_event("error", "startup_failed", reason = conditionMessage(e))
+    log_event("error", "startup_failed", reason = safe_reason(e))
     quit(status = 1)
   }
 )

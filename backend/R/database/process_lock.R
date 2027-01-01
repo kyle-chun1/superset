@@ -19,7 +19,7 @@ take_process_lock <- function(path) {
       DBI::dbExecute(con, "BEGIN EXCLUSIVE")
       taken <- TRUE
     },
-    error = function(e) if (!is_database_busy(e)) stop("The lock file is not usable")
+    error = function(e) if (!is_database_busy(e)) database_abort("The lock file is not usable")
   )
   if (taken) {
     function() {

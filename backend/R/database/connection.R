@@ -1,3 +1,11 @@
+# A failure with a fixed text, which may be logged. See safe_reason().
+database_abort <- function(...) {
+  stop(structure(
+    class = c("superset_database_error", "error", "condition"),
+    list(message = paste0(...), call = NULL)
+  ))
+}
+
 # SQLite connection handling. All connections go through with_database(), which
 # guarantees the same settings on every connection and always disconnects.
 
@@ -5,14 +13,18 @@ BUSY_TIMEOUT_MS <- 5000L
 
 # `create = FALSE` makes a missing file an error. Without it SQLite would
 # silently create an empty database, hiding a lost or misconfigured file.
-open_database <- function(path, create = FALSE) {
+# A suspended database opens only for the commands that check or repair it.
+open_database <- function(path, create = FALSE, suspended_too = FALSE) {
+  if (!suspended_too && identical(read_suspension(path)$scope, "access")) {
+    database_abort("The database is suspended")
+  }
   if (create) {
     dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE, mode = "0700")
     # New files hold personal health data. SQLite gives the WAL file the same mode.
     old_mask <- Sys.umask("077")
     on.exit(Sys.umask(old_mask))
   } else if (!file.exists(path)) {
-    stop("Database file does not exist")
+    database_abort("Database file does not exist")
   }
 
   con <- DBI::dbConnect(
@@ -31,6 +43,8 @@ open_database <- function(path, create = FALSE) {
   # than write speed here, so set it explicitly and let a failure stop us.
   DBI::dbExecute(con, "PRAGMA synchronous = FULL")
   DBI::dbExecute(con, "PRAGMA foreign_keys = ON")
+  # What is deleted is overwritten and not only marked as free.
+  DBI::dbGetQuery(con, "PRAGMA secure_delete = ON")
   if (create) {
     # WAL is stored in the file, so it only needs setting at initialization.
     # SQLite keeps its previous mode where WAL is unsupported.
@@ -45,17 +59,18 @@ open_database <- function(path, create = FALSE) {
 # SQLite ignores a setting it cannot apply, so each one is read back.
 verify_settings <- function(con) {
   required <- list(
-    journal_mode = "wal", synchronous = 2, foreign_keys = 1, busy_timeout = BUSY_TIMEOUT_MS
+    journal_mode = "wal", synchronous = 2, foreign_keys = 1, busy_timeout = BUSY_TIMEOUT_MS,
+    secure_delete = 1
   )
   for (name in names(required)) {
     if (DBI::dbGetQuery(con, paste("PRAGMA", name))[[1]] != required[[name]]) {
-      stop("SQLite did not accept the required setting ", name)
+      database_abort("SQLite did not accept the required setting ", name)
     }
   }
 }
 
-with_database <- function(path, fn, create = FALSE) {
-  con <- open_database(path, create = create)
+with_database <- function(path, fn, create = FALSE, suspended_too = FALSE) {
+  con <- open_database(path, create = create, suspended_too = suspended_too)
   on.exit(DBI::dbDisconnect(con))
   fn(con)
 }
@@ -112,7 +127,7 @@ checked_parameters <- function(...) {
     is.atomic(value) && length(value) == 1 && !is.nan(value) && !is.infinite(value)
   }, logical(1))
   if (!all(usable)) {
-    stop("A database parameter is not a single finite value")
+    database_abort("A database parameter is not a single finite value")
   }
   if (length(params) > 0) params
 }
