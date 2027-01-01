@@ -1,4 +1,4 @@
-# Superset
+# superset
 
 A private, single-user fitness analytics application. It will bring resistance training,
 running, recovery, body measurements, nutrition, scheduling and forecasting into one
@@ -131,6 +131,6 @@ Contributors and coding agents should start with [AGENTS.md](AGENTS.md).
 
 ## Acknowledgment
 
-Superset is developed and maintained by Kyle Chun using an AI-assisted engineering workflow involving
+superset is developed and maintained by Kyle Chun using an AI-assisted engineering workflow involving
 ChatGPT, Claude Code, and OpenAI Codex. Architectural decisions and milestone acceptance remain under
 the owner's control.

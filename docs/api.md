@@ -12,7 +12,7 @@ backend's responses and routes with it, and the frontend's types are generated f
   { "error": { "code": "not_found", "message": "The requested resource does not exist." } }
   ```
 
-- Codes: `signed_out` (401), `forbidden` (403, a host or origin that is not Superset's own), `not_found` (404), `method_not_allowed` (405), `internal_error` (500).
+- Codes: `signed_out` (401), `forbidden` (403, a host or origin that is not superset's own), `not_found` (404), `method_not_allowed` (405), `internal_error` (500).
 - The server accepts only loopback addresses, and everything except the health needs a session.
 - The log has fixed names of addresses and methods, never what a caller sent.
 
@@ -62,6 +62,6 @@ What [synchronization](integrations/synchronization.md) has done, from the datab
 | `outdated_interpretations` | Observations that show an earlier version, because the newest data could not be used |
 | `backfill` | Progress of the history. `not_configured` without an earliest day |
 | `activities`, `recordings`, `work` | Counts by state, and whether Garmin refuses all details or all files |
-| `budgets` | What is left of the limits. They are Superset's own |
+| `budgets` | What is left of the limits. They are superset's own |
 
 It contains counts, dates and fixed codes, and no identifier or measurement.

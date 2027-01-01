@@ -5,7 +5,7 @@ nothing that exists yet.
 
 ## Shape
 
-Superset is a modular monolith: one R backend, one React frontend, one SQLite file.
+superset is a modular monolith: one R backend, one React frontend, one SQLite file.
 
 ```
 Garmin Personal API ┐

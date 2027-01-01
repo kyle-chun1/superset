@@ -132,6 +132,6 @@ measurements_document <- function(dictionary, recordings) {
     unlist(lapply(recordings$domains, section, "Sources"), use.names = FALSE),
     "## Activity types", "",
     "Any other key becomes `unknown` and keeps its source key.", "",
-    "| Garmin's key | Superset's type |", "|---|---|", row(code(names(types)), code(types))
+    "| Garmin's key | superset's type |", "|---|---|", row(code(names(types)), code(types))
   )
 }

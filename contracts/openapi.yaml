@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Superset API
+  title: superset API
   version: 0.1.0
   description: >
-    Private API between the Superset frontend and its local backend.
+    Private API between the superset frontend and its local backend.
     Errors never include internal details.
 servers:
   - url: /

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 export function PageHeader({ title, summary }: { title: string; summary: string }) {
   useEffect(() => {
-    document.title = `${title} · Superset`
+    document.title = `${title} · superset`
   }, [title])
 
   return (

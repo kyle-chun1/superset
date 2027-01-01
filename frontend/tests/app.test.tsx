@@ -67,7 +67,7 @@ describe('navigation', () => {
       const link = screen.getByRole('link', { name: title })
       await userEvent.click(link)
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title)
-      expect(document.title).toBe(`${title} · Superset`)
+      expect(document.title).toBe(`${title} · superset`)
       expect(link).toHaveAttribute('aria-current', 'page')
     }
     expect(screen.getByRole('main')).toHaveFocus()

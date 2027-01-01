@@ -5,7 +5,7 @@
 # Output holds counts, times, names of backups and fixed codes. It holds no measurement, no path and
 # no identifier, except for what the owner has to compare in a preview.
 
-ADMIN_HELP <- "Look after the local database of Superset.
+ADMIN_HELP <- "Look after the local database of superset.
 
 Usage, from the backend directory: Rscript superset_admin.R COMMAND [OPTIONS]
 

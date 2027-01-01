@@ -99,7 +99,7 @@ test('reaches every destination without horizontal overflow', async ({ page }) =
     await openMenu(page)
     await page.getByRole('link', { name: title, exact: true }).click()
     await expect(page).toHaveURL(path)
-    await expect(page).toHaveTitle(`${title} · Superset`)
+    await expect(page).toHaveTitle(`${title} · superset`)
     await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
     expect(await horizontalOverflow(page), title).toBeLessThanOrEqual(0)
   }

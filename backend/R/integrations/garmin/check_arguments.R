@@ -5,7 +5,7 @@
 # This application's own safety limit for one check, not a limit of Garmin's.
 GARMIN_CHECK_MAX_DAYS <- 7L
 
-GARMIN_CHECK_HELP <- "Check Superset's Garmin adapter against your own Garmin account.
+GARMIN_CHECK_HELP <- "Check superset's Garmin adapter against your own Garmin account.
 
 Usage, from the backend directory:
   Rscript garmin_check.R --live

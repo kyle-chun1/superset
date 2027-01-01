@@ -43,7 +43,7 @@ A test with each identity is the only proof that the backups can be opened. A ba
 ## What a backup is
 
 One file, encrypted for both keys, with a small public description beside it. Inside is an ordinary tar archive with a manifest and a
-consistent copy of the database, so it opens without Superset: `age -d -i IDENTITY FILE | tar -x`. **But then nobody applies later
+consistent copy of the database, so it opens without superset: `age -d -i IDENTITY FILE | tar -x`. **But then nobody applies later
 deletions.** The Garmin key, `.env`, tokens, logs and temporary files are never in it.
 
 While a backup or restoration runs, an unencrypted copy is in a private folder beside the database. The next command removes what

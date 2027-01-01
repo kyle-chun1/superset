@@ -140,7 +140,7 @@ Tested with synthetic responses only. M1.3 itself is not complete.
 - Field names that Garmin does not document are no longer printed.
 - Fixed: a "no data" answer (204) was reported as 200.
 - Fixed: an owner identifier inside sleep records was not removed.
-- Tests no longer inherit Superset settings from the shell.
+- Tests no longer inherit superset settings from the shell.
 
 ### M1.2 Official Garmin integration foundation
 

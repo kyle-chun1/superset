@@ -1,11 +1,11 @@
-# Working on Superset
+# Working on superset
 
 Instructions for every contributor and coding agent. This repository, not any
 conversation, is the source of technical context.
 
 ## Purpose
 
-Superset is one person's fitness analytics application. The owner studies statistics:
+superset is one person's fitness analytics application. The owner studies statistics:
 numerical correctness, transparent methods and reproducibility come before features.
 
 Priorities, in order: correctness, data integrity, privacy and security, reproducibility,

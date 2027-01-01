@@ -1,5 +1,5 @@
 Type: Application
-Title: Superset backend
+Title: superset backend
 Description: Declares the direct R dependencies that renv locks.
 Imports:
     DBI,

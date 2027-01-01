@@ -31,7 +31,7 @@ MAINTENANCE_ERRORS <- list(
   backup_unknown = "There is no such backup on the backup disk.",
   backup_damaged = "The backup is damaged or incomplete.",
   archive_invalid = "The backup contains something that is not allowed.",
-  schema_newer = "The backup was made by a newer version of Superset.",
+  schema_newer = "The backup was made by a newer version of superset.",
   environment_differs = "The backup belongs to another environment.",
   ledger_incomplete = paste(
     "The list of deletions in the database is damaged, so it was not written to the backup disk.",

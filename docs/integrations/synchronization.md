@@ -57,7 +57,7 @@ such reason. One for a part, such as `--backfill` or `--only sleep`, can end wit
 
 ## Limits
 
-These are Superset's own ceilings, lowered by the owner for the first live use (from 100, 150 and 500). Raising them needs evidence and the owner. **Garmin documents none**, and nothing here is a statement about what Garmin allows.
+These are superset's own ceilings, lowered by the owner for the first live use (from 100, 150 and 500). Raising them needs evidence and the owner. **Garmin documents none**, and nothing here is a statement about what Garmin allows.
 
 | Attempts | One execution | Any 60 minutes | Any 24 hours |
 |---|---:|---:|---:|

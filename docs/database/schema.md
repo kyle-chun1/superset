@@ -346,7 +346,7 @@ CREATE TABLE core_running_activities (
   max_power_w               REAL CHECK (max_power_w >= 0),                -- [O]
   normalized_power_w        REAL CHECK (normalized_power_w >= 0)          -- [O]
   -- avg_vertical_ratio: [U] no unit stated
-  -- fastest-split times: [D] M5 decides whether Garmin's or Superset's are used
+  -- fastest-split times: [D] M5 decides whether Garmin's or superset's are used
 ) STRICT;
 ```
 

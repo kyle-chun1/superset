@@ -82,7 +82,7 @@ authorization of M2.3.
 
 **Manual entries without a raw copy.** Architecture. Before M4.
 
-- **Why:** the approved flow goes from raw to canonical. For something typed into Superset, a raw copy would repeat the entry.
+- **Why:** the approved flow goes from raw to canonical. For something typed into superset, a raw copy would repeat the entry.
 - **Proposal:** their full history is in `core_observation_versions`, and the raw layer is for outside sources.
 - **Alternative:** a raw record for each entry. Uniform, but doubles the write path.
 
