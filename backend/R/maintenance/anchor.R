@@ -197,9 +197,13 @@ settle_anchor <- function(con, dir, abandon = FALSE) {
 }
 
 # The file is lost or damaged. Only the newest ledger itself can say what belongs there, and only
-# the owner can open it.
-verify_ledger <- function(con, dir, identity, source_root) {
+# the owner can open it. A ledger can be written by anybody who has the public keys, so without a
+# confirmation this shows the receipt, for the owner to compare with the one that was kept. A file
+# that can be read is never replaced: if it contradicts the database, one of them is wrong.
+verify_ledger <- function(con, dir, identity, source_root, confirmation = NULL) {
   identity_recipient(identity, source_root)
+  problem <- anchor_problem(con)
+  if (!is.null(problem) && problem != "ledger_unproven") maintenance_abort(problem)
   if (nrow(open_deletions(con)) > 0) maintenance_abort("privacy_pending")
   state <- directives_state(con)
   ledger <- read_newest_ledger(
@@ -209,8 +213,20 @@ verify_ledger <- function(con, dir, identity, source_root) {
         !identical(directives_sha256(ledger), state$directives)) {
     maintenance_abort("ledger_inconsistent")
   }
+  count <- function(part) max(0, nrow(ledger[[part]]))
+  preview <- with_confirmation(con, list(
+    kind = "verification", ledger_receipt = ledger_receipt(state$ledger),
+    counts = list(deleted_items = count("suppressions"), removed_fields = count("redactions"))
+  ), state)
+  if (is.null(problem)) {
+    return(list(done = TRUE, ledger_receipt = preview$ledger_receipt))
+  }
+  if (is.null(confirmation)) {
+    return(preview)
+  }
+  require_confirmation(preview, confirmation)
   write_anchor(database_file(con), state)
-  ledger_receipt(state$ledger)
+  list(done = TRUE, ledger_receipt = preview$ledger_receipt)
 }
 
 # ---- The receipt -----------------------------------------------------------------------

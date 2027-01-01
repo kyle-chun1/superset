@@ -107,7 +107,14 @@ test_that("a lost or damaged file is made again only from the newest ledger itse
   store <- deleted_vault()
   file <- anchor_file(store$path)
   verify <- function(identity = identities()$one) {
-    verify_ledger(store$con, store$backup$dir, identity, repo_root)
+    look <- function(code = NULL) {
+      verify_ledger(store$con, store$backup$dir, identity, repo_root, code)
+    }
+    preview <- look()
+    expect_equal(preview$counts, list(deleted_items = 1, removed_fields = 0))
+    expect_equal(anchor_problem(store$con), "ledger_unproven")
+    expect_maintenance_error("confirmation_differs", look("000000000000"))
+    look(preview$confirmation)$ledger_receipt
   }
   for (bad in list(NULL, "", "{}", "x", '{"format":"superset-directives/1","generation":2}')) {
     unlink(file)
@@ -129,6 +136,41 @@ test_that("a lost or damaged file is made again only from the newest ledger itse
   run_sql(store, "DELETE FROM meta_deletion_suppressions")
   expect_maintenance_error("ledger_inconsistent", verify())
   expect_false(file.exists(file))
+})
+
+test_that("a file that contradicts the database is never replaced", {
+  store <- deleted_vault()
+  verify <- function() {
+    verify_ledger(store$con, store$backup$dir, identities()$one, repo_root)
+  }
+  # Nothing to do.
+  expect_equal(verify(), list(done = TRUE, ledger_receipt = receipt_of(store, 2)))
+  file <- anchor_file(store$path)
+  before <- readLines(file)
+  # The list was changed, and somebody has encrypted a ledger that says the same.
+  run_sql(store, "DELETE FROM meta_deletion_suppressions")
+  text <- ledger_text(store$con, store$backup$dir, 2)
+  target <- ledger_file(store$backup$dir, 2)
+  unlink(target)
+  encrypt_stream(store$backup$recipients, target, function(out) writeBin(charToRaw(text), out))
+  run_sql(store, sprintf("UPDATE meta_ledger_generations SET sha256 = '%s' WHERE generation = 2",
+                         file_sha256(target)))
+  expect_maintenance_error("ledger_inconsistent", verify())
+  expect_equal(readLines(file), before)
+  expect_equal(try_to_read(store), "ledger_inconsistent")
+  # Without the file, the receipt is another one than the owner has kept.
+  kept <- paste0("2-", substr(jsonlite::fromJSON(before)$ledger$sha256, 1, 16))
+  unlink(file)
+  shown <- verify()
+  expect_false(shown$ledger_receipt == kept)
+  expect_equal(shown$counts$deleted_items, 0)
+})
+
+test_that("a list with rows that refer to nothing is not written", {
+  store <- deleted_vault()
+  DBI::dbExecute(store$con, "PRAGMA foreign_keys = OFF")
+  run_sql(store, "UPDATE meta_deletion_suppressions SET source_id = 99")
+  expect_maintenance_error("ledger_incomplete", ledger_text(store$con, store$backup$dir, 3))
 })
 
 test_that("a deletion that is interrupted anywhere is either complete later or was never begun", {

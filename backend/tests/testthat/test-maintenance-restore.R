@@ -250,6 +250,61 @@ test_that("requests, pauses, refusals and stages survive a restoration", {
   expect_false(is.na(get_metadata(new$con, "instance")))
 })
 
+test_that("nothing can be written between the last comparison and the exchange", {
+  store <- small_store()
+  about <- back_up(store)
+  plan <- restore_plan(store, about$name)
+  DBI::dbDisconnect(store$con)
+  compare <- restore_fingerprint
+  locked <- NULL
+  local({
+    # Right after the comparison of the moved file, another program tries to write a pause into it.
+    local_constant("restore_fingerprint", function(con) {
+      found <- compare(con)
+      file <- database_file(con)
+      if (grepl("[.]replaced-", file)) {
+        locked <<- tryCatch(callr::r(function(file) {
+          other <- DBI::dbConnect(RSQLite::SQLite(), file)
+          on.exit(DBI::dbDisconnect(other))
+          DBI::dbExecute(other, "UPDATE sync_coordinator SET halted_reason = 'revoked'")
+        }, list(file)), error = function(e) "locked")
+      }
+      found
+    })
+    activate_restore(store$config, store$backup, repo_root, plan$confirmation)
+  })
+  expect_equal(locked, "locked")
+})
+
+test_that("another copy than the confirmed one never stays in place", {
+  store <- small_store()
+  about <- back_up(store)
+  plan <- restore_plan(store, about$name)
+  DBI::dbDisconnect(store$con)
+  before <- file_sha256(store$path)
+  staged <- file.path(restore_folder(store$path), ARCHIVE_DATABASE)
+  check <- while_unchanged
+  local({
+    local_constant("while_unchanged", function(config, path, fingerprint, fn) {
+      check(config, path, fingerprint, function() {
+        with_staged(staged, function(con) {
+          DBI::dbExecute(con, "UPDATE sync_coordinator SET fence = fence + 1000")
+        })
+        fn()
+      })
+    })
+    expect_maintenance_error("restore_unprepared", activate_restore(
+      store$config, store$backup, repo_root, plan$confirmation
+    ))
+  })
+  expect_null(read_suspension(store$path))
+  expect_equal(file_sha256(store$path), before)
+  # And the restoration can simply be repeated.
+  store <- reopened(store)
+  activate_now(store, restore_plan(store, about$name)$confirmation)
+  expect_equal(count_rows(reopened(store), "raw_records"), 2)
+})
+
 test_that("a restoration that was interrupted keeps everything else out", {
   store <- small_store()
   about <- back_up(store)

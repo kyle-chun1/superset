@@ -1,8 +1,10 @@
 # What the system says about the volume under a folder: which one it is, on which physical disks it
 # lies, and whether it is encrypted. Each volume is asked for itself: that FileVault is on says
-# nothing about an external disk. NA means that the system does not say, and never counts as good.
+# nothing about an external disk. `owners` is whether the owner and mode of a file mean
+# anything there, which macOS can turn off. NA means that the system does not say, and never counts
+# as good.
 
-UNKNOWN_VOLUME <- list(id = NA_character_, disks = NA_character_, encrypted = NA)
+UNKNOWN_VOLUME <- list(id = NA_character_, disks = NA_character_, encrypted = NA, owners = NA)
 
 volume_facts <- function(path) {
   tryCatch(
@@ -72,7 +74,8 @@ read_mac_volume <- function(volume, container, about) {
   }
   list(
     id = c(volume$VolumeUUID, NA_character_)[1],
-    disks = if (image) NA_character_ else unique(unname(disks)), encrypted = encrypted
+    disks = if (image) NA_character_ else unique(unname(disks)), encrypted = encrypted,
+    owners = c(volume$GlobalPermissionsEnabled, NA)[1]
   )
 }
 
@@ -103,7 +106,9 @@ read_linux_volume <- function(type, uuid, layers) {
   list(
     id = c(uuid[nzchar(uuid)], NA_character_)[1], disks = disks,
     # With several disks one of them could be without protection.
-    encrypted = if (!any(kind == "crypt")) FALSE else if (length(disks) == 1) TRUE else NA
+    encrypted = if (!any(kind == "crypt")) FALSE else if (length(disks) == 1) TRUE else NA,
+    # Others, such as exFAT, give every file to whoever is named when they are mounted.
+    owners = if (type %in% c("ext2", "ext3", "ext4", "xfs", "f2fs")) TRUE else NA
   )
 }
 

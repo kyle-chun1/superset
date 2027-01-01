@@ -110,9 +110,11 @@ remove_sign_in <- function(path, access) {
 }
 
 # For the owner. `browse` gets the path, never the key.
-open_sign_in <- function(path, browse = utils::browseURL) {
-  file <- sign_in_file(path)
-  if (!is_plain_file(file) || !is.null(private_file_problem(file, "..", 4096))) {
+# A backend that was killed leaves its page behind.
+open_sign_in <- function(config, browse = utils::browseURL) {
+  file <- sign_in_file(config$db_path)
+  if (!port_answers(config$host, config$port) || !is_plain_file(file) ||
+        !is.null(private_file_problem(file, "..", 4096))) {
     config_error("The application is not running. Start it with: make dev")
   }
   browse(paste0("file://", utils::URLencode(file)))

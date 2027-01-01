@@ -21,6 +21,10 @@ MAINTENANCE_ERRORS <- list(
   destination_missing = "The backup disk is not connected, or it is not the one that was set up.",
   destination_unsafe =
     "The place for backups is not a plain folder with a direct path that only you can change.",
+  destination_ownerless = paste(
+    "The system ignores who owns the files on the backup disk.",
+    "See the part on setting up in docs/backup-and-recovery.md."
+  ),
   destination_not_separate = "The place for backups is on the same physical disk as the database.",
   destination_unverified = "It cannot be shown that the backup disk is a separate physical disk.",
   destination_used = "The place for backups already belongs to another database.",

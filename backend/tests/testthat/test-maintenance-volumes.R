@@ -2,12 +2,12 @@
 
 # What diskutil says, with invented names.
 mac_answers <- function(filevault = TRUE, migration = FALSE, type = "apfs", bus = "USB",
-                        device = "disk9s1", listed = device) {
+                        device = "disk9s1", listed = device, owners = TRUE) {
   volume <- list(
     FilesystemType = type, DeviceIdentifier = device, VolumeUUID = "SYNTHETIC-1",
     APFSContainerReference = "disk9", Encryption = TRUE,
     APFSPhysicalStores = if (type == "apfs") list(list(APFSPhysicalStore = "disk8s2")),
-    ParentWholeDisk = "disk8"
+    ParentWholeDisk = "disk8", GlobalPermissionsEnabled = owners
   )
   container <- if (type == "apfs") {
     list(Containers = list(list(Volumes = list(
@@ -19,7 +19,10 @@ mac_answers <- function(filevault = TRUE, migration = FALSE, type = "apfs", bus 
 }
 
 test_that("a volume of a Mac counts as encrypted only if it says so for itself", {
-  expect_equal(mac_answers(), list(id = "SYNTHETIC-1", disks = "disk8", encrypted = TRUE))
+  expect_equal(mac_answers(), list(id = "SYNTHETIC-1", disks = "disk8", encrypted = TRUE,
+                                   owners = TRUE))
+  expect_false(mac_answers(owners = FALSE)$owners)
+  expect_true(is.na(mac_answers(owners = NULL)$owners))
   expect_false(mac_answers(filevault = FALSE)$encrypted)
   # Still being encrypted or decrypted, an unknown answer, a snapshot, and another file system. The
   # field "Encryption" is TRUE in all of them: the hardware alone does not ask for a password.
@@ -39,7 +42,8 @@ test_that("a volume of Linux counts as encrypted only if all of it is", {
     read_linux_volume(type, uuid, layers)
   }
   expect_equal(read("dm-0 crypt\nsdb1 part\nsdb disk\n"),
-               list(id = "SYNTHETIC-2", disks = "sdb", encrypted = TRUE))
+               list(id = "SYNTHETIC-2", disks = "sdb", encrypted = TRUE, owners = TRUE))
+  expect_true(is.na(read("sdb1 part\nsdb disk\n", "exfat")$owners))
   expect_false(read("sdb1 part\nsdb disk\n")$encrypted)
   # Two disks, of which one may have no protection.
   expect_true(is.na(read("vg lvm\ndm-0 crypt\nsda disk\nsdb disk\n")$encrypted))

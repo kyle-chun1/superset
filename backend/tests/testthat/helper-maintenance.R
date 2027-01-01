@@ -180,4 +180,6 @@ left_behind <- function(store) {
 }
 
 # As if each folder were a disk of its own.
-separate_volumes <- function(path) list(id = c(path), disks = c(path), encrypted = TRUE)
+separate_volumes <- function(path) {
+  list(id = c(path), disks = c(path), encrypted = TRUE, owners = TRUE)
+}

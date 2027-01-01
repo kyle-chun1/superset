@@ -11,7 +11,7 @@ permission to start.
 | M1.3 | Live Garmin acceptance, by the owner | [Complete](milestones/m1.3-progress.md) |
 | M1.3a | Historical dates for the live check | Complete |
 | M1.3b | Evidence review and closeout | Complete |
-| M2 | Database and ingestion, in six parts below | **M2.1 to [M2.5](milestones/m2.5-report.md) complete, with synthetic data.** The findings of an [outside audit](milestones/duet-audit-reconciliation.md) were checked before M2.6. **M2.6 is in progress:** the part without real data is built. Live stages need the owner one by one |
+| M2 | Database and ingestion, in six parts below | **M2.1 to [M2.5](milestones/m2.5-report.md) complete, with synthetic data.** The findings of an [outside audit](milestones/duet-audit-reconciliation.md) were checked before M2.6. **M2.6 is in progress:** the part without real data is built, and [hardened](milestones/m2.6-security-hardening-report.md) after a review. Live stages need the owner one by one |
 | M3 | Core dashboard and visualizations | Not authorized. Substantial work waits for M2 acceptance |
 | M4 | Strength, nutrition and body logging | Not authorized |
 | M5 | Statistical engine and forecasting | Not authorized |

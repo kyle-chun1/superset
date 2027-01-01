@@ -308,3 +308,73 @@ test_that("a deletion counts each backup, also one that lost its description", {
   list <- private_file("activity id:41")
   expect_equal(s$admin("delete", "--list", list)$value$backups_that_keep_it, 1)
 })
+
+test_that("a database that had backups before migration 0007 can be upgraded and restored", {
+  # As M2.6 left it: a ledger, but neither the file beside the database nor the keys and the volume.
+  config <- test_config(normalizePath(local_dir()))
+  earlier <- local_dir()
+  file.copy(read_migrations(migrations_dir)$path[1:6], earlier)
+  initialize_database(config, earlier)
+  backup <- list(dir = normalizePath(local_dir()), recipients = unname(identities()$keys[1:2]),
+                 problem = NULL)
+  with_database(config$db_path, function(con) {
+    DBI::dbExecute(con, "UPDATE app_metadata SET value = 'development' WHERE key = 'environment'")
+    DBI::dbExecute(con, "INSERT INTO meta_sources
+                         VALUES (1, 'garmin', 'provider', '2030-01-01T00:00:00Z')")
+    DBI::dbExecute(con, "INSERT INTO raw_records (source_id, operation, domain, identity_key)
+                         VALUES (1, 'activity_list', 'activity', 'id:41')")
+  })
+  config$environment <- "development"
+  local_constant("volume_facts", separate_volumes)
+  name <- with_database(config$db_path, function(con) {
+    set_up_destination(con, config, backup, repo_root)
+    name <- create_backup(con, config, backup, repo_root)$name
+    DBI::dbExecute(con, "DELETE FROM app_metadata
+                         WHERE key IN ('backup_volume', 'backup_recipients')")
+    name
+  })
+  unlink(anchor_file(config$db_path))
+  place <- file.path(backup$dir, DESTINATION_FILE)
+  write_private_json(jsonlite::fromJSON(place)[c("format", "id", "independence", "created_at")],
+                     place)
+  use <- list(config = config, backup = backup, source_root = repo_root)
+  admin <- function(...) {
+    found <- run_admin_command(c(...), function() use, migrations_dir, definitions_dir)
+    expect_equal(found$status, 0L, info = paste(c(..1, found$error), collapse = " "))
+    jsonlite::fromJSON(found$output)
+  }
+  upgrade <- function() initialize_database(config, migrations_dir, backup, repo_root)
+  id <- identities()$one
+
+  # If the database is lost before the upgrade, the disk is enough, with a receipt.
+  lost <- paste0(config$db_path, ".lost")
+  file.copy(config$db_path, lost)
+  old_place <- readLines(place)
+  unlink(paste0(config$db_path, c("", "-wal", "-shm")))
+  sha256 <- file_sha256(ledger_file(backup$dir, 1))
+  plan <- admin("prepare-restore", "--backup", name, "--identity", id, "--ledger",
+                ledger_receipt(list(generation = 1, sha256 = sha256)))
+  expect_equal(plan$approved_keys, backup$recipients)
+  admin("activate-restore", "--confirm", plan$confirmation)
+  Sys.sleep(1.1)
+  admin("backup")
+
+  # And the usual way.
+  unlink(c(paste0(config$db_path, c("", "-wal", "-shm")), anchor_file(config$db_path),
+           ledger_file(backup$dir, 2)))
+  for (file in list.files(backup$dir, "^superset-backup-.*Z", full.names = TRUE)) {
+    if (!startsWith(basename(file), name)) unlink(file)
+  }
+  file.rename(lost, config$db_path)
+  Sys.chmod(config$db_path, "600")
+  writeLines(old_place, place)
+  expect_maintenance_error("destination_unset", upgrade())
+  expect_equal(admin("set-up-backups")$approved_keys, backup$recipients)
+  expect_maintenance_error("ledger_unproven", upgrade())
+  code <- admin("verify-ledger", "--identity", id)$confirmation
+  admin("verify-ledger", "--identity", id, "--confirm", code)
+  Sys.sleep(1.1)
+  expect_equal(upgrade(), "0007_recovery_evidence")
+  Sys.sleep(1.1)
+  expect_true(admin("backup")$verified)
+})

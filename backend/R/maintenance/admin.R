@@ -63,7 +63,7 @@ ADMIN_COMMANDS <- list(
   `remove-expired` = "confirm=", `purge-deleted` = "confirm=", `remove-leftovers` = "confirm=",
   `prepare-restore` = c("backup=!", "identity=!", "ledger="),
   `rotate-keys` = c("identity=!", "second-identity=!", "confirm="),
-  `verify-ledger` = "identity=!",
+  `verify-ledger` = c("identity=!", "confirm="),
   `activate-restore` = "confirm=!", `continue-restore` = character(),
   `release-recovery` = "no-provider-pause-confirmed!",
   delete = c("list=!", "confirm="), redact = "confirm=", resume = character(),
@@ -157,7 +157,7 @@ admin_action <- function(command, options, use) {
       options$backup, options$ledger
     )
     return(plan[setdiff(
-      names(plan), c("staged_sha256", "fingerprint", "recipient", "directives_state")
+      names(plan), c("staged_sha256", "fingerprint", "recipient", "directives_state", "place")
     )])
   }
   if (command == "activate-restore") {
@@ -181,7 +181,7 @@ admin_action <- function(command, options, use) {
   }
   with_maintenance(path, suspended = allowed, function(con) {
     # A damaged file may not even say which migrations it has.
-    if (command == "set-up-backups") {
+    if (command %in% c("set-up-backups", "verify-ledger")) {
       # Needed before an older database can be upgraded.
       if (!DBI::dbExistsTable(con, "app_metadata")) maintenance_abort("not_ready")
       assert_environment(con, use$config$environment)
@@ -209,7 +209,8 @@ ADMIN_ACTIONS <- list(
     set_up_destination(
       con, use$config, use$backup, use$source_root, isTRUE(options[["separate-disk-confirmed"]])
     )
-    list(done = TRUE)
+    # Public, and for the owner to compare with the two identities.
+    list(done = TRUE, approved_keys = use$backup$recipients)
   },
   backup = function(con, options, use) {
     kind <- if (isTRUE(options[["before-stage"]])) "live_stage" else "routine"
@@ -228,7 +229,7 @@ ADMIN_ACTIONS <- list(
   },
   `verify-ledger` = function(con, options, use) {
     dir <- open_destination(con, use$config, use$backup, use$source_root)
-    list(done = TRUE, ledger_receipt = verify_ledger(con, dir, options$identity, use$source_root))
+    verify_ledger(con, dir, options$identity, use$source_root, options$confirm)
   },
   `list-backups` = function(con, options, use) {
     found <- list_backups(open_destination(con, use$config, use$backup, use$source_root))

@@ -18,7 +18,7 @@ main <- function(args) {
   config <- load_config()
 
   if ("--open" %in% args) {
-    return(invisible(open_sign_in(config$db_path)))
+    return(invisible(open_sign_in(config)))
   }
 
   init_only <- "--init-db" %in% args

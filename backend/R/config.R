@@ -6,7 +6,7 @@
 
 ENVIRONMENTS <- c("development", "test", "production")
 
-# The backend has no authentication yet, and in production it will sit behind a
+# The local key does not replace a login, and in production it will sit behind a
 # reverse proxy on the same machine, so only loopback addresses are accepted.
 LOOPBACK_HOSTS <- c("127.0.0.1", "::1")
 

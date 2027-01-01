@@ -83,9 +83,11 @@ destination_volume <- function(config, dir) {
   if (config$environment == "test") {
     return("synthetic")
   }
-  id <- volume_facts(dir)$id
-  if (is.na(id)) maintenance_abort("destination_unverified")
-  id
+  facts <- volume_facts(dir)
+  if (is.na(facts$id)) maintenance_abort("destination_unverified")
+  # Otherwise every account of the computer counts as the owner of every file there.
+  if (!isTRUE(facts$owners)) maintenance_abort("destination_ownerless")
+  facts$id
 }
 
 # The path of the destination, checked anew for each command. `con` is NULL if there is no
@@ -99,9 +101,10 @@ open_destination <- function(con, config, backup, source_root) {
     if (is.na(known)) maintenance_abort("destination_unset")
     if (known != present$id) maintenance_abort("destination_missing")
   }
-  # The file could have been copied to another disk. NULL or NA: set up by an earlier version.
+  # The file could have been copied to another disk. NA: set up by an earlier version. If the
+  # database is lost too, nobody knows the volume, and the ledger and the receipt have to do.
   volumes <- c(present$volume, if (!is.null(con)) get_metadata(con, "backup_volume"))
-  if (length(volumes) == 0 || anyNA(volumes)) maintenance_abort("destination_unset")
+  if (anyNA(volumes)) maintenance_abort("destination_unset")
   if (any(volumes != destination_volume(config, dir))) maintenance_abort("destination_missing")
   if (config$environment != "test") {
     if (identical(present$independence, "synthetic")) maintenance_abort("destination_unverified")
@@ -113,6 +116,25 @@ open_destination <- function(con, config, backup, source_root) {
   }
   # So that confirm_destination() can tell later whether this name still leads to the same folder.
   structure(dir, folder = file_identity(dir))
+}
+
+# What a restored database will know about the place and the keys. The description on the disk is
+# not encrypted, so the keys are those of the active database. Without one they are the configured
+# ones, which the owner sees before confirming.
+restored_place <- function(con, config, backup, dir) {
+  place <- read_destination(dir)
+  if (is.null(con)) {
+    usable_recipients(backup)
+    approved <- recipients_pin(backup)
+    fits <- is.null(place$recipients) || identical(place$recipients, approved)
+  } else {
+    approved <- get_metadata(con, "backup_recipients")
+    fits <- identical(place$recipients, approved)
+  }
+  if (!fits) maintenance_abort("recipients_unapproved")
+  place$recipients <- approved
+  place$volume <- destination_volume(config, dir)
+  place
 }
 
 # Right before and after something gets its final name there.

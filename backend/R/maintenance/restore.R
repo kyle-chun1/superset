@@ -31,8 +31,11 @@ prepare_restore <- function(config, backup, source_root, rules, migrations_dir, 
       maintenance_abort("suspended")
     }
     active <- active_state(config)
+    place <- NULL
     dir <- with_active(config, active, function(con) {
-      open_destination(con, config, backup, source_root)
+      dir <- open_destination(con, config, backup, source_root)
+      place <<- restored_place(con, config, backup, dir)
+      dir
     })
     folder <- restore_folder(config$db_path)
     unlink(folder, recursive = TRUE)
@@ -45,11 +48,9 @@ prepare_restore <- function(config, backup, source_root, rules, migrations_dir, 
     staged <- stage_backup(
       folder, dir, config, rules, migrations_dir, identity, name, active, receipt
     )
-    place <- read_destination(dir)
     with_staged(staged$file, function(con) {
       take_over_safety_state(con, config, active)
-      # The backup can be from before another disk or other keys. open_destination() has compared
-      # the description of the place with the active database, if that can be read.
+      # The backup can be from before another disk or other keys.
       pin_destination(con, place)
     })
     unfinished <- read_anchor(config$db_path)$announced
@@ -61,10 +62,12 @@ prepare_restore <- function(config, backup, source_root, rules, migrations_dir, 
       unfinished_deletion_lost = !is.null(unfinished) &&
         !same_directives(unfinished, staged$directives_state),
       directives_state = staged$directives_state,
-      staged_sha256 = file_sha256(staged$file), fingerprint = active$fingerprint
+      staged_sha256 = file_sha256(staged$file), fingerprint = active$fingerprint, place = place
     )
+    # Nothing that could be read has approved them, so the owner has to look at them.
+    if (!active$readable) plan$approved_keys <- backup$recipients
     plan$confirmation <- substr(sha256_text(paste(
-      "restoration", plan$staged_sha256, plan$fingerprint
+      "restoration", plan$staged_sha256, plan$fingerprint, place$volume, place$recipients
     )), 1, 12)
     write_private_json(plan, file.path(folder, RESTORE_PLAN))
     ready <- TRUE
@@ -497,7 +500,15 @@ activate_restore <- function(config, backup, source_root, confirmation) {
     }
     # Still the newest ledger on the backup disk.
     dir <- with_active(config, active, function(con) {
-      open_destination(con, config, backup, source_root)
+      dir <- open_destination(con, config, backup, source_root)
+      place <- restored_place(con, config, backup, dir)
+      noted <- c("id", "volume", "recipients")
+      if (!identical(place[noted], plan$place[noted])) maintenance_abort("restore_unprepared")
+      # One from an earlier version does not say them yet.
+      if (!identical(read_destination(dir)[noted], place[noted])) {
+        write_private_json(place, file.path(dir, DESTINATION_FILE))
+      }
+      dir
     })
     newest <- plan$directives_state$ledger
     if (max(0, ledger_files(dir)) != newest$generation || newest$generation > 0 &&
@@ -531,27 +542,21 @@ exchange_databases <- function(config) {
   journal <- read_suspension(path)
   staged <- file.path(restore_folder(path), ARCHIVE_DATABASE)
   # While the new file is in its folder, whatever has the name of the database is the old one.
+  kept <- paste0(path, ".replaced-", journal$stamp)
   if (is_plain_file(staged)) {
-    if (!identical(file_sha256(staged), journal$staged_sha256)) {
-      maintenance_abort("restore_unprepared")
-    }
-    kept <- paste0(path, ".replaced-", journal$stamp)
     move_database(path, kept)
-    # From here on nothing can change it under its name. Was it still what the owner has seen?
-    problem <- exchange_problem(config, kept, journal$fingerprint)
-    if (!is.null(problem)) {
-      move_database(kept, path)
-      if (is.null(journal$earlier)) {
-        lift_suspension(path, "restoring")
-      } else {
-        write_private_json(journal$earlier, suspension_file(path))
-      }
-      maintenance_abort(problem)
-    }
-    if (!file.rename(staged, path)) maintenance_abort("tool_failed")
-    sync_to_disk(c(path, dirname(path)))
+    problem <- while_unchanged(config, kept, journal$fingerprint, function() {
+      if (!file.rename(staged, path)) maintenance_abort("tool_failed")
+      sync_to_disk(c(path, dirname(path)))
+    })
+    if (!is.null(problem)) undo_exchange(path, kept, journal, problem)
   }
   if (!file.exists(path)) maintenance_abort("restore_unprepared")
+  # Looked at under its final name, so that it cannot be another one than the owner has confirmed.
+  if (!identical(file_sha256(path), journal$staged_sha256)) {
+    unlink(paste0(path, c("", "-wal", "-shm")))
+    undo_exchange(path, kept, journal, "restore_unprepared")
+  }
   with_database(path, suspended_too = TRUE, function(con) {
     check_integrity(con)
     assert_environment(con, config$environment)
@@ -567,6 +572,17 @@ exchange_databases <- function(config) {
   list(restored = TRUE)
 }
 
+# The replaced database takes its place again, with whatever was wrong with it before.
+undo_exchange <- function(path, kept, journal, problem) {
+  move_database(kept, path)
+  if (is.null(journal$earlier)) {
+    lift_suspension(path, "restoring")
+  } else {
+    write_private_json(journal$earlier, suspension_file(path))
+  }
+  maintenance_abort(problem)
+}
+
 move_database <- function(from, to) {
   # Never over something that is there already.
   if (file.exists(from) && file.exists(to)) maintenance_abort("tool_failed")
@@ -579,33 +595,43 @@ move_database <- function(from, to) {
   sync_to_disk(dirname(from))
 }
 
-# NULL if it is the same, and nobody has it open who could still write into it.
-exchange_problem <- function(config, path, fingerprint) {
-  tryCatch(
-    {
-      now <- active_state(config, path)
-      if (!identical(now$fingerprint, fingerprint)) {
-        "restore_unprepared"
-      } else if (now$readable && !is_closed(path)) {
-        "busy"
-      }
-    },
-    error = function(e) "restore_unprepared"
-  )
-}
-is_closed <- function(path) {
-  # The usual settings of the driver would read the file already.
-  con <- DBI::dbConnect(RSQLite::SQLite(), path, synchronous = NULL, cache_size = NULL)
-  on.exit(DBI::dbDisconnect(con))
-  # Has to come first: then the first reading needs the file for itself.
-  DBI::dbGetQuery(con, "PRAGMA locking_mode = EXCLUSIVE")
-  tryCatch(
-    {
-      DBI::dbGetQuery(con, "SELECT count(*) FROM sqlite_master")
-      TRUE
-    },
-    error = function(e) FALSE
-  )
+# Run `fn` if the replaced database is still what the owner has seen. Nobody else can have it open
+# from before the comparison until `fn` has ended, so nothing can be written that would be lost.
+# Returns NULL, or the code of an error if `fn` did not run.
+while_unchanged <- function(config, path, fingerprint, fn) {
+  # A missing or damaged database has nothing that could be read. See active_state().
+  if (!file.exists(path) || startsWith(fingerprint, "unreadable")) {
+    same <- tryCatch(
+      identical(active_state(config, path)$fingerprint, fingerprint), error = function(e) FALSE
+    )
+  } else {
+    # The usual settings of the driver would read the file already.
+    con <- DBI::dbConnect(RSQLite::SQLite(), path, loadable.extensions = FALSE,
+                          synchronous = NULL, cache_size = NULL)
+    on.exit(DBI::dbDisconnect(con))
+    # Has to come first: then the first reading takes the file for itself and keeps it.
+    DBI::dbGetQuery(con, "PRAGMA locking_mode = EXCLUSIVE")
+    alone <- tryCatch(
+      {
+        DBI::dbGetQuery(con, "SELECT count(*) FROM sqlite_master")
+        TRUE
+      },
+      error = function(e) if (says_damaged(e)) NA else FALSE
+    )
+    if (isFALSE(alone)) {
+      return("busy")
+    }
+    same <- !is.na(alone) && tryCatch(
+      identical(restore_fingerprint(con), fingerprint) &&
+        is.null(anchor_problem(con, config$db_path)),
+      error = function(e) FALSE
+    )
+  }
+  if (!same) {
+    return("restore_unprepared")
+  }
+  fn()
+  NULL
 }
 
 # ---- Test -----------------------------------------------------------------------------

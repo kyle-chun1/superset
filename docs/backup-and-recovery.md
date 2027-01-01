@@ -22,7 +22,8 @@ What is overdue is shown by `status`, and in the log at every start of the API.
    does not say that both are encrypted.
 2. **A separate physical disk.** Another partition or folder of the same disk is refused. If the system cannot tell, the owner has to
    confirm it with `--separate-disk-confirmed`. Use a folder that only you can change, and whose folders above only you or the system can:
-   the top folder of an external disk is often open to everybody.
+   the top folder of an external disk is often open to everybody. macOS can also ignore who owns the files of an external disk, and then the
+   disk is refused. Turn off "Ignore ownership on this volume" in Finder under Get Info. FAT and exFAT have no owners and cannot be used.
 3. **Two identities**, each made in a folder outside of this repository. Each of them alone opens every backup.
 
    ```bash
@@ -36,7 +37,7 @@ What is overdue is shown by `status`, and in the log at every start of the API.
    same kind. Newer versions of age can make long keys that start with `age1pq1`. Those need age 1.3 or newer for every restoration.
    Nobody else may read or change the file (`chmod 600`), and its path must have no links.
 5. **Settings** in `.env`: `SUPERSET_BACKUP_DIR` and `SUPERSET_BACKUP_RECIPIENTS_FILE`, both absolute paths.
-6. `set-up-backups`, `backup`, and then one `test-restore` with **each** identity.
+6. `set-up-backups`, which shows the two approved keys: compare them with your identities. Then `backup`, and then one `test-restore` with **each** identity.
 
 A test with each identity is the only proof that the backups can be opened. A backup only says that it was written completely.
 
@@ -82,8 +83,10 @@ older copies together, only this receipt would show it.
 | Code | What to do |
 |---|---|
 | `ledger_pending` | A change was interrupted. Run `resume` |
-| `ledger_unproven` | The small file is missing or damaged. Run `verify-ledger --identity FILE`. It opens the newest ledger and makes the file again, if both say the same |
+| `ledger_unproven` | The small file is missing or damaged. Run `verify-ledger --identity FILE`. It opens the newest ledger and shows its receipt. **Compare it with the one that you kept**, then repeat with `--confirm CODE`. If it is another one, do not confirm |
 | `ledger_inconsistent` | The list was changed, or the database or the ledger is an old one. Do not repair it by hand. Move the database away and restore, as below |
+
+**A backup disk that M2.6 has set up** before migration 0007: run `set-up-backups`, then `verify-ledger` in both steps, then `make db-init`.
 
 **A damaged list of deletions.** If rows of the list itself are broken, no new ledger is written, and `resume` and `backup` refuse. Nothing
 deleted comes back, but an unfinished deletion cannot be ended either. Keep the damaged database, move it away, and use `prepare-restore`
@@ -98,7 +101,7 @@ unencrypted: when everything is right, remove it yourself, together with the fil
 1. `list-backups`, then `prepare-restore --backup NAME --identity FILE`. The active database is not touched. The copy is checked, upgraded,
    and every deletion and redaction is applied. An unfinished deletion must be ended with `resume` first. A later deletion removes the
    prepared copy. If a field was removed since, a backup with a damaged record is refused, because the field could hide in it.
-2. Read the preview, then `activate-restore --confirm CODE`. It needs the backup disk, and the application must not run. If anything that
+2. Read the preview. If the old database cannot be read, it shows the two approved keys: compare them with your identities. Then `activate-restore --confirm CODE`. It needs the backup disk, and the application must not run. If anything that
    protects you has changed since the preview, it stops, and step 1 is needed again. The old database stays beside the new one, unencrypted.
 3. After an interruption: `continue-restore`.
 4. When everything is right: `remove-leftovers`.

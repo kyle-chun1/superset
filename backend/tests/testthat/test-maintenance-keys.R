@@ -22,7 +22,7 @@ test_that("a place for backups is refused unless it is a plain folder of its own
   for (confirmed in c(FALSE, TRUE)) {
     local({
       local_constant("volume_facts", function(path) {
-        list(id = c(path), disks = "disk0", encrypted = TRUE)
+        list(id = c(path), disks = "disk0", encrypted = TRUE, owners = TRUE)
       })
       expect_maintenance_error("destination_not_separate", place(real, other, confirmed))
     })
@@ -31,6 +31,14 @@ test_that("a place for backups is refused unless it is a plain folder of its own
     local_constant("volume_facts", function(path) UNKNOWN_VOLUME)
     expect_maintenance_error("destination_unverified", place(real, other))
   })
+  for (owners in c(FALSE, NA)) {
+    local({
+      local_constant("volume_facts", function(path) {
+        utils::modifyList(separate_volumes(path), list(owners = owners))
+      })
+      expect_maintenance_error("destination_ownerless", place(real, other))
+    })
+  }
   expect_length(list.files(real), 0)
   file.create(file.path(real, "superset-backup-x"))
   expect_maintenance_error("destination_used", place(real))
@@ -174,6 +182,43 @@ test_that("another disk keeps the keys and the list, and an old backup does not 
   other <- reopened(other)
   Sys.sleep(1.1)
   expect_true(back_up(other)$bytes > 0)
+})
+
+test_that("a restoration approves no keys that the database does not know", {
+  store <- filled_vault()
+  about <- back_up(store)
+  file <- file.path(store$backup$dir, DESTINATION_FILE)
+  place <- jsonlite::fromJSON(file)
+  foreign <- store$backup
+  foreign$recipients <- unname(identities()$keys[c("one", "other")])
+  forged <- utils::modifyList(place, list(recipients = recipients_pin(foreign)))
+  known <- store$backup
+  write_private_json(forged, file)
+  store$backup <- foreign
+  expect_maintenance_error("recipients_unapproved", restore_plan(store, about$name))
+  # Also if it happens after the preview.
+  store$backup <- known
+  write_private_json(place, file)
+  plan <- restore_plan(store, about$name)
+  expect_null(plan$approved_keys)
+  write_private_json(forged, file)
+  expect_maintenance_error("recipients_unapproved", activate_now(store, plan$confirmation))
+  write_private_json(place, file)
+
+  # If the database is lost, the owner sees them, and they have to fit to the disk.
+  file.rename(store$path, paste0(store$path, ".lost"))
+  receipt <- receipt_of(store, 1)
+  again <- function() restore_plan(store, about$name, receipt = receipt)
+  plan <- again()
+  expect_equal(plan$approved_keys, known$recipients)
+  store$backup <- foreign
+  expect_maintenance_error("recipients_unapproved", again())
+  expect_maintenance_error("recipients_unapproved", activate_now(store, plan$confirmation))
+  write_private_json(forged, file)
+  expect_maintenance_error("restore_unprepared", activate_now(store, plan$confirmation))
+  other <- again()
+  expect_equal(other$approved_keys, foreign$recipients)
+  expect_false(other$confirmation == plan$confirmation)
 })
 
 test_that("a failed encryption or a full disk publishes nothing", {

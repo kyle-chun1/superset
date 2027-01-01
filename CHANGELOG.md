@@ -19,7 +19,7 @@ Synthetic data only. **The code permits no live stage.**
 
 ### Security hardening after M2.6
 
-Seven findings of a review, each [reproduced and closed](docs/decisions/0012-security-hardening.md). Synthetic data only, still no live stage.
+Seven findings of a review, each [reproduced and closed](docs/milestones/m2.6-security-hardening-report.md). Synthetic data only, still no live stage.
 
 - The stage G1 exchanges the key once and touches nothing else. It refuses `--retry`.
 - A file beside the database and the ledger on the backup disk have to agree with the list of deletions before anything is read or saved.

@@ -124,27 +124,33 @@ test_that("nothing that a caller sends is in the log", {
 
 test_that("the page of the owner is private, and belongs to the process that made it", {
   path <- file.path(normalizePath(local_dir()), "x.sqlite")
-  config <- list(host = "127.0.0.1", port = httpuv::randomPort(), frontend_port = 5999L)
-  expect_error(open_sign_in(path, browse = stop), class = "superset_config_error")
+  config <- list(db_path = path, host = "127.0.0.1", port = httpuv::randomPort(),
+                 frontend_port = 5999L)
+  not_running <- function() {
+    expect_error(open_sign_in(config, browse = stop), class = "superset_config_error")
+  }
+  expect_error(open_sign_in(config, browse = stop), class = "superset_config_error")
   write_sign_in(path, OWNER, config)
   file <- sign_in_file(path)
   expect_equal(format(file.mode(file)), "600")
   page <- paste(readLines(file), collapse = "\n")
   expect_match(page, 'method="post" action="http://127.0.0.1:5999/api/v1/session"', fixed = TRUE)
+  # The page alone is what a killed backend leaves behind.
+  not_running()
+  server <- httpuv::startServer("127.0.0.1", config$port, list(call = function(req) NULL))
+  on.exit(server$stop())
   opened <- NULL
-  open_sign_in(path, browse = function(url) opened <<- url)
+  open_sign_in(config, browse = function(url) opened <<- url)
   expect_equal(opened, paste0("file://", file))
   expect_no_match(opened, OWNER$key)
   remove_sign_in(path, new_access())
   expect_true(file.exists(file))
   # Somebody else could have read or changed it.
   Sys.chmod(file, "644")
-  expect_error(open_sign_in(path, browse = stop), class = "superset_config_error")
+  not_running()
   remove_sign_in(path, OWNER)
   expect_false(file.exists(file))
   # The port belongs to another process, whose page must stay.
-  server <- httpuv::startServer("127.0.0.1", config$port, list(call = function(req) NULL))
-  on.exit(server$stop())
   expect_false(write_sign_in(path, OWNER, config))
   expect_false(file.exists(file))
 })
