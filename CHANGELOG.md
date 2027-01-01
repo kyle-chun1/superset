@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### M2.6 Readiness for real data, in progress
+
+Synthetic data only. **The code permits no live stage.**
+
+- Migration 0006: protected history, deletions, redactions, backups, checks, time zone tables and stage authorizations.
+- `backend/superset_admin.R`: encrypted backups on a separate disk, restoration, permanent deletion, removal of a field, checks, and the stages of the
+  first live use. Whatever cannot be undone needs a preview and its code.
+- New system tool: `age`. On Linux also `bwrap`.
+- The API answers only to its own hosts and origins.
+- The file decoder is isolated by the operating system, and real files are refused without that.
+- Lower limits for requests, six hours between routine executions, and kinds of data that the owner can leave out.
+- Settings shows what is excluded, refused or not available.
+
 ### Audit reconciliation
 
 The 17 findings of an outside audit were [checked](docs/milestones/duet-audit-reconciliation.md). Still synthetic data only, no new migration.

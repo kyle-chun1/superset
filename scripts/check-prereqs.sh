@@ -9,6 +9,7 @@ fail() {
 
 command -v Rscript >/dev/null || fail "R 4.4 (https://cran.r-project.org)"
 command -v node >/dev/null || fail "Node.js 24 LTS (https://nodejs.org)"
+command -v age >/dev/null || fail "age, for encrypted backups (https://age-encryption.org)"
 command -v npm >/dev/null || fail "npm, which is included with Node.js"
 
 r_version=$(Rscript --vanilla -e 'cat(format(getRversion()))')

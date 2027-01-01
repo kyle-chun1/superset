@@ -53,7 +53,8 @@ owner has checked it against Garmin. **Synchronization was tested with synthetic
 | `R/sync/` | [Synchronization](integrations/synchronization.md), below |
 | `decoder/` | JavaScript that reads one archive and its FIT files in a restricted process ([decision 9](decisions/0009-fit-decoder.md)) |
 | `garmin_check.R` | Live check for the owner to run, with at most 7 days of history |
-| `garmin_sync.R` | Synchronization from the command line. `--live` is refused until M2.6 |
+| `garmin_sync.R` | Synchronization from the command line. `--live` and every `--stage` are refused until the owner permits them |
+| `superset_admin.R` | [Backup, restoration, deletion, checks and live stages](backup-and-recovery.md), for the owner |
 | `garmin_fit_check.R` | Live check of one original file, for the owner to run ([guide](integrations/garmin-files.md)) |
 
 Requests open their own database connection and always close it.

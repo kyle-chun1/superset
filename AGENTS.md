@@ -19,9 +19,9 @@ maintainability, usability, performance, sophistication.
 
 ## Ask the owner first
 
-- Starting a milestone, or anything outside the current one. M2.5, synchronization with synthetic
-  data, is the latest milestone. It is complete and merged. No further live check, no real import, no
-  schedule and no work on M2.6. See [docs/roadmap.md](docs/roadmap.md).
+- Starting a milestone, or anything outside the current one. M2.6, readiness for real data, is in
+  progress. Its synthetic part is authorized. Each live stage G1 to G6, a schedule, and every operation on
+  the owner's real database, backups or keys needs a separate authorization. See [docs/roadmap.md](docs/roadmap.md).
 - Changing the stack or architecture in [docs/architecture.md](docs/architecture.md).
 - Merging a pull request, deploying, or touching the production server.
 - Sending data to any outside service.
@@ -64,7 +64,8 @@ Decide routine implementation details yourself. Record material ones in `docs/de
   [docs/integrations/garmin.md](docs/integrations/garmin.md), and record its basis there.
 - Never ask for, read or use a real key, and never run `garmin_check.R`,
   `garmin_fit_check.R` or `garmin_sync.R` with `--live`. Only the owner does.
-- `LIVE_SYNC_AUTHORIZED` stays `FALSE` until the owner authorizes M2.6.
+- `LIVE_SYNC_AUTHORIZED` stays `FALSE` and `LIVE_STAGES_PERMITTED` stays empty until the owner permits one stage. Never make an
+  authorization for the owner.
 - Everything synchronization asks for goes through `R/sync/requests.R`, which counts, waits and repeats.
   Never add a second place, and never raise a limit in `R/sync/settings.R` without the owner.
 - Every transaction of synchronization checks ownership. Save through `ingest_transaction()` only.
@@ -81,7 +82,15 @@ Decide routine implementation details yourself. Record material ones in `docs/de
   [garmin-capabilities.md](docs/integrations/garmin-capabilities.md), and never turn the owner's
   reports into fixtures.
 
+**Protecting data**
+- History changes only inside `allow_history_change()`. Never drop a trigger, and never recalculate a hash to make damage disappear.
+- A new table that refers to an observation or a record belongs in `R/maintenance/deletion.R`. A test finds a missing one.
+- Never read or ask for a private identity. Tests make their own.
+- `superset_admin.R` is for the owner. Use it only with a test database.
+- Everything irreversible shows a preview first. Never add an option that skips it.
+
 **API**
+- Only the hosts and origins in `R/api/access.R` get an answer.
 - Change `contracts/openapi.yaml` first, then run `npm run api:types` in `frontend/`.
 
 **Dependencies**

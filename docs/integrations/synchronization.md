@@ -1,7 +1,7 @@
 # Synchronization
 
 **Status: built, and tested with synthetic data only.** Reading from Garmin is **switched off in the code** until the owner
-approves the first real import, which is M2.6. No schedule exists. Why it is built this way is in
+permits a [stage](#stages-of-the-first-live-use). No schedule exists. Why it is built this way is in
 [decision 10](../decisions/0010-synchronization.md).
 
 ## What one execution does
@@ -32,10 +32,12 @@ From `backend/`, after `make db-init`:
 | `Rscript garmin_sync.R --status` | Prints what has been read, what waits and what needs attention |
 | `Rscript garmin_sync.R --revalidate` | Interprets what is stored again. Contacts nobody. Always begins at the start, and skips quickly what has not changed |
 | `Rscript garmin_sync.R --cancel` | Asks a running synchronization to stop. What it has saved stays |
-| `Rscript garmin_sync.R --live …` | **Refused until M2.6** |
+| `Rscript garmin_sync.R --stage G1` | One execution of an authorized [stage](#stages-of-the-first-live-use). **No stage is permitted today** |
+| `Rscript garmin_sync.R --live …` | **Refused** until the owner permits ordinary use |
 
 `--live` will take `--incremental`, `--backfill` or `--reconcile` for one part of the work, `--only` for some kinds of data,
-`--activities FILE` for single activities from a private list, and `--retry` for what has failed. **None of them changes a
+`--activities FILE` for single activities from a private list, and `--retry` for what has failed. `--if-due` does nothing if the last complete execution is less than six hours old, so four a day are routine, and
+missed ones become one. **None of them changes a
 limit, a wait or a check.** A scheduler would later use the same command.
 
 Exit status: 0 done, 2 stopped at a limit or by the owner, 1 refused, failed, or something important could not be read:
@@ -44,19 +46,20 @@ Exit status: 0 done, 2 stopped at a limit or by the owner, 1 refused, failed, or
 |---|---|
 | `recent_days_unread` | Some of the latest days of a kind of data could not be read, for example because they wait after a failure |
 | `provider_refused` | Garmin does not allow a kind of data |
-| `decoder_missing` | Files wait, because the decoder is not installed here |
+| `decoder_missing` | Files wait, because the decoder is not installed here, or cannot be [isolated](garmin-files.md) |
+| `stage_days_unread` | A stage has ended although some of its days could not be read |
 
 **The last success** is the end of the last execution that read the latest days of every kind of data and had no failure and no
 such reason. One for a part, such as `--backfill` or `--only sleep`, can end with status 0 and still does not move it.
 
 ## Limits
 
-These are Superset's own ceilings. **Garmin documents none**, and nothing here is a statement about what Garmin allows.
+These are Superset's own ceilings, lowered by the owner for the first live use (from 100, 150 and 500). Raising them needs evidence and the owner. **Garmin documents none**, and nothing here is a statement about what Garmin allows.
 
 | Attempts | One execution | Any 60 minutes | Any 24 hours |
 |---|---:|---:|---:|
-| All together | 100 | 150 | 500 |
-| Original files, included above | 20 | 30 | 100 |
+| All together | 50 | 75 | 250 |
+| Original files, included above | 10 | 15 | 50 |
 | Access tokens, included above | 2 | 4 | 8 |
 
 **Every physical attempt is counted before it is sent**, also repeated ones and those without an answer. If the process dies
@@ -88,6 +91,41 @@ After the clock is right, `--retry` goes on.
 
 What was read while the clock was ahead keeps that time. Later answers still replace it, because one execution reads one thing after the
 other and the order of reading decides, not the clock. The later checks of those days wait as much longer as the clock was ahead.
+
+## Stages of the first live use
+
+The owner permits live use step by step. **None is permitted today.**
+
+| Stage | Reads | Most requests | Files | Tokens | Executions | Valid for |
+|---|---|---:|---:|---:|---:|---:|
+| G1 | Nothing. Only asks for an access token | 1 | 0 | 1 | 1 | 24 h |
+| G2 | One day | 50 | 10 | 2 | 2 | 48 h |
+| G3 | 7 days | 150 | 30 | 4 | 4 | 72 h |
+| G4 | 30 days | 500 | 100 | 8 | 8 | 7 days |
+| G5 | 90 days | 1,500 | 300 | 24 | 24 | 14 days |
+| G6 | The history that the owner names | 7,500 | 1,500 | 120 | 120 | 30 days |
+
+These are the highest values that can be authorized. The limits above hold as well.
+
+**Two things must agree.** The code must name the stage in `LIVE_STAGES_PERMITTED`, which is a reviewed change. And the owner authorizes it
+with a private file and a confirmation:
+
+```json
+{"stage": "G2", "first_day": "2030-05-10", "last_day": "2030-05-10",
+ "domains": ["activities", "daily", "sleep", "hrv", "body"],
+ "max_requests": 50, "max_files": 10, "max_tokens": 2, "max_executions": 2,
+ "valid_hours": 48, "garmin_terms_confirmed": true}
+```
+
+`superset_admin.R authorize-stage --request FILE` shows what is still missing, such as a fresh backup, a restore test with both identities, a
+complete check, disk encryption, or the acceptance of the stage before. G1 takes the same file without days and domains. An authorization fits one
+database, one version of the code and one file of settings. It ends when it is used up, expires or is withdrawn with `end-stage`, and after a restoration.
+
+**Every request is compared with it**, whatever the plan says: kind, days, numbers and time. A stage stops at once, and for good, for example if a
+key or access is refused, Garmin asks to wait, unapproved fields would be stored, or something unexpected happens. Afterwards
+`stage-report` shows numbers and fixed codes only, and `accept-stage` opens the way to ask for the next one. Nothing advances by itself.
+
+After a [restoration](../backup-and-recovery.md#restoring) no authorization is valid, and counted requests and pauses stay.
 
 ## Which days
 
@@ -204,6 +242,10 @@ Optional: the path of a JSON file in `SUPERSET_SYNC_SETTINGS_FILE`, outside the 
 {"history_start": "2020-01-01", "run_requests": 50}
 ```
 
+`history_start` is the earliest day that is ever asked for. It is never guessed, and without it no history is read. Making it later deletes nothing.
+`excluded_domains`, for example `["body"]`, leaves kinds of data out: `activities`, `daily`, `sleep`, `hrv`, `body`. Only the owner does that.
+A refusal by Garmin is shown as `refused` and excludes nothing.
+
 All names, defaults and allowed ranges are in [settings.R](../../backend/R/sync/settings.R). **No setting can raise a limit on
 requests, attempts or time.** How many days are read again can be chosen, up to what fits into one request: 28 for HRV, 31 for sleep, 90 for the others. An
 unknown name, a wrong value, or times that leave no room for one file stop everything with a message that does not repeat the value.
@@ -232,7 +274,7 @@ The state is also in **Settings** and at `GET /api/v1/sync/status`. Both only re
   newer activity that Garmin allows. Refused activities that were deleted here count until `--retry`.
 - Fewer than nine refused activities do not stop the kind. The execution that asked for them is no success, but the next one can
   be. The refused ones are still shown as failed.
-- If Garmin never allows a kind of data, no execution of everything counts as a success. No setting leaves a kind out yet.
+- If Garmin never allows a kind of data, no execution of everything counts as a success until the owner leaves it out with `excluded_domains`.
 - A range of history that is interrupted five times has failed, also if it got further each time. It is shown and waits for
   `--retry`.
 - On a computer where two copies of the database file exist, each copy has its own ownership and limits. **Use one.**

@@ -12,7 +12,7 @@ backend's responses and routes with it, and the frontend's types are generated f
   { "error": { "code": "not_found", "message": "The requested resource does not exist." } }
   ```
 
-- Codes: `not_found` (404), `method_not_allowed` (405), `internal_error` (500).
+- Codes: `forbidden` (403, a host or origin that is not Superset's own), `not_found` (404), `method_not_allowed` (405), `internal_error` (500).
 - There is no authentication yet, so the server accepts only loopback addresses.
 
 ## GET /api/v1/health

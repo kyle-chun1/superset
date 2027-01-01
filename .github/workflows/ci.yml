@@ -24,6 +24,12 @@ jobs:
       - uses: ./.github/actions/setup-r
       # The backend runs its file decoder with Node.js.
       - uses: ./.github/actions/setup-node
+      # Tools that the backups and the isolation of the decoder use. Ubuntu forbids the latter to
+      # ordinary programs, so this runner allows it.
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends age bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: make lint-backend
       - run: make lint-decoder
       - run: make test-decoder
