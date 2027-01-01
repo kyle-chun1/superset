@@ -75,6 +75,9 @@ deleted comes back, but an unfinished deletion cannot be ended either. Keep the 
 with the number of the newest ledger on the disk. Then repeat the deletion that was not finished, because that ledger does not know it. The
 same way helps if a whole copy was put in place by hand and holds an unfinished deletion.
 
+Afterwards contact with Garmin stays stopped, as after any lost database. And the file that you moved away still holds what was deleted,
+unencrypted: when everything is right, remove it yourself, together with the files that end in `-wal` and `-shm`. No command finds it there.
+
 ## Restoring
 
 1. `list-backups`, then `prepare-restore --backup NAME --identity FILE`. The active database is not touched. The copy is checked, upgraded,

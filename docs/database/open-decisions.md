@@ -156,7 +156,7 @@ Proposals of the same audit. **None is approved or built.** Each needs the owner
 | OD-19 | Unknown fields | Count only. The owner's check shows documented names | Saving names could save private text | M2.2 |
 | OD-20 | Ordinary absence | `NULL` without a row | A row for each absent field hides the exceptions | M2.3 |
 | OD-21 | Names of existing tables | Keep them | Renaming for uniformity risks the migration history | M2.2 |
-| OD-22 | Performance measure | p95 of warm queries, 200 repetitions | Median hides slow cases | M2.6 |
+| OD-22 | Performance measure | p95 of warm queries, 200 repetitions. **Used in M2.6**, [all targets met](../milestones/m2.6-benchmark-report.md) | Median hides slow cases | M2.6 |
 
 ## Waiting for evidence
 
