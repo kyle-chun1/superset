@@ -27,6 +27,10 @@ MAINTENANCE_ERRORS <- list(
   archive_invalid = "The backup contains something that is not allowed.",
   schema_newer = "The backup was made by a newer version of Superset.",
   environment_differs = "The backup belongs to another environment.",
+  ledger_incomplete = paste(
+    "The list of deletions in the database is damaged, so it was not written to the backup disk.",
+    "See the part on a damaged list in docs/backup-and-recovery.md."
+  ),
   ledger_missing = "The newest deletion ledger cannot be found. Nothing is restored without it.",
   ledger_inconsistent = "The deletion ledger does not match the database or has gaps.",
   ledger_expected =

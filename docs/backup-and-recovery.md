@@ -70,6 +70,11 @@ fit to the database. If somebody replaced the database, all backups and all ledg
 If the database is lost, empty or damaged, nobody can say which ledger is the newest. Then `prepare-restore` needs `--ledger NUMBER`. **Write
 down the number that `status` shows after each deletion.** It is 0 as long as the only backup is the one from before the first upgrade.
 
+**A damaged list of deletions.** If rows of the list itself are broken, no new ledger is written, and `resume` and `backup` refuse. Nothing
+deleted comes back, but an unfinished deletion cannot be ended either. Keep the damaged database, move it away, and use `prepare-restore`
+with the number of the newest ledger on the disk. Then repeat the deletion that was not finished, because that ledger does not know it. The
+same way helps if a whole copy was put in place by hand and holds an unfinished deletion.
+
 ## Restoring
 
 1. `list-backups`, then `prepare-restore --backup NAME --identity FILE`. The active database is not touched. The copy is checked, upgraded,

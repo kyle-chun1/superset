@@ -109,6 +109,11 @@ ledger_files <- function(dir) {
 
 # Keys and paths only: no value, no name and no text from a provider.
 ledger_text <- function(con, dir, generation) {
+  # A row that refers to nothing would be left out, or make a ledger that no restoration accepts.
+  for (table in c("meta_deletions", "meta_deletion_suppressions", "meta_redactions")) {
+    broken <- DBI::dbGetQuery(con, sprintf("PRAGMA foreign_key_check(%s)", table))
+    if (nrow(broken) > 0) maintenance_abort("ledger_incomplete")
+  }
   earlier <- db_query(
     con, "SELECT generation, sha256 FROM meta_ledger_generations
           WHERE published_at IS NOT NULL AND generation < ? ORDER BY generation", generation
@@ -117,7 +122,7 @@ ledger_text <- function(con, dir, generation) {
     ledger_file_intact(dir, earlier$generation[row], earlier$sha256[row])
   }, TRUE)
   rows <- function(sql) db_query(con, sql)
-  as.character(jsonlite::toJSON(list(
+  text <- as.character(jsonlite::toJSON(list(
     format = jsonlite::unbox(LEDGER_FORMAT), generation = jsonlite::unbox(generation),
     created_at = jsonlite::unbox(utc_now()), earlier = earlier[there, ],
     deletions = rows("SELECT deletion_id, cause, requested_at, generation FROM meta_deletions
@@ -128,6 +133,9 @@ ledger_text <- function(con, dir, generation) {
     redactions = rows("SELECT deletion_id, operation, field_path, privacy_policy
                        FROM meta_redactions ORDER BY 1, 2, 3")
   ), dataframe = "rows", digits = NA))
+  # What is written has to be what a restoration reads.
+  if (!is_ledger(jsonlite::fromJSON(text), generation)) maintenance_abort("ledger_incomplete")
+  text
 }
 
 # The newest ledger, for a restoration. `evidence` are all generations that something else speaks

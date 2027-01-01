@@ -444,3 +444,40 @@ test_that("a damaged text in an old backup cannot carry a removed field back", {
   expect_error(restore_plan(store, old$name), class = "ingest_payload_damaged")
   expect_false(dir.exists(restore_folder(store$path)))
 })
+
+test_that("a damaged list of deletions is never written to the backup disk", {
+  for (damage in c(
+    "DELETE FROM meta_sources",
+    "INSERT INTO meta_deletion_suppressions (source_id, domain, identity_key, deletion_id)
+       VALUES (1, 'activity', 'id:99', '00000000-0000-4000-8000-000000000099')"
+  )) {
+    store <- filled_vault()
+    about <- back_up(store)
+    # One deletion is complete, another one was interrupted.
+    delete_now(store, deletion_items("activity id:41"))
+    local({
+      local_constant("ledger_text", function(...) stop("interrupted"))
+      expect_error(delete_now(store, deletion_items("activity id:42")), "interrupted")
+    })
+    DBI::dbExecute(store$con, "PRAGMA foreign_keys = OFF")
+    run_sql(store, damage)
+    DBI::dbExecute(store$con, "PRAGMA foreign_keys = ON")
+    files <- ledger_files(store$backup$dir)
+    expect_maintenance_error("ledger_incomplete", resume_now(store))
+    expect_equal(ledger_files(store$backup$dir), files)
+    expect_maintenance_error("privacy_pending", restore_plan(store, about$name))
+    # What the guide says: move it away, and name the newest ledger.
+    DBI::dbDisconnect(store$con)
+    for (end in c("", "-wal", "-shm")) {
+      if (file.exists(paste0(store$path, end))) {
+        file.rename(paste0(store$path, end), file.path(store$backup$dir, paste0("away", end)))
+      }
+    }
+    plan <- restore_plan(store, about$name, expected_ledger = max(files))
+    activate_restore(store$config, plan$confirmation)
+    store <- reopened(store)
+    expect_equal(sql(store, "SELECT identity_key FROM raw_records")$identity_key, "id:42")
+    delete_now(store, deletion_items("activity id:42"))
+    expect_equal(count_rows(store, "raw_records"), 0)
+  }
+})
