@@ -2,9 +2,9 @@
 # brings it back. The database has it, and the backup disk has an encrypted copy of every state,
 # called a generation. Each generation is complete, so only the newest one is needed.
 #
-# A file cannot prove that it is the newest. Four things say which one must be there: the
-# database, the description of each backup, the content of the backup, and the names of the files.
-# If all of them were replaced by older ones together, nothing here would notice.
+# A file cannot prove that it is the newest, and anybody with the public keys can encrypt one. So
+# the database, the file of R/maintenance/anchor.R beside it, the descriptions and contents of the
+# backups, and the receipt that the owner keeps say which one must be there.
 
 LEDGER_FORMAT <- "superset-ledger/1"
 LEDGER_NAME <- "^superset-ledger-[0-9]{8}[.]age$"
@@ -42,6 +42,8 @@ add_ledger_generation <- function(con) {
 # Make sure that the newest state is outside, readable for the present keys. A lost or damaged
 # file is replaced by a new generation, because the database has everything.
 renew_ledger <- function(con, dir, backup) {
+  # Never write a list that somebody has changed in the database: it would look like the newest.
+  settle_anchor(con, dir)
   known <- db_query(con, "SELECT coalesce(max(generation), 0) AS n FROM meta_ledger_generations")$n
   if (max(0, ledger_files(dir)) > known) maintenance_abort("ledger_inconsistent")
   publish_ledger(con, dir, backup)
@@ -49,7 +51,11 @@ renew_ledger <- function(con, dir, backup) {
   sound <- head$generation > 0 && ledger_file_intact(dir, head$generation, head$sha256) &&
     identical(head$recipients, recipients_text(backup))
   if (!sound) {
-    ingest_transaction(con, function() add_ledger_generation(con))
+    ingest_transaction(con, function() {
+      add_ledger_generation(con)
+      announce_directives(con)
+    })
+    settle_anchor(con, dir)
     publish_ledger(con, dir, backup)
   }
   ledger_head(con)
@@ -83,6 +89,7 @@ publish_ledger <- function(con, dir, backup) {
                     WHERE generation = ?", sent$sha256, recipients_text(backup), generation
             )
           })
+          announce_ledger(con, generation, sent$sha256)
           NULL
         }
       )
@@ -93,6 +100,7 @@ publish_ledger <- function(con, dir, backup) {
         utc_now(), generation
       )
     })
+    settle_anchor(con, dir)
   }
 }
 

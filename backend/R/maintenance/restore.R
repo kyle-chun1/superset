@@ -5,8 +5,9 @@
 # 3. Find the newest ledger and apply every deletion and redaction in it.
 # 4. Take over what protects the provider: counted requests, pauses, refusals.
 # 5. Check again. Show the owner what would happen.
-# 6. After the confirmation, and only if nothing has changed: exchange the files. A journal makes
-#    an interrupted exchange continue. The replaced database stays beside the new one.
+# 6. After the confirmation: exchange the files, but only if the replaced database is still exactly
+#    what the owner has seen. A journal makes an interrupted exchange continue. The replaced
+#    database stays beside the new one.
 
 RESTORE_PLAN <- "plan.json"
 restore_folder <- function(path) paste0(path, ".restore")
@@ -20,9 +21,10 @@ with_restore_lock <- function(path, fn) {
   fn()
 }
 
-# Steps 1 to 5. `expected_ledger` is needed only if the active database cannot say it.
+# Steps 1 to 5. `receipt` is needed only if the active database cannot say which ledger is the
+# newest.
 prepare_restore <- function(config, backup, source_root, rules, migrations_dir, identity, name,
-                            expected_ledger = NULL) {
+                            receipt = NULL) {
   recipient <- identity_recipient(identity, source_root)
   with_restore_lock(config$db_path, function() {
     if (identical(read_suspension(config$db_path)$reason, "restoring")) {
@@ -41,13 +43,24 @@ prepare_restore <- function(config, backup, source_root, rules, migrations_dir, 
     on.exit(if (!ready) unlink(folder, recursive = TRUE), add = TRUE)
 
     staged <- stage_backup(
-      folder, dir, config, rules, migrations_dir, identity, name, active, expected_ledger
+      folder, dir, config, rules, migrations_dir, identity, name, active, receipt
     )
-    with_staged(staged$file, function(con) take_over_safety_state(con, config, active))
+    place <- read_destination(dir)
+    with_staged(staged$file, function(con) {
+      take_over_safety_state(con, config, active)
+      # The backup can be from before another disk or other keys. open_destination() has compared
+      # the description of the place with the active database, if that can be read.
+      pin_destination(con, place)
+    })
+    unfinished <- read_anchor(config$db_path)$announced
     plan <- list(
       backup = name, backup_created_at = staged$manifest$created_at,
       ledger_generation = staged$ledger, directives = staged$directives,
       rows = staged$rows, active = active$summary, recipient = recipient,
+      # One that began in a database that cannot be read now. It has to be asked for again.
+      unfinished_deletion_lost = !is.null(unfinished) &&
+        !same_directives(unfinished, staged$directives_state),
+      directives_state = staged$directives_state,
       staged_sha256 = file_sha256(staged$file), fingerprint = active$fingerprint
     )
     plan$confirmation <- substr(sha256_text(paste(
@@ -60,11 +73,16 @@ prepare_restore <- function(config, backup, source_root, rules, migrations_dir, 
 }
 
 # What the active database knows, as far as it can be trusted. A damaged one is used for nothing.
-active_state <- function(config) {
-  path <- config$db_path
+# `path` is another one while the files are exchanged.
+active_state <- function(config, path = config$db_path) {
+  content <- function() {
+    files <- paste0(path, c("", "-wal"))
+    # Opening alone can leave an empty second file.
+    paste(vapply(files[file.size(files) %in% c(0, NA) == FALSE], file_sha256, ""), collapse = " ")
+  }
   none <- list(
     readable = FALSE, ledger = NA_integer_, sha256 = NA_character_,
-    fingerprint = if (file.exists(path)) paste("unreadable", file_sha256(path)) else "missing",
+    fingerprint = if (file.exists(path)) paste("unreadable", content()) else "missing",
     summary = list(state = if (file.exists(path)) "unreadable" else "missing")
   )
   if (!file.exists(path)) {
@@ -82,6 +100,10 @@ active_state <- function(config) {
       if (DBI::dbExistsTable(con, "meta_ledger_generations") && nrow(open_deletions(con)) > 0) {
         maintenance_abort("privacy_pending")
       }
+      # A database whose list of deletions was changed, or an older one that somebody has put here,
+      # says nothing that can be relied on.
+      problem <- anchor_problem(con, config$db_path)
+      if (!is.null(problem)) maintenance_abort(problem)
       count <- function(table) {
         if (DBI::dbExistsTable(con, table)) {
           db_query(con, sprintf("SELECT count(*) AS n FROM %s", table))$n
@@ -95,7 +117,7 @@ active_state <- function(config) {
       )
       list(
         readable = TRUE, ledger = head$generation, sha256 = head$sha256, summary = summary,
-        fingerprint = data_state(con)
+        directives = directives_state(con)$directives, fingerprint = restore_fingerprint(con)
       )
     }),
     error = function(e) {
@@ -128,7 +150,34 @@ with_active <- function(config, active, fn) {
   }
 }
 
-# Another text after anything that a restoration or an interrupted check must know about.
+# Another text after any change of what protects the owner and the provider, also of a single value
+# in a row that stays: directives, ledgers, backups, requests, pauses, authorizations, ownership. Of
+# the observations it has the numbers and the newest ones, because the replaced database keeps them.
+SAFETY_TABLES <- c(
+  "app_metadata", "schema_migrations", "meta_deletions", "meta_deletion_suppressions",
+  "meta_redactions", "meta_redacted_revisions", "meta_ledger_generations", "meta_backups",
+  "meta_restore_tests", "meta_stage_authorizations", "sync_coordinator", "sync_requests",
+  "sync_runs"
+)
+restore_fingerprint <- function(con) {
+  there <- intersect(SAFETY_TABLES, DBI::dbListTables(con))
+  sha256_text(paste(c(data_state(con), vapply(there, function(table) {
+    table_sha256(con, table)
+  }, "")), collapse = " "))
+}
+
+# Every value with its type, in an order that does not depend on how the rows were added.
+table_sha256 <- function(con, table) {
+  columns <- DBI::dbQuoteIdentifier(con, DBI::dbListFields(con, table))
+  values <- paste(sprintf("quote(%s)", columns), collapse = " || ',' || ")
+  rows <- DBI::dbGetQuery(con, sprintf(
+    "SELECT %s AS line FROM %s", values, DBI::dbQuoteIdentifier(con, table)
+  ))$line
+  rows <- sort(c(character(), rows), method = "radix")
+  sha256_text(paste(c(table, columns, rows), collapse = "\n"))
+}
+
+# Another text after new data. An interrupted check goes on only if it is the same.
 data_state <- function(con) {
   newest <- function(table, column) {
     if (DBI::dbExistsTable(con, table)) {
@@ -158,7 +207,7 @@ with_staged <- function(file, fn) {
 
 # Steps 1 to 3, also for a restore test.
 stage_backup <- function(folder, dir, config, rules, migrations_dir, identity, name, active,
-                         expected_ledger = NULL) {
+                         receipt = NULL) {
   about <- find_backup(dir, name)
   # The encrypted file, the copy, and the copy that cleaning makes.
   require_space(folder, 3 * about$bytes)
@@ -171,26 +220,36 @@ stage_backup <- function(folder, dir, config, rules, migrations_dir, identity, n
   Sys.chmod(file, "600")
   manifest <- check_manifest(text, file, about, config, migrations_dir)
   if (!active$readable) {
-    if (is.null(expected_ledger)) maintenance_abort("ledger_expected")
-    active$ledger <- expected_ledger
+    if (is.null(receipt)) maintenance_abort("ledger_expected")
+    receipt <- parse_receipt(receipt)
+    active$ledger <- receipt$generation
   }
   ledger <- read_newest_ledger(
     dir, identity, c(active$ledger, manifest$ledger$generation, list_backups(dir)$ledger_generation)
   )
   check_ledger_agrees(ledger, active, manifest)
+  check_ledger_content(ledger, active, receipt, read_anchor(config$db_path))
   result <- with_staged(file, function(con) {
     assert_environment(con, config$environment)
     migrate_database(con, migrations_dir, checkpoint = NULL)
     directives <- apply_ledger(con, rules, ledger)
     check_integrity(con)
+    state <- directives_state(con)
+    if (state$generation != ledger$generation || !same_ledger(state$ledger, ledger) ||
+          !identical(state$directives, directives_sha256(ledger))) {
+      maintenance_abort("ledger_inconsistent")
+    }
     list(
-      directives = directives,
+      directives = directives, directives_state = state,
       rows = as.list(table_row_counts(con)[c(
         "raw_records", "raw_record_revisions", "core_observations", "core_activity_samples"
       )])
     )
   })
-  c(list(file = file, manifest = manifest, ledger = ledger$generation), result)
+  c(list(
+    file = file, manifest = manifest, ledger = ledger$generation, ledger_sha256 = ledger$sha256,
+    backup_sha256 = about$sha256, manifest_sha256 = sha256_text(text)
+  ), result)
 }
 
 check_manifest <- function(text, file, about, config, migrations_dir) {
@@ -241,6 +300,29 @@ check_ledger_agrees <- function(ledger, active, manifest) {
   known <- if (stated > 0) hash_of(stated)
   # An older file can be gone. One that is there must be the one that the backup knew.
   if (stated > 0 && !is.na(known) && !identical(known, manifest$ledger$sha256)) {
+    maintenance_abort("ledger_inconsistent")
+  }
+}
+
+# Encryption with a public key does not say who wrote something. So the content has to be what the
+# database and the file beside it know, or what the owner's receipt says.
+check_ledger_content <- function(ledger, active, receipt, anchor) {
+  content <- directives_sha256(ledger)
+  if (active$readable) {
+    if (!identical(content, active$directives)) maintenance_abort("ledger_inconsistent")
+    return(invisible())
+  }
+  if (!fits_receipt(ledger, receipt)) maintenance_abort("ledger_inconsistent")
+  # Damaged, or lost with the database: then the receipt alone has to do.
+  if (is.null(anchor) || isTRUE(anchor$damaged)) {
+    return(invisible())
+  }
+  states <- Filter(Negate(is.null), list(anchor, anchor$announced))
+  known <- any(vapply(states, same_directives, TRUE, list(
+    generation = ledger$generation, directives = content
+  )))
+  files <- Filter(Negate(is.null), list(anchor$ledger, anchor$sending))
+  if (!known || !any(vapply(files, same_ledger, TRUE, ledger))) {
     maintenance_abort("ledger_inconsistent")
   }
 }
@@ -401,21 +483,34 @@ read_restore_plan <- function(path) {
   plan
 }
 
-activate_restore <- function(config, confirmation) {
+activate_restore <- function(config, backup, source_root, confirmation) {
   path <- config$db_path
   with_restore_lock(path, function() {
     if (identical(read_suspension(path)$reason, "restoring")) maintenance_abort("suspended")
     plan <- read_restore_plan(path)
     require_confirmation(plan, confirmation)
     staged <- file.path(restore_folder(path), ARCHIVE_DATABASE)
-    if (!identical(active_state(config)$fingerprint, plan$fingerprint) ||
+    active <- active_state(config)
+    if (!identical(active$fingerprint, plan$fingerprint) ||
           !is_plain_file(staged) || !identical(file_sha256(staged), plan$staged_sha256)) {
       maintenance_abort("restore_unprepared")
+    }
+    # Still the newest ledger on the backup disk.
+    dir <- with_active(config, active, function(con) {
+      open_destination(con, config, backup, source_root)
+    })
+    newest <- plan$directives_state$ledger
+    if (max(0, ledger_files(dir)) != newest$generation || newest$generation > 0 &&
+          !ledger_file_intact(dir, newest$generation, newest$sha256)) {
+      maintenance_abort("ledger_inconsistent")
     }
     # The journal replaces an earlier suspension in one step. What it was about is being replaced.
     suspend_database(
       path, "access", "restoring", staged_sha256 = plan$staged_sha256,
-      stamp = format(Sys.time(), "%Y%m%dT%H%M%SZ", tz = "UTC")
+      # Different also for two restorations in one second.
+      stamp = paste0(format(Sys.time(), "%Y%m%dT%H%M%SZ", tz = "UTC"), "-",
+                     substr(random_id(), 1, 8)), fingerprint = plan$fingerprint,
+      directives_state = plan$directives_state, earlier = read_suspension(path)
     )
     exchange_databases(config)
   })
@@ -440,12 +535,19 @@ exchange_databases <- function(config) {
     if (!identical(file_sha256(staged), journal$staged_sha256)) {
       maintenance_abort("restore_unprepared")
     }
-    for (suffix in c("", "-wal", "-shm")) {
-      old <- paste0(path, suffix)
-      kept <- paste0(path, ".replaced-", journal$stamp, suffix)
-      if (file.exists(old) && !file.rename(old, kept)) maintenance_abort("tool_failed")
+    kept <- paste0(path, ".replaced-", journal$stamp)
+    move_database(path, kept)
+    # From here on nothing can change it under its name. Was it still what the owner has seen?
+    problem <- exchange_problem(config, kept, journal$fingerprint)
+    if (!is.null(problem)) {
+      move_database(kept, path)
+      if (is.null(journal$earlier)) {
+        lift_suspension(path, "restoring")
+      } else {
+        write_private_json(journal$earlier, suspension_file(path))
+      }
+      maintenance_abort(problem)
     }
-    sync_to_disk(dirname(path))
     if (!file.rename(staged, path)) maintenance_abort("tool_failed")
     sync_to_disk(c(path, dirname(path)))
   }
@@ -453,33 +555,86 @@ exchange_databases <- function(config) {
   with_database(path, suspended_too = TRUE, function(con) {
     check_integrity(con)
     assert_environment(con, config$environment)
+    state <- directives_state(con)
+    if (!same_directives(state, journal$directives_state) ||
+          !same_ledger(state$ledger, journal$directives_state$ledger)) {
+      maintenance_abort("ledger_inconsistent")
+    }
+    write_anchor(path, state)
   })
   unlink(restore_folder(path), recursive = TRUE)
   lift_suspension(path, "restoring")
   list(restored = TRUE)
 }
 
+move_database <- function(from, to) {
+  # Never over something that is there already.
+  if (file.exists(from) && file.exists(to)) maintenance_abort("tool_failed")
+  for (suffix in c("", "-wal", "-shm")) {
+    old <- paste0(from, suffix)
+    if (file.exists(old) && !file.rename(old, paste0(to, suffix))) {
+      maintenance_abort("tool_failed")
+    }
+  }
+  sync_to_disk(dirname(from))
+}
+
+# NULL if it is the same, and nobody has it open who could still write into it.
+exchange_problem <- function(config, path, fingerprint) {
+  tryCatch(
+    {
+      now <- active_state(config, path)
+      if (!identical(now$fingerprint, fingerprint)) {
+        "restore_unprepared"
+      } else if (now$readable && !is_closed(path)) {
+        "busy"
+      }
+    },
+    error = function(e) "restore_unprepared"
+  )
+}
+is_closed <- function(path) {
+  # The usual settings of the driver would read the file already.
+  con <- DBI::dbConnect(RSQLite::SQLite(), path, synchronous = NULL, cache_size = NULL)
+  on.exit(DBI::dbDisconnect(con))
+  # Has to come first: then the first reading needs the file for itself.
+  DBI::dbGetQuery(con, "PRAGMA locking_mode = EXCLUSIVE")
+  tryCatch(
+    {
+      DBI::dbGetQuery(con, "SELECT count(*) FROM sqlite_master")
+      TRUE
+    },
+    error = function(e) FALSE
+  )
+}
+
 # ---- Test -----------------------------------------------------------------------------
 
 # A complete restoration into a private folder that is removed afterwards. It shows that this
-# identity opens this backup and the ledger, and how long it takes.
+# identity opens this backup and the ledger, and how long it takes. What exactly was opened is
+# noted, because a live stage depends on it.
 test_restore <- function(con, config, backup, source_root, rules, migrations_dir, identity, name) {
   began <- proc.time()[["elapsed"]]
   recipient <- identity_recipient(identity, source_root)
   dir <- open_destination(con, config, backup, source_root)
+  problem <- ledger_problem(con, dir)
+  if (!is.null(problem)) maintenance_abort(problem)
   head <- ledger_head(con)
   staged <- with_private_folder(config$db_path, function(folder) {
     stage_backup(
       folder, dir, config, rules, migrations_dir, identity, name,
-      list(readable = TRUE, ledger = head$generation, sha256 = head$sha256)
+      list(readable = TRUE, ledger = head$generation, sha256 = head$sha256,
+           directives = directives_state(con)$directives)
     )
   })
   seconds <- proc.time()[["elapsed"]] - began
   ingest_transaction(con, function() {
     db_execute(
-      con, "INSERT INTO meta_restore_tests (backup_id, recipient, tested_at, seconds)
-            VALUES (?, ?, ?, ?)", staged$manifest$backup_id,
-      if (is.na(recipient)) "unknown" else recipient_id(recipient), utc_now(), seconds
+      con, "INSERT INTO meta_restore_tests (backup_id, recipient, tested_at, seconds, backup_sha256,
+                                            manifest_sha256, ledger_sha256)
+            VALUES (?, ?, ?, ?, ?, ?, ?)", staged$manifest$backup_id,
+      if (is.na(recipient)) "unknown" else recipient_id(recipient), utc_now(), seconds,
+      staged$backup_sha256, staged$manifest_sha256, staged$ledger_sha256
     )
   })
   list(

@@ -21,12 +21,14 @@ test_that("a place for backups is refused unless it is a plain folder of its own
   other$environment <- "production"
   for (confirmed in c(FALSE, TRUE)) {
     local({
-      local_constant("physical_disks", function(path) "disk0")
+      local_constant("volume_facts", function(path) {
+        list(id = c(path), disks = "disk0", encrypted = TRUE)
+      })
       expect_maintenance_error("destination_not_separate", place(real, other, confirmed))
     })
   }
   local({
-    local_constant("physical_disks", function(path) NA_character_)
+    local_constant("volume_facts", function(path) UNKNOWN_VOLUME)
     expect_maintenance_error("destination_unverified", place(real, other))
   })
   expect_length(list.files(real), 0)
@@ -41,8 +43,9 @@ test_that("a place for backups is refused unless it is a plain folder of its own
     list(dir = real, recipients = keys, problem = NULL), repo_root
   ))
   local({
-    local_constant("physical_disks", function(path) path)
-    expect_maintenance_error("destination_unverified", open_destination(
+    local_constant("volume_facts", separate_volumes)
+    # The volume is not the one that was noted.
+    expect_maintenance_error("destination_missing", open_destination(
       store$con, other, list(dir = real, recipients = keys, problem = NULL), repo_root
     ))
   })
@@ -75,9 +78,10 @@ test_that("keys that are missing, equal, damaged or private are refused", {
   }
   expect_length(list_backups(store$backup$dir)$name, 0)
 
-  file <- file.path(local_dir(), "recipients")
+  file <- file.path(normalizePath(local_dir()), "recipients")
   load <- function(lines) {
     writeLines(lines, file)
+    Sys.chmod(file, "600")
     load_backup_config(c(SUPERSET_BACKUP_DIR = "/x", SUPERSET_BACKUP_RECIPIENTS_FILE = file))
   }
   expect_null(load(c("# one", keys[1], "", "# two", keys[2]))$problem)
@@ -101,8 +105,27 @@ test_that("new keys serve new backups, and old backups stay as they are", {
   before <- hashes()
   store$backup$recipients <- unname(identities()$keys[c("two", "other")])
   Sys.sleep(1.1)
-  second <- back_up(store)
-  expect_equal(hashes()[names(before)], before)
+  # Other keys in the settings are of no use before both of their identities have shown that they
+  # open something, and the owner has confirmed it.
+  expect_maintenance_error("recipients_unapproved", back_up(store))
+  rotate <- function(names, code = NULL) {
+    rotate_recipients(store$con, store$config, store$backup, repo_root, store$rules,
+                      migrations_dir, unlist(identities()[names]), code)
+  }
+  for (wrong in list(c("one", "two"), c("two", "two"), "other")) {
+    expect_maintenance_error("identity_differs", rotate(wrong))
+  }
+  plan <- rotate(c("two", "other"))
+  expect_equal(plan$older_backups_need_the_old_identities, 1)
+  expect_maintenance_error("recipients_unapproved", back_up(store))
+  expect_maintenance_error("confirmation_differs", rotate(c("two", "other"), "0000000000000000"))
+  done <- rotate(c("two", "other"), plan$confirmation)
+  expect_equal(done$restore_tests, 2)
+  expect_null(ledger_problem(store$con, store$backup$dir))
+  second <- list(name = done$backup)
+  # Only the description of the place has changed.
+  kept <- setdiff(names(before), DESTINATION_FILE)
+  expect_equal(hashes()[kept], before[kept])
   # The ledger was written again, for the new keys.
   expect_true("superset-ledger-00000002.age" %in% names(hashes()))
   expect_equal(tested_restore(store, second$name, identities()$other)$rows$raw_records, 0)
@@ -110,6 +133,47 @@ test_that("new keys serve new backups, and old backups stay as they are", {
   # An old backup opens with its own key, but its ledger needs one of the new ones. The identity
   # that is in both pairs opens everything.
   expect_equal(tested_restore(store, first$name, identities()$two)$rows$raw_records, 0)
+})
+
+test_that("another disk keeps the keys and the list, and an old backup does not bring old keys", {
+  store <- filled_vault()
+  old <- back_up(store)
+  delete_now(store, deletion_items("activity id:41"))
+  # The first disk broke. An empty folder on a new one takes its place.
+  first <- store$backup$dir
+  store$backup$dir <- normalizePath(local_dir())
+  setup <- function() set_up_destination(store$con, store$config, store$backup, repo_root)
+  keys <- store$backup$recipients
+  store$backup$recipients <- unname(identities()$keys[c("two", "other")])
+  expect_maintenance_error("recipients_unapproved", setup())
+  store$backup$recipients <- keys
+  setup()
+  expect_equal(ledger_problem(store$con, store$backup$dir), "ledger_inconsistent")
+  Sys.sleep(1.1)
+  back_up(store)
+  expect_null(ledger_problem(store$con, store$backup$dir))
+  # Not with a list that somebody has changed.
+  store$backup$dir <- normalizePath(local_dir())
+  DBI::dbBegin(store$con)
+  run_sql(store, "DELETE FROM meta_deletion_suppressions")
+  expect_maintenance_error("ledger_inconsistent", setup())
+  DBI::dbRollback(store$con)
+  expect_length(list.files(store$backup$dir), 0)
+
+  # Other keys, and then a backup from before them.
+  other <- filled_vault()
+  old <- back_up(other)
+  other$backup$recipients <- unname(identities()$keys[c("two", "other")])
+  rotate <- function(code = NULL) {
+    rotate_recipients(other$con, other$config, other$backup, repo_root, other$rules,
+                      migrations_dir, c(identities()$two, identities()$other), code)
+  }
+  Sys.sleep(1.1)
+  rotate(rotate()$confirmation)
+  activate_now(other, restore_plan(other, old$name, identities()$two)$confirmation)
+  other <- reopened(other)
+  Sys.sleep(1.1)
+  expect_true(back_up(other)$bytes > 0)
 })
 
 test_that("a failed encryption or a full disk publishes nothing", {

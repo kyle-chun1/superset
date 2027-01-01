@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { fetchGarminState, type GarminState } from '../api/client'
+import { fetchGarminState, noAnswer, type GarminState, type NoAnswer } from '../api/client'
 
 const descriptions: Record<GarminState, { label: string; detail: string }> = {
   disabled: { label: 'Turned off', detail: 'This is the default.' },
@@ -16,7 +16,7 @@ const descriptions: Record<GarminState, { label: string; detail: string }> = {
 }
 
 export function GarminStatus() {
-  const [state, setState] = useState<GarminState | 'checking' | null>('checking')
+  const [state, setState] = useState<GarminState | 'checking' | NoAnswer>('checking')
 
   useEffect(() => {
     let current = true
@@ -31,8 +31,8 @@ export function GarminStatus() {
   const shown =
     state === 'checking'
       ? { label: 'Checking…', detail: '' }
-      : state === null
-        ? { label: 'Unknown', detail: 'The backend did not answer.' }
+      : state === null || state === 'signed-out'
+        ? { label: 'Unknown', detail: noAnswer(state) }
         : descriptions[state]
 
   return (

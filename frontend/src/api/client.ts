@@ -44,13 +44,21 @@ const GARMIN_STATES: readonly GarminState[] = [
   'live_unverified',
 ]
 
-/** The local setup state, or null when the API gives no valid answer. */
-export async function fetchGarminState(): Promise<GarminState | null> {
+/** Said where an answer is missing. The session ends with the backend that made it. */
+export type NoAnswer = 'signed-out' | null
+export const noAnswer = (reason: NoAnswer) =>
+  reason === 'signed-out'
+    ? 'This browser is not signed in to the running backend. Run: make open'
+    : 'The backend did not answer.'
+
+/** The local setup state, or why there is none: null when the API gives no valid answer. */
+export async function fetchGarminState(): Promise<GarminState | NoAnswer> {
   try {
     const response = await fetch('/api/v1/integrations/garmin/status', {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
+    if (response.status === 401) return 'signed-out'
     const body = (await response.json()) as { status?: unknown } | null
     return GARMIN_STATES.find((state) => response.ok && state === body?.status) ?? null
   } catch {
@@ -58,13 +66,14 @@ export async function fetchGarminState(): Promise<GarminState | null> {
   }
 }
 
-/** What synchronization has done, or null when the API gives no valid answer. */
-export async function fetchSyncStatus(): Promise<SyncStatus | null> {
+/** What synchronization has done, or why it is not known. */
+export async function fetchSyncStatus(): Promise<SyncStatus | NoAnswer> {
   try {
     const response = await fetch('/api/v1/sync/status', {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
+    if (response.status === 401) return 'signed-out'
     const body = (await response.json()) as SyncStatus | null
     // The backend checks the whole answer against the contract in its tests.
     return response.ok && Array.isArray(body?.domains) && Array.isArray(body.budgets) ? body : null

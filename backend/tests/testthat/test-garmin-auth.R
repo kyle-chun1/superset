@@ -160,7 +160,7 @@ test_that("secrets do not appear in errors, printed objects, status or logs", {
   }
 
   # The error handler logs the message of anything that escapes a request.
-  api <- build_api(function() TRUE, function() stop(error))
+  api <- build_api(function() TRUE, function() stop(error), access = OWNER)
   log <- testthat::capture_messages(
     response <- send_request(api, "GET", "/api/v1/integrations/garmin/status")
   )

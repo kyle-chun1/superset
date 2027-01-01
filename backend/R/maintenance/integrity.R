@@ -89,13 +89,10 @@ check_content <- function(con, rules, seconds = 900, dir = NULL,
   }
   for (name in names(CONSISTENCY_QUERIES)) add(name, db_query(con, CONSISTENCY_QUERIES[[name]])$n)
   add("unfulfilled_directives", unfulfilled_directives(con, rules))
-  if (!is.null(dir)) {
-    ledger <- ledger_head(con)
-    lost <- ledger$generation > 0 &&
-      !ledger_file_intact(dir, ledger$generation, ledger$sha256)
-    add("ledger_mismatch", as.integer(lost || max(0, ledger_files(dir)) > ledger$generation))
-    add("damaged_backups", damaged_backups(con, dir))
-  }
+  ledger <- if (is.null(dir)) anchor_problem(con) else ledger_problem(con, dir)
+  # An interrupted step is no damage. It stops everything by itself, and resume or backup ends it.
+  add("ledger_mismatch", as.integer(!is.null(ledger) && ledger != "ledger_pending"))
+  if (!is.null(dir)) add("damaged_backups", damaged_backups(con, dir))
   # Something wrote in between, so this says nothing about all of it.
   if (!identical(data_state(con), state)) {
     return(list(state = "interrupted", findings = findings))
@@ -226,7 +223,7 @@ check_everything <- function(con, rules, dir, seconds = 900) {
     passed <- c(
       "structure_damaged", "references_broken", "limit_exceeded",
       if (count("unfulfilled_directives") + count("unapproved_fields") == 0) "privacy_violated",
-      if (!is.null(dir) && count("ledger_mismatch") == 0) "ledger_inconsistent"
+      if (!is.null(dir) && is.null(ledger_problem(con, dir))) "ledger_inconsistent"
     )
     lift_suspension(path, passed)
   }

@@ -95,7 +95,7 @@ check_stage_request <- function(given, today) {
 # One TRUE or FALSE for each condition. Everything must hold. `use` is list(config, backup, garmin,
 # sync, source_root). Nothing here reads the key or contacts anybody.
 stage_readiness <- function(con, use, request, permitted = LIVE_STAGES_PERMITTED,
-                            clock = sync_clock(), encrypted = disk_is_encrypted) {
+                            clock = sync_clock()) {
   now <- clock$now()
   path <- use$config$db_path
   files <- "original_file" %in% request$operations
@@ -103,7 +103,6 @@ stage_readiness <- function(con, use, request, permitted = LIVE_STAGES_PERMITTED
     open_destination(con, use$config, use$backup, use$source_root),
     maintenance_error = function(e) NULL
   )
-  ledger <- ledger_head(con)
   owner <- db_query(con, "SELECT halted_reason, cooldown_until FROM sync_coordinator")
   integrity <- integrity_status(con, as.POSIXct(now, origin = "1970-01-01"))
   earliest <- use$sync$settings$history_start
@@ -121,13 +120,15 @@ stage_readiness <- function(con, use, request, permitted = LIVE_STAGES_PERMITTED
     garmin_set_up = garmin_status(use$garmin, use$source_root)$status == "live_unverified",
     not_suspended = is.null(read_suspension(path)),
     no_open_deletion = nrow(open_deletions(con)) == 0,
-    ledger_saved = ledger$generation == 0 ||
-      !is.null(dir) && ledger_file_intact(dir, ledger$generation, ledger$sha256),
+    ledger_saved = !is.null(dir) && is.null(ledger_problem(con, dir)),
+    keys_approved = !is.null(dir) && keys_approved(con, use$backup, dir),
     backup_for_stage = !is.null(dir) && has_stage_backup(con, dir, now),
-    both_identities_tested = identities_tested(con, use$backup$recipients, now),
+    # Of this backup, and with everything that belongs to it.
+    both_identities_tested = !is.null(recovery_evidence(con, use)),
     checks_complete = !integrity$full_overdue && !integrity$content_overdue,
     decoder_isolated = !files || isolation_works(file.path(use$source_root, "backend", "decoder")),
-    disk_encrypted = isTRUE(encrypted(dirname(path))),
+    database_disk_encrypted = is_encrypted(use, dirname(path)),
+    backup_disk_encrypted = is_encrypted(use, dir),
     enough_space = free_bytes(dirname(path)) >= STAGE_FREE_BYTES,
     provider_not_halted = is.na(owner$halted_reason),
     no_pause = is.na(owner$cooldown_until) || owner$cooldown_until <= now
@@ -135,49 +136,95 @@ stage_readiness <- function(con, use, request, permitted = LIVE_STAGES_PERMITTED
   vapply(checks, isTRUE, TRUE)
 }
 
+keys_approved <- function(con, backup, dir) {
+  tryCatch(
+    {
+      check_recipients(con, backup, dir)
+      TRUE
+    },
+    maintenance_error = function(e) FALSE, superset_config_error = function(e) FALSE
+  )
+}
+
 # A whole backup for a live stage, not old, and with nothing changed by a synchronization, deletion
 # or redaction since.
 has_stage_backup <- function(con, dir, now) {
-  last <- db_query(con, "
-    SELECT backup_id, created_at, sha256, bytes, ledger_generation FROM meta_backups
-    WHERE kind = 'live_stage' AND removed_at IS NULL 
-    ORDER BY created_at DESC, backup_id DESC LIMIT 1")
-  found <- list_backups(dir)
-  found <- found[found$backup_id %in% last$backup_id, ]
+  last <- stage_backup_row(con)
   changed <- db_query(con, "SELECT max(coalesce(finished_at, started_at)) AS at FROM sync_runs")$at
-  nrow(last) == 1 && nrow(found) == 1 &&
-    backup_intact(dir, list(name = found$name, sha256 = last$sha256, bytes = last$bytes)) &&
-    last$ledger_generation == ledger_head(con)$generation &&
+  nrow(last) == 1 && is_stage_backup_intact(con, dir, last) &&
     seconds_since(last$created_at, now) < STAGE_BACKUP_HOURS * 3600 &&
     (is.na(changed) || changed <= last$created_at)
 }
 
-identities_tested <- function(con, recipients, now) {
-  length(recipients) == 2 && all(vapply(recipients, function(recipient) {
-    at <- db_query(
-      con, "SELECT max(tested_at) AS at FROM meta_restore_tests WHERE recipient = ?",
-      recipient_id(recipient)
-    )$at
-    !is.na(at) && seconds_since(at, now) < RESTORE_TEST_DAYS * 86400
-  }, TRUE))
+# The newest one for a stage, or a certain one.
+stage_backup_row <- function(con, id = NA_character_) {
+  db_query(con, "
+    SELECT * FROM meta_backups
+    WHERE kind = 'live_stage' AND removed_at IS NULL AND (?1 IS NULL OR backup_id = ?1)
+    ORDER BY created_at DESC, backup_id DESC LIMIT 1", id)
+}
+
+# The same file as when it was made, and with the present ledger.
+is_stage_backup_intact <- function(con, dir, row) {
+  found <- list_backups(dir)
+  found <- found[found$backup_id %in% row$backup_id, ]
+  head <- ledger_head(con)
+  nrow(found) == 1 &&
+    backup_intact(dir, list(name = found$name, sha256 = row$sha256, bytes = row$bytes)) &&
+    row$ledger_generation == head$generation && identical(row$ledger_sha256, head$sha256)
+}
+
+# What shows that the state before a stage can be brought back: this backup, opened completely with
+# each of the two approved identities, with this ledger, on these disks. Any change gives another
+# text, and anything that is missing gives NULL. Nobody needs an identity to work it out again.
+# `id` is a certain backup, or else the newest one for a stage.
+recovery_evidence <- function(con, use, id = NA_character_) {
+  tryCatch(
+    {
+      dir <- open_destination(con, use$config, use$backup, use$source_root)
+      check_recipients(con, use$backup, dir)
+      row <- stage_backup_row(con, id)
+      keys <- sort(recipient_id_all(use$backup$recipients), method = "radix")
+      sound <- nrow(row) == 1 && is.null(ledger_problem(con, dir)) &&
+        is_stage_backup_intact(con, dir, row) && !is.na(row$manifest_sha256) &&
+        identical(row$recipients, paste(keys, collapse = ","))
+      tests <- if (sound) vapply(keys, function(key) tested_backup(con, row, key), TRUE)
+      volumes <- lapply(c(dirname(use$config$db_path), dir), volume_of(use))
+      if (sound && all(tests)) {
+        as.character(jsonlite::toJSON(list(
+          backup_id = row$backup_id, backup_sha256 = row$sha256,
+          manifest_sha256 = row$manifest_sha256, ledger_generation = row$ledger_generation,
+          ledger_sha256 = row$ledger_sha256, recipients = recipients_pin(use$backup),
+          directives = directives_state(con)$directives,
+          destination = get_metadata(con, "backup_destination"),
+          volumes = vapply(volumes, `[[`, "", "id"),
+          encrypted = vapply(volumes, function(one) isTRUE(one$encrypted), TRUE)
+        ), auto_unbox = TRUE, digits = NA))
+      }
+    },
+    maintenance_error = function(e) NULL, superset_config_error = function(e) NULL
+  )
+}
+
+# Was exactly this file opened with the identity of this key, and then restored with this ledger?
+tested_backup <- function(con, row, key) {
+  nrow(db_query(
+    con, "SELECT 1 FROM meta_restore_tests
+          WHERE backup_id = ? AND backup_sha256 = ? AND manifest_sha256 = ? AND ledger_sha256 = ?
+            AND recipient = ? LIMIT 1",
+    row$backup_id, row$sha256, row$manifest_sha256, row$ledger_sha256, key
+  )) == 1
+}
+
+# Tests replace what the system says about a disk.
+volume_of <- function(use) if (is.null(use$volume)) volume_facts else use$volume
+is_encrypted <- function(use, folder) {
+  found <- if (!is.null(folder)) volume_of(use)(folder)
+  isTRUE(found$encrypted) && !is.na(found$id)
 }
 
 seconds_since <- function(time, now) {
   now - as.numeric(as.POSIXct(time, "UTC", format = "%Y-%m-%dT%H:%M:%SZ"))
-}
-
-# TRUE, FALSE, or NA if the system does not say.
-disk_is_encrypted <- function(folder) {
-  tryCatch(
-    if (Sys.info()[["sysname"]] == "Darwin") {
-      startsWith(run_tool("fdesetup", "status")$stdout, "FileVault is On")
-    } else {
-      device <- trimws(run_tool("findmnt", c("-no", "SOURCE", "-T", folder))$stdout)
-      any(strsplit(trimws(run_tool("lsblk", c("-nsro", "TYPE", device))$stdout), "\n")[[1]] ==
-            "crypt")
-    },
-    error = function(e) NA
-  )
 }
 
 # ---- Authorization -------------------------------------------------------------------------
@@ -199,20 +246,21 @@ code_fingerprint <- function(source_root = "..") {
 preview_stage <- function(con, use, request, ...) {
   ready <- stage_readiness(con, use, request, ...)
   code <- code_fingerprint(use$source_root)
+  evidence <- recovery_evidence(con, use)
   preview <- list(
-    kind = "stage", request = request, ready = ready, code = code,
+    kind = "stage", request = request, ready = ready, code = code, evidence = evidence,
     counts = list(
       requests = request$max_requests, files = request$max_files, tokens = request$max_tokens
     )
   )
-  with_confirmation(con, preview, list(request, code))
+  with_confirmation(con, preview, list(request, code, evidence))
 }
 
 # Only the owner calls this, through superset_admin.R. An earlier authorization ends.
 authorize_stage <- function(con, use, request, confirmation, clock = sync_clock(), ...) {
   preview <- preview_stage(con, use, request, clock = clock, ...)
   require_confirmation(preview, confirmation)
-  if (!all(preview$ready)) maintenance_abort("stage_not_ready")
+  if (!all(preview$ready) || is.null(preview$evidence)) maintenance_abort("stage_not_ready")
   id <- random_id()
   ingest_transaction(con, function() {
     # The clock could have been changed since the last reading. Read now, a later change is seen.
@@ -222,18 +270,18 @@ authorize_stage <- function(con, use, request, confirmation, clock = sync_clock(
       con, "INSERT INTO meta_stage_authorizations
               (authorization_id, stage, instance, code_sha256, window_start, window_end, operations,
                max_requests, max_files, max_tokens, max_executions, created_at, began_at,
-               expires_at, first_revision_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+               expires_at, first_revision_id, evidence)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id, request$stage, database_instance(con), preview$code, request$window_start,
       request$window_end, as.character(jsonlite::toJSON(request$operations)),
       request$max_requests, request$max_files, request$max_tokens, request$max_executions,
-      utc_text(now), now, now + request$valid_hours * 3600, next_revision(con)
+      utc_text(now), now, now + request$valid_hours * 3600, next_revision(con),
+      preview$evidence
     )
     # The state before the stage has to stay available until the owner has accepted the result.
     db_execute(
-      con, "UPDATE meta_backups SET held_for = ? WHERE backup_id = (
-              SELECT backup_id FROM meta_backups WHERE kind = 'live_stage' AND removed_at IS NULL
-              ORDER BY created_at DESC, backup_id DESC LIMIT 1)", id
+      con, "UPDATE meta_backups SET held_for = ? WHERE backup_id = ?", id,
+      jsonlite::fromJSON(preview$evidence)$backup_id
     )
   })
   id
@@ -296,6 +344,10 @@ claim_stage <- function(sync, con, stage, now) {
   if (!stage_fits(sync$settings, row)) {
     return("stage_differs")
   }
+  # The way back that the owner has tested has to be there still, unchanged.
+  if (is.na(row$evidence) || !identical(row$evidence, sync$evidence)) {
+    return("stage_recovery_differs")
+  }
   if (!stage_in_time(row, now) || row$executions >= row$max_executions) {
     return("stage_ended")
   }
@@ -314,6 +366,17 @@ claim_stage <- function(sync, con, stage, now) {
   row$executions <- row$executions + 1L
   sync$stage <- row
   NULL
+}
+
+# For claim_stage(), and worked out before its transaction, because it reads the whole backup.
+present_evidence <- function(con, use, stage) {
+  row <- db_query(
+    con, "SELECT evidence FROM meta_stage_authorizations WHERE ended_at IS NULL AND stage = ?",
+    stage
+  )
+  if (nrow(row) == 1 && !is.na(row$evidence) && !is.null(use)) {
+    recovery_evidence(con, use, jsonlite::fromJSON(row$evidence)$backup_id)
+  }
 }
 
 stage_fits <- function(settings, row) {
@@ -486,7 +549,22 @@ refused_days <- function(sync, operation) {
 }
 
 # The first stage: one exchange of the key for a token, which is then forgotten. No data is asked
-# for, and the gate would refuse it.
+# for, and the gate would refuse it. It is no synchronization: it has no plan, rules or items, and
+# leaves everything that waits, failed or was interrupted as it is.
+authenticate_stage <- function(path, settings, request, open_client, clock, base, source_root,
+                               use) {
+  if (length(setdiff(names(Filter(Negate(is.null), request)), c("mode", "stage", "retry"))) > 0 ||
+        isTRUE(request$retry)) {
+    return(list(state = "refused", reason = "stage_invalid"))
+  }
+  with_coordinator(path, settings, "incremental", function(sync) {
+    sync$open_client <- open_client
+    sync$operations <- sync$workloads <- character()
+    check_not_cancelled(sync)
+    authenticate_only(sync)
+  }, clock, base, source_root, "G1", use, queue = FALSE)
+}
+
 authenticate_only <- function(sync) {
   tryCatch(
     {

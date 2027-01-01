@@ -188,7 +188,7 @@ load_sync_config <- function(env = Sys.getenv()) {
 # Where encrypted backups go, and the file with the two public keys they are made for. Neither is
 # needed to run the application. There is no setting for a private identity, on purpose. As for
 # Garmin, a mistake becomes a `problem`, and every command that needs a backup refuses.
-load_backup_config <- function(env = Sys.getenv()) {
+load_backup_config <- function(env = Sys.getenv(), source_root = "..") {
   read <- function(key) if (key %in% names(env)) path.expand(trimws(env[[key]])) else ""
   config <- list(dir = NULL, recipients = character(), problem = NULL)
   dir <- read("SUPERSET_BACKUP_DIR")
@@ -201,9 +201,15 @@ load_backup_config <- function(env = Sys.getenv()) {
   }
   if (nzchar(dir)) config$dir <- dir
   if (nzchar(file)) {
-    lines <- tryCatch(
-      trimws(readLines(file, warn = FALSE)), error = function(e) NULL, warning = function(w) NULL
-    )
+    lines <- read_settled_file(file, source_root)
+    if (is.null(lines)) {
+      config$problem <- paste(
+        "SUPERSET_BACKUP_RECIPIENTS_FILE must be a file that only you can read and change",
+        "(chmod 600), outside of this repository, with a direct path through folders that nobody",
+        "else can change"
+      )
+      return(config)
+    }
     keys <- lines[nzchar(lines) & !startsWith(lines, "#")]
     if (any(grepl("SECRET", lines, ignore.case = TRUE))) {
       config$problem <- paste(
@@ -221,4 +227,23 @@ load_backup_config <- function(env = Sys.getenv()) {
     }
   }
   config
+}
+
+# The lines of a small file that only the owner can use, or NULL. The file must be the same one
+# before and after it was read.
+read_settled_file <- function(file, source_root, max_bytes = 65536) {
+  sound <- function() {
+    is.null(private_file_problem(file, source_root, max_bytes)) && is_safe_path(file)
+  }
+  look <- function() list(file_identity(file), file.info(file)[c("size", "mtime", "ctime")])
+  tryCatch(
+    {
+      if (!sound()) stop("unsafe")
+      before <- look()
+      lines <- trimws(readLines(file, warn = FALSE))
+      if (!sound() || !identical(look(), before)) stop("changed")
+      lines
+    },
+    error = function(e) NULL, warning = function(w) NULL
+  )
 }

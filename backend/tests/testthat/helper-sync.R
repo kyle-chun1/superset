@@ -234,7 +234,7 @@ local_sync <- function(env = parent.frame(), settings = list(history_start = "20
       s$path, definitions_dir, sync_settings(s$settings), list(mode = mode, ...), s$open_client,
       time$clock, decode = function(...) s$provider$noticing(s$decode(...)),
       check_decoder = function() s$decoder_available, base = s$base,
-      source_root = file.path(backend_root, "..")
+      source_root = file.path(backend_root, ".."), use = s$use
     )
     unexpected(s$provider$problem)
     result
@@ -256,7 +256,7 @@ local_sync <- function(env = parent.frame(), settings = list(history_start = "20
         problem <<- e # nolint: assignment_linter.
         stop(e)
       })
-    }, time$clock, s$base, file.path(backend_root, ".."))
+    }, time$clock, s$base, file.path(backend_root, ".."), use = s$use)
     unexpected(problem)
     result
   }

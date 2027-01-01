@@ -17,10 +17,10 @@ for (point in list(
     expect_equal(status, -9)
     expect_equal(data_state(store$con), state)
     expect_maintenance_error(
-      "restore_unprepared", activate_restore(store$config, "000000000000")
+      "restore_unprepared", activate_now(store, "000000000000")
     )
     plan <- restore_plan(store, old$name)
-    activate_restore(store$config, plan$confirmation)
+    activate_now(store, plan$confirmation)
     store <- reopened(store)
     expect_equal(sql(store, "SELECT identity_key FROM raw_records")$identity_key, "id:42")
     expect_false(file.exists(restore_folder(store$path)))
@@ -41,7 +41,7 @@ for (point in list(
     DBI::dbDisconnect(store$con)
     status <- killed_in(store, function(store, code) {
       DBI::dbDisconnect(store$con)
-      activate_restore(store$config, code)
+      activate_now(store, code)
     }, point[[2]], point[[3]], point[[4]], plan$confirmation)
     expect_equal(status, -9)
     # Nobody sees half of it, and nobody puts an empty database there.
@@ -65,12 +65,13 @@ for (point in list(
     s <- local_stage()
     make_ready(s)
     authorize(s, "G2", max_requests = 9, max_files = 0)
-    process <- callr::r_bg(function(path, base, name, when) {
+    process <- callr::r_bg(function(path, base, name, when, use) {
       for (file in list.files(".", "^helper")) source(file)
       main <- function() {
         s <- local_sync(
           settings = list(history_start = "2030-01-01"), store = open_store(path), base = base
         )
+        s$use <- utils::modifyList(use, list(volume = encrypted_volume))
         calls <- 0
         around <- function(original) {
           force(original)
@@ -90,7 +91,8 @@ for (point in list(
         run_stage(s, "G2")
       }
       main()
-    }, list(s$path, s$base, point[[2]], point[[3]]),
+    }, list(s$path, s$base, point[[2]], point[[3]],
+            s$use[c("config", "backup", "source_root")]),
     wd = file.path(backend_root, "tests", "testthat"),
     env = c(callr::rcmd_safe_env(), SUPERSET_ENV = "test", TESTTHAT = "true"))
     process$wait(60000)

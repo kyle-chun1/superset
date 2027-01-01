@@ -13,7 +13,7 @@ expect_matches_schema <- function(object, name) {
 }
 
 real_api <- function(config) {
-  build_api(function() database_is_healthy(config, migrations_dir))
+  build_api(function() database_is_healthy(config, migrations_dir), access = OWNER)
 }
 
 test_that("health is ok when the database is ready", {
@@ -59,7 +59,7 @@ test_that("health reports every kind of real database failure as 503", {
 })
 
 test_that("errors share one shape and never leak details", {
-  api <- build_api(function() stop("secret at /private/path"))
+  api <- build_api(function() stop("secret at /private/path"), access = OWNER)
   expect_message(
     failed <- send_request(api, "GET", "/api/v1/health"), "unhandled_error"
   )
@@ -86,10 +86,10 @@ test_that("the contract documents exactly the implemented routes", {
   routes <- build_api(function() TRUE)$routes
   expect_setequal(
     names(contract$paths),
-    c("/api/v1/health", "/api/v1/integrations/garmin/status", "/api/v1/sync/status")
+    API_ROUTES
   )
   expect_equal(names(routes), "api")
-  expect_setequal(names(routes$api$v1), c("health", "integrations", "sync"))
+  expect_setequal(names(routes$api$v1), c("health", "integrations", "session", "sync"))
   expect_equal(names(routes$api$v1$sync), "status")
   expect_equal(names(routes$api$v1$integrations), "garmin")
   expect_equal(names(routes$api$v1$integrations$garmin), "status")
@@ -108,7 +108,9 @@ test_that("Garmin status matches the contract in every state and reveals nothing
   states <- contract$components$schemas$GarminStatus$properties$status$enum
   expect_setequal(names(cases), states)
   for (i in seq_along(cases)) {
-    api <- build_api(function() TRUE, function() garmin_status(cases[[i]], dirname(backend_root)))
+    api <- build_api(function() TRUE, function() {
+      garmin_status(cases[[i]], dirname(backend_root))
+    }, access = OWNER)
     response <- send_request(api, "GET", "/api/v1/integrations/garmin/status")
     expect_equal(response$status, 200)
     expect_equal(response$json, list(status = names(cases)[i], live_verified = FALSE))

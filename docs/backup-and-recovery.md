@@ -17,9 +17,12 @@ What is overdue is shown by `status`, and in the log at every start of the API.
 
 ## Set up, once
 
-1. **Full-disk encryption** must be on for the disk with the database (FileVault on macOS). The database itself is not encrypted.
+1. **Encryption of both volumes**, the one with the database and the one with the backups. The database itself is not encrypted. FileVault
+   covers only the internal disk of a Mac. An external one has to be formatted as APFS (Encrypted). A stage is refused if the system
+   does not say that both are encrypted.
 2. **A separate physical disk.** Another partition or folder of the same disk is refused. If the system cannot tell, the owner has to
-   confirm it with `--separate-disk-confirmed`.
+   confirm it with `--separate-disk-confirmed`. Use a folder that only you can change, and whose folders above only you or the system can:
+   the top folder of an external disk is often open to everybody.
 3. **Two identities**, each made in a folder outside of this repository. Each of them alone opens every backup.
 
    ```bash
@@ -31,6 +34,7 @@ What is overdue is shown by `status`, and in the log at every start of the API.
    If both are lost, every backup is lost.
 4. **The public keys** go into one text file, one in a line, as printed by `age-keygen -y FILE`. They are no secret. Both must be of the
    same kind. Newer versions of age can make long keys that start with `age1pq1`. Those need age 1.3 or newer for every restoration.
+   Nobody else may read or change the file (`chmod 600`), and its path must have no links.
 5. **Settings** in `.env`: `SUPERSET_BACKUP_DIR` and `SUPERSET_BACKUP_RECIPIENTS_FILE`, both absolute paths.
 6. `set-up-backups`, `backup`, and then one `test-restore` with **each** identity.
 
@@ -65,14 +69,25 @@ has to be encrypted. What remains on purpose is the key of the deleted item, for
 
 Every deletion is written to an encrypted file on the backup disk **before** anything is deleted. Each of these files is complete and has
 a number. **Never remove or copy them by hand.** A restoration refuses to continue if the newest one is missing, damaged or does not
-fit to the database. If somebody replaced the database, all backups and all ledgers by older ones together, nothing would notice.
+fit to the database.
 
-If the database is lost, empty or damaged, nobody can say which ledger is the newest. Then `prepare-restore` needs `--ledger NUMBER`. **Write
-down the number that `status` shows after each deletion.** It is 0 as long as the only backup is the one from before the first upgrade.
+A small file beside the database, with the ending `.directives`, says what the list of deletions must be. If the three do not agree,
+nothing is read from Garmin and no backup is made. So the backup disk has to be connected for every synchronization with Garmin.
+
+If the database is lost, empty or damaged, nobody can say which ledger is the newest. Then `prepare-restore` needs `--ledger RECEIPT`.
+**Keep the `ledger_receipt` that each backup and each deletion shows, together with your identities.** It looks like
+`3-0123456789abcdef`, and is `0` as long as the only backup is the one from before the first upgrade. If everything here were replaced by
+older copies together, only this receipt would show it.
+
+| Code | What to do |
+|---|---|
+| `ledger_pending` | A change was interrupted. Run `resume` |
+| `ledger_unproven` | The small file is missing or damaged. Run `verify-ledger --identity FILE`. It opens the newest ledger and makes the file again, if both say the same |
+| `ledger_inconsistent` | The list was changed, or the database or the ledger is an old one. Do not repair it by hand. Move the database away and restore, as below |
 
 **A damaged list of deletions.** If rows of the list itself are broken, no new ledger is written, and `resume` and `backup` refuse. Nothing
 deleted comes back, but an unfinished deletion cannot be ended either. Keep the damaged database, move it away, and use `prepare-restore`
-with the number of the newest ledger on the disk. Then repeat the deletion that was not finished, because that ledger does not know it. The
+with the receipt of the newest ledger. Then repeat the deletion that was not finished, because that ledger does not know it. The
 same way helps if a whole copy was put in place by hand and holds an unfinished deletion.
 
 Afterwards contact with Garmin stays stopped, as after any lost database. And the file that you moved away still holds what was deleted,
@@ -83,7 +98,8 @@ unencrypted: when everything is right, remove it yourself, together with the fil
 1. `list-backups`, then `prepare-restore --backup NAME --identity FILE`. The active database is not touched. The copy is checked, upgraded,
    and every deletion and redaction is applied. An unfinished deletion must be ended with `resume` first. A later deletion removes the
    prepared copy. If a field was removed since, a backup with a damaged record is refused, because the field could hide in it.
-2. Read the preview, then `activate-restore --confirm CODE`. The old database stays beside the new one, unencrypted.
+2. Read the preview, then `activate-restore --confirm CODE`. It needs the backup disk, and the application must not run. If anything that
+   protects you has changed since the preview, it stops, and step 1 is needed again. The old database stays beside the new one, unencrypted.
 3. After an interruption: `continue-restore`.
 4. When everything is right: `remove-leftovers`.
 
@@ -111,8 +127,9 @@ with a restoration.
 
 ## Changing a key
 
-Put the new public key into the file, then run `backup` and `test-restore` with both identities. New backups use the new keys.
-Old backups stay as they are, so **keep the old identity until the last backup made with it has expired.** If an identity may be known to
+Put the new public key into the file, then run `rotate-keys --identity FILE --second-identity FILE` with both identities that are valid from
+now on. It shows that both open something, and then a preview. With `--confirm CODE` it approves the keys, makes a new ledger and a new
+backup, and tests its restoration with both. Until then every command refuses keys that were not approved. Old backups stay as they are, so **keep the old identity until the last backup made with it has expired.** If an identity may be known to
 somebody else, replace it at once. Backups they already have stay readable for them.
 
 ## Older unencrypted copies

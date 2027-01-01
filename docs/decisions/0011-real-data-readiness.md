@@ -1,5 +1,7 @@
 # 11. Readiness for real data
 
+**Changed by [decision 12](0012-security-hardening.md):** the list of deletions, tests of restorations, keys, and the encryption of disks.
+
 **Status:** The 40 decisions behind this are the owner's ([specification](../milestones/m2.6-specification.md), December 2026). How they
 are built is described here. Not merged yet.
 

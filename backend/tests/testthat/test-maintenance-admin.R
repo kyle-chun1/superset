@@ -5,7 +5,7 @@ local_admin <- function(env = parent.frame()) {
   s$admin <- function(..., permitted = character()) {
     result <- run_admin_command(
       c(...), function() s$use, migrations_dir, definitions_dir, permitted,
-      clock = s$time$clock, encrypted = s$encrypted
+      clock = s$time$clock
     )
     s$printed <- c(s$printed, result$output, result$error)
     if (!is.null(result$output)) {
@@ -89,6 +89,9 @@ test_that("the owner goes through the whole life of a database, and no output ha
   plan <- s$admin("prepare-restore", "--backup", now$name, "--identity", identities()$two)$value
   expect_equal(s$admin("status")$value$restoration, "prepared_or_interrupted")
   expect_equal(s$admin("activate-restore", "--confirm", "000000000000")$status, 1L)
+  # Nobody else may have it open.
+  expect_match(s$admin("activate-restore", "--confirm", plan$confirmation)$error, "running")
+  DBI::dbDisconnect(s$con)
   expect_true(s$admin("activate-restore", "--confirm", plan$confirmation)$value$restored)
   after <- s$admin("status")$value
   expect_equal(after$restoration, "none")
@@ -246,7 +249,7 @@ test_that("a database of the version before can be prepared for its upgrade with
                          VALUES (1, 'activity_list', 'activity', 'id:41')")
   })
   config$environment <- "development"
-  local_constant("physical_disks", function(path) path)
+  local_constant("volume_facts", separate_volumes)
   backup <- list(dir = normalizePath(local_dir()), recipients = store$backup$recipients,
                  problem = NULL)
   upgrade <- function() initialize_database(config, migrations_dir, backup, repo_root)
@@ -261,7 +264,7 @@ test_that("a database of the version before can be prepared for its upgrade with
   release <- take_process_lock(paste0(config$db_path, ".sync-lock"))
   expect_maintenance_error("busy", upgrade())
   release()
-  expect_equal(upgrade(), "0006_real_data_readiness")
+  expect_equal(upgrade(), c("0006_real_data_readiness", "0007_recovery_evidence"))
   made <- list_backups(backup$dir)
   expect_equal(made$kind, "migration")
 
@@ -272,7 +275,8 @@ test_that("a database of the version before can be prepared for its upgrade with
   expect_equal(restore()$status, 0L)
   lost <- paste0(config$db_path, ".lost")
   file.rename(config$db_path, lost)
-  expect_match(restore("--ledger", "1")$error, MAINTENANCE_ERRORS$ledger_missing, fixed = TRUE)
+  expect_match(restore("--ledger", "1-0123456789abcdef")$error, MAINTENANCE_ERRORS$ledger_missing,
+               fixed = TRUE)
   expect_equal(restore("--ledger", "0")$status, 0L)
   # A backup that does not say what it knew leaves that open.
   description <- file.path(backup$dir, "superset-backup-20300101T000000Z-00000000.age")
@@ -290,8 +294,8 @@ test_that("a database of the version before can be prepared for its upgrade with
   newer <- file.path(local_dir(), "migrations")
   dir.create(newer)
   file.copy(list.files(migrations_dir, full.names = TRUE), newer)
-  writeLines("CREATE TABLE invented (a INTEGER) STRICT;", file.path(newer, "0007_invented.sql"))
-  expect_equal(initialize_database(config, newer, backup, repo_root), "0007_invented")
+  writeLines("CREATE TABLE invented (a INTEGER) STRICT;", file.path(newer, "0008_invented.sql"))
+  expect_equal(initialize_database(config, newer, backup, repo_root), "0008_invented")
   expect_equal(ledger_files(backup$dir), 2)
 })
 

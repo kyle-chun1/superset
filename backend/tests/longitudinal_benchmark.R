@@ -409,7 +409,7 @@ work <- function(folder, samples) {
   # only the newest backup is needed.
   result$restoration_s <- seconds({
     plan <- restore_plan(store, about$name)
-    activate_restore(config, plan$confirmation)
+    activate_restore(config, store$backup, repo_root, plan$confirmation)
   })
   store$con <- open_database(config$db_path)
   stopifnot(count_rows(store, "core_activity_samples") == result$samples)

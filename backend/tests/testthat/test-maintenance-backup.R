@@ -50,7 +50,7 @@ test_that("a deletion is complete and stays so after an old backup is restored",
     store$config, store$backup, repo_root, store$rules, migrations_dir, identities()$two, old$name
   )
   expect_equal(plan$directives, 1)
-  activate_restore(store$config, plan$confirmation)
+  activate_now(store, plan$confirmation)
   store <- reopened(store)
   expect_equal(sql(store, "SELECT identity_key FROM raw_records")$identity_key, "id:42")
   expect_equal(count_rows(store, "meta_deletion_suppressions"), 1)

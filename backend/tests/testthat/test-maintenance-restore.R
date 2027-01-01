@@ -39,18 +39,20 @@ test_that("the active database is untouched until the confirmation, and kept aft
   plan <- restore_plan(store, about$name)
   expect_equal(data_state(store$con), state)
   expect_equal(plan$rows$raw_records, 2)
-  expect_maintenance_error("confirmation_differs", activate_restore(store$config, "000000000000"))
+  expect_maintenance_error("confirmation_differs", activate_now(store, "000000000000"))
+  store <- reopened(store)
   expect_equal(count_rows(store, "raw_records"), 3)
   # Something has changed since the preview.
   ingest(store, "activity_list", json_list(list_activity("44")), 2)
-  expect_maintenance_error("restore_unprepared", activate_restore(store$config, plan$confirmation))
+  expect_maintenance_error("restore_unprepared", activate_now(store, plan$confirmation))
+  store <- reopened(store)
   expect_equal(count_rows(store, "raw_records"), 4)
   plan <- restore_plan(store, about$name)
   # The prepared file itself was changed.
   cat("x", file = file.path(restore_folder(store$path), ARCHIVE_DATABASE), append = TRUE)
-  expect_maintenance_error("restore_unprepared", activate_restore(store$config, plan$confirmation))
+  expect_maintenance_error("restore_unprepared", activate_now(store, plan$confirmation))
   plan <- restore_plan(store, about$name)
-  activate_restore(store$config, plan$confirmation)
+  activate_now(store, plan$confirmation)
   old <- leftover_copies(store$path)
   expect_gt(length(old), 0)
   new <- reopened(store)
@@ -203,12 +205,16 @@ test_that("without a readable database the owner has to name the ledger, and Gar
   writeBin(as.raw(rep(1, 5000)), store$path)
   unlink(paste0(store$path, c("-wal", "-shm")))
   expect_maintenance_error("ledger_expected", restore_plan(store, about$name))
-  expect_maintenance_error("ledger_missing", restore_plan(store, about$name, expected_ledger = 3L))
+  expect_maintenance_error("ledger_missing", restore_plan(
+    store, about$name, receipt = receipt_of(store, 3)
+  ))
   # A number that is too small must not hide the newer file.
-  expect_maintenance_error("ledger_missing", restore_plan(store, about$name, expected_ledger = 1L))
-  plan <- restore_plan(store, about$name, expected_ledger = 2L)
+  expect_maintenance_error("ledger_missing", restore_plan(
+    store, about$name, receipt = receipt_of(store, 1)
+  ))
+  plan <- restore_plan(store, about$name, receipt = receipt_of(store, 2))
   expect_equal(plan$active$state, "unreadable")
-  activate_restore(store$config, plan$confirmation)
+  activate_now(store, plan$confirmation)
   store <- reopened(store)
   expect_equal(sql(store, "SELECT identity_key FROM raw_records")$identity_key, "id:42")
   expect_equal(sql(store, "SELECT halted_reason AS r FROM sync_coordinator")$r,
@@ -218,7 +224,6 @@ test_that("without a readable database the owner has to name the ledger, and Gar
 test_that("requests, pauses, refusals and stages survive a restoration", {
   s <- local_stage()
   make_ready(s)
-  about <- back_up(s, kind = "live_stage")
   authorize(s, "G1")
   old <- back_up(s)
   s$run("incremental", domains = "daily")
@@ -231,7 +236,7 @@ test_that("requests, pauses, refusals and stages survive a restoration", {
   # The synthetic clock also counts for what a restoration keeps.
   local_constant("Sys.time", function() as.POSIXct(s$time$wall, origin = "1970-01-01"))
   plan <- restore_plan(s, old$name)
-  activate_restore(s$config, plan$confirmation)
+  activate_now(s, plan$confirmation)
   rm("Sys.time", envir = globalenv())
   new <- reopened(s)
   after <- sql(new, "SELECT * FROM sync_coordinator")
@@ -258,10 +263,12 @@ test_that("a restoration that was interrupted keeps everything else out", {
   file.rename(paste0(store$path, ".lost"), store$path)
   store <- reopened(store)
   suspend_database(store$path, "access", "restoring", staged_sha256 = plan$staged_sha256,
-                   stamp = "20300101T000000Z")
+                   stamp = "20300101T000000Z", fingerprint = plan$fingerprint,
+                   directives_state = plan$directives_state)
   expect_error(open_database(store$path), class = "superset_database_error")
   expect_maintenance_error("suspended", restore_plan(store, about$name))
   expect_maintenance_error("suspended", with_maintenance(store$path, function(con) NULL))
+  DBI::dbDisconnect(store$con)
   continue_restore(store$config)
   expect_null(read_suspension(store$path))
   expect_maintenance_error("restore_unprepared", continue_restore(store$config))
@@ -280,13 +287,13 @@ test_that("an unfinished deletion stops a restoration, whatever number the owner
   expect_equal(nrow(open_deletions(store$con)), 1)
   for (number in list(NULL, 1)) {
     expect_maintenance_error(
-      "privacy_pending", restore_plan(store, old$name, expected_ledger = number)
+      "privacy_pending", restore_plan(store, old$name, receipt = receipt_of(store, number))
     )
   }
   expect_false(dir.exists(restore_folder(store$path)))
   resume_now(store)
   plan <- restore_plan(store, old$name)
-  activate_restore(store$config, plan$confirmation)
+  activate_now(store, plan$confirmation)
   store <- reopened(store)
   expect_equal(sql(store, "SELECT identity_key FROM raw_records")$identity_key, "id:42")
 })
@@ -295,7 +302,7 @@ test_that("a readable database of another environment is not taken for a damaged
   store <- filled_vault()
   old <- back_up(store)
   run_sql(store, "UPDATE app_metadata SET value = 'production' WHERE key = 'environment'")
-  error <- expect_error(restore_plan(store, old$name, expected_ledger = 1),
+  error <- expect_error(restore_plan(store, old$name, receipt = receipt_of(store, 1)),
                         class = "superset_database_error")
   expect_match(conditionMessage(error), "production")
 })
@@ -307,10 +314,10 @@ test_that("a suspension never ends before the exchange has a journal", {
   suspend_database(store$path, "access", "structure_damaged")
   local({
     local_constant("write_private_json", function(...) stop("interrupted"))
-    expect_error(activate_restore(store$config, plan$confirmation), "interrupted")
+    expect_error(activate_now(store, plan$confirmation), "interrupted")
   })
   expect_equal(read_suspension(store$path)$reason, "structure_damaged")
-  activate_restore(store$config, plan$confirmation)
+  activate_now(store, plan$confirmation)
   expect_null(read_suspension(store$path))
 })
 
@@ -362,9 +369,9 @@ test_that("any damage of the active database leaves the way to a backup open", {
     )
     expect_equal(read_suspension(store$path)$scope, "access")
     expect_maintenance_error("ledger_expected", restore_plan(store, about$name))
-    plan <- restore_plan(store, about$name, expected_ledger = 1L)
+    plan <- restore_plan(store, about$name, receipt = receipt_of(store, 1))
     expect_equal(plan$active$state, "unreadable")
-    activate_restore(store$config, plan$confirmation)
+    activate_now(store, plan$confirmation)
     expect_null(read_suspension(store$path))
     expect_equal(with_database(store$path, function(con) {
       DBI::dbGetQuery(con, "SELECT count(*) AS n FROM raw_records")$n
@@ -384,7 +391,7 @@ test_that("a whole copy that lacks only the mode does not hide an unfinished del
   DBI::dbDisconnect(store$con)
   replace_file(store, readBin(copy, "raw", file.size(copy)))
   expect_maintenance_error(
-    "privacy_pending", restore_plan(store, about$name, expected_ledger = 1L)
+    "privacy_pending", restore_plan(store, about$name, receipt = receipt_of(store, 1))
   )
 })
 
@@ -404,7 +411,7 @@ test_that("a broken reference makes nothing forgotten", {
   expect_false(check_structure(store$con, "full"))
   expect_equal(read_suspension(store$path)$reason, "references_broken")
   expect_maintenance_error(
-    "privacy_pending", restore_plan(store, about$name, expected_ledger = 1L)
+    "privacy_pending", restore_plan(store, about$name, receipt = receipt_of(store, 1))
   )
   # The owner can end the deletion first, and then restore.
   result <- run_admin_command("resume", function() {
@@ -413,7 +420,7 @@ test_that("a broken reference makes nothing forgotten", {
   expect_equal(result$status, 0L)
   plan <- restore_plan(store, about$name)
   expect_equal(plan$active$state, "readable")
-  activate_restore(store$config, plan$confirmation)
+  activate_now(store, plan$confirmation)
   store <- reopened(store)
   expect_equal(sql(store, "SELECT identity_key FROM raw_records")$identity_key, "id:42")
   owner <- sql(store, "SELECT cooldown_until, halted_reason FROM sync_coordinator")
@@ -463,7 +470,7 @@ test_that("a damaged list of deletions is never written to the backup disk", {
     run_sql(store, damage)
     DBI::dbExecute(store$con, "PRAGMA foreign_keys = ON")
     files <- ledger_files(store$backup$dir)
-    expect_maintenance_error("ledger_incomplete", resume_now(store))
+    expect_maintenance_error("ledger_inconsistent", resume_now(store))
     expect_equal(ledger_files(store$backup$dir), files)
     expect_maintenance_error("privacy_pending", restore_plan(store, about$name))
     # What the guide says: move it away, and name the newest ledger.
@@ -473,8 +480,8 @@ test_that("a damaged list of deletions is never written to the backup disk", {
         file.rename(paste0(store$path, end), file.path(store$backup$dir, paste0("away", end)))
       }
     }
-    plan <- restore_plan(store, about$name, expected_ledger = max(files))
-    activate_restore(store$config, plan$confirmation)
+    plan <- restore_plan(store, about$name, receipt = receipt_of(store, max(files)))
+    activate_now(store, plan$confirmation)
     store <- reopened(store)
     expect_equal(sql(store, "SELECT identity_key FROM raw_records")$identity_key, "id:42")
     delete_now(store, deletion_items("activity id:42"))

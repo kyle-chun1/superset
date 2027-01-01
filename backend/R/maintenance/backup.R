@@ -16,7 +16,7 @@ create_backup <- function(con, config, backup, source_root, kind = "routine",
                           held_for = NA_character_) {
   began <- proc.time()[["elapsed"]]
   dir <- open_destination(con, config, backup, source_root)
-  check_recipients(backup)
+  check_recipients(con, backup, dir)
   # First of all, because what an interrupted command left behind would be in the way.
   clean_partial_files(dir)
   with_ledger <- DBI::dbExistsTable(con, "meta_ledger_generations")
@@ -40,14 +40,6 @@ create_backup <- function(con, config, backup, source_root, kind = "routine",
   about$seconds <- proc.time()[["elapsed"]] - began
   if (with_ledger) record_backup(con, about, held_for)
   about
-}
-
-check_recipients <- function(backup) {
-  if (!is.null(backup$problem)) config_error(backup$problem)
-  keys <- backup$recipients
-  if (length(keys) != 2 || keys[1] == keys[2] || !all(vapply(keys, recipient_usable, TRUE))) {
-    maintenance_abort("recipients_invalid")
-  }
 }
 
 # Check the copy completely and describe it. The description is encrypted with the copy.
@@ -101,7 +93,9 @@ publish_backup <- function(dir, manifest, snapshot, recipients) {
       write_private_json(about, file.path(dir, paste0(name, ".json")))
     }
   )
-  c(sent$about, list(name = name))
+  c(sent$about, list(
+    name = name, manifest_sha256 = sha256_text(text), ledger_sha256 = manifest$ledger$sha256
+  ))
 }
 
 recipient_id_all <- function(recipients) vapply(recipients, recipient_id, "", USE.NAMES = FALSE)
@@ -114,9 +108,11 @@ publish_encrypted <- function(dir, name, recipients, content, write, before) {
   on.exit(unlink(partial))
   if (file.exists(final)) maintenance_abort("destination_used")
   encrypt_stream(recipients, partial, write)
+  confirm_destination(dir)
   if (file.size(partial) != age_bytes(partial, content)) maintenance_abort("verification_failed")
   sync_to_disk(partial)
   sent <- list(bytes = file.size(partial), sha256 = file_sha256(partial))
+  confirm_destination(dir)
   sent$about <- before(sent)
   if (!file.rename(partial, final)) maintenance_abort("verification_failed")
   sync_to_disk(c(final, dir))
@@ -125,6 +121,7 @@ publish_encrypted <- function(dir, name, recipients, content, write, before) {
     unlink(final)
     maintenance_abort("verification_failed")
   }
+  confirm_destination(dir)
   if (!is.null(sent$about)) sent$about <- jsonlite::fromJSON(sent$about)
   sent
 }
@@ -147,6 +144,14 @@ record_backup <- function(con, about, held_for = NA_character_) {
       about$backup_id, about$kind, about$created_at, about$sha256, about$bytes,
       about$ledger_generation, about$seconds, held_for
     )
+    # A backup before an upgrade can be older than these columns.
+    if ("manifest_sha256" %in% DBI::dbListFields(con, "meta_backups")) {
+      db_execute(
+        con, "UPDATE meta_backups SET manifest_sha256 = ?, ledger_sha256 = ?, recipients = ?
+              WHERE backup_id = ?", about$manifest_sha256, about$ledger_sha256,
+        paste(sort(about$recipients, method = "radix"), collapse = ","), about$backup_id
+      )
+    }
     db_execute(con, "DELETE FROM app_metadata WHERE key = 'backup_failure'")
   })
 }

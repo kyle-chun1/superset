@@ -8,6 +8,8 @@ import { defineConfig } from '@playwright/test'
 // on through the environment.
 process.env.SUPERSET_E2E_DIR ??= realpathSync(mkdtempSync(join(tmpdir(), 'superset-e2e-')))
 
+const storageState = join(process.env.SUPERSET_E2E_DIR, 'session.json')
+
 // Different ports from development, so both can run at once.
 const BACKEND_PORT = '8765'
 const FRONTEND_PORT = '5765'
@@ -31,22 +33,39 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL, browserName: 'chromium', trace: 'retain-on-failure' },
   projects: [
-    { name: 'desktop', testMatch: 'app.spec.ts', use: { viewport: { width: 1440, height: 900 } } },
-    { name: 'tablet', testMatch: 'app.spec.ts', use: { viewport: { width: 768, height: 1024 } } },
-    {
-      name: 'mobile',
+    // As the owner does it, with the page that the backend has written.
+    { name: 'sign-in', testMatch: 'sign-in.ts' },
+    ...[
+      { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
+      { name: 'tablet', use: { viewport: { width: 768, height: 1024 } } },
+      {
+        name: 'mobile',
+        use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+      },
+    ].map(({ name, use }) => ({
+      name,
       testMatch: 'app.spec.ts',
-      use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
-    },
+      dependencies: ['sign-in'],
+      use: { ...use, storageState },
+    })),
+    { name: 'signed-out', testMatch: 'signed-out.spec.ts' },
     // Breaks the shared backend on purpose, so it runs after everything else.
     {
       name: 'backend-failure',
       testMatch: 'backend-failure.spec.ts',
-      dependencies: ['desktop', 'tablet', 'mobile'],
+      dependencies: ['desktop', 'tablet', 'mobile', 'signed-out'],
+      use: { storageState },
     },
     // Evidence for milestone reports, not a test: "make screenshots".
     ...(process.env.SUPERSET_SCREENSHOTS
-      ? [{ name: 'screenshots', testMatch: 'screenshots.ts' }]
+      ? [
+          {
+            name: 'screenshots',
+            testMatch: 'screenshots.ts',
+            dependencies: ['sign-in'],
+            use: { storageState },
+          },
+        ]
       : []),
   ],
   webServer: [

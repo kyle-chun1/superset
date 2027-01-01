@@ -19,12 +19,18 @@ enabled_operations <- function(settings) {
 # `request` is list(mode, domains, activities, retry). Mode "local" contacts nobody. With
 # `activities`, identifiers as text, only those are read. `open_client(limit, clock)` creates
 # the client and is not called before the first request is due. `request$stage` names a stage of the
-# first live use, which then decides alone what is read. The rest is for tests.
+# first live use, which then decides alone what is read. `use` is list(config, backup, source_root),
+# for what has to agree outside of the database. The rest is for tests.
 # Returns list(state, reason, run_id).
 synchronize <- function(path, definitions_dir, settings, request, open_client,
                         clock = sync_clock(), decode = run_decoder,
                         check_decoder = decoder_usable, base = dirname(tempdir()),
-                        source_root = "..") {
+                        source_root = "..", use = NULL) {
+  if (identical(request$stage, "G1")) {
+    return(authenticate_stage(
+      path, settings, request, open_client, clock, base, source_root, use
+    ))
+  }
   rules <- load_rules(definitions_dir)
   recording_rules <- load_recording_rules(definitions_dir)
   with_coordinator(path, settings, request$mode, function(sync) {
@@ -54,10 +60,7 @@ synchronize <- function(path, definitions_dir, settings, request, open_client,
     sync$left_over <- db_query(sync$con, "SELECT coalesce(max(work_id), 0) AS id FROM sync_work")$id
 
     if (isTRUE(request$retry)) retry_failed(sync)
-    if (identical(request$stage, "G1")) {
-      sync$workloads <- character()
-      authenticate_only(sync)
-    } else if (request$mode == "local") {
+    if (request$mode == "local") {
       revalidate_stored(sync)
     } else if (!is.null(request$activities)) {
       plan_targets(sync, request$activities)
@@ -65,7 +68,7 @@ synchronize <- function(path, definitions_dir, settings, request, open_client,
       plan_execution(sync)
     }
     work_through(sync)
-  }, clock, base, source_root, request$stage)
+  }, clock, base, source_root, request$stage, use)
 }
 
 # Until nothing is left that can be done now. Everything that has to stop the execution is a

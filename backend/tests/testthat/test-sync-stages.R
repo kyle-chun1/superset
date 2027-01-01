@@ -138,7 +138,7 @@ test_that("the gate refuses what is outside of the stage, whatever the plan says
         start_work(sync, sync$work)
       })
       request_gate(sync)(s$provider$send)(c(request, timeout = 30))
-    }, s$time$clock, s$base, repo_root, "G2")
+    }, s$time$clock, s$base, repo_root, "G2", s$use)
     # A violation ends the authorization, so each attempt needs a new one.
     DBI::dbExecute(s$con, "UPDATE meta_stage_authorizations SET ended_at = NULL, end_reason = NULL,
       executions = 0 WHERE created_at = (SELECT max(created_at) FROM meta_stage_authorizations)")
@@ -262,11 +262,9 @@ test_that("everything has to be in place before a stage can be authorized", {
   expect_equal(names(before)[!before], c(
     "previous_stage_accepted", "backup_for_stage", "both_identities_tested", "checks_complete"
   ))
-  preview <- preview_stage(s$con, s$use, request, permitted = "G2", clock = s$time$clock,
-                           encrypted = s$encrypted)
+  preview <- preview_stage(s$con, s$use, request, permitted = "G2", clock = s$time$clock)
   expect_maintenance_error("stage_not_ready", authorize_stage(
-    s$con, s$use, request, preview$confirmation, s$time$clock, permitted = "G2",
-    encrypted = s$encrypted
+    s$con, s$use, request, preview$confirmation, s$time$clock, permitted = "G2"
   ))
   make_ready(s)
   accepted_stage(s, "G1")
@@ -288,8 +286,19 @@ test_that("everything has to be in place before a stage can be authorized", {
   fails("garmin_set_up", function() s$use$garmin$enabled <- FALSE, back)
   fails("garmin_set_up", function() Sys.chmod(s$key_file, "644"),
         function() Sys.chmod(s$key_file, "600"))
-  fails("disk_encrypted", function() s$encrypted <- function(folder) NA,
-        function() s$encrypted <- function(folder) TRUE)
+  for (answer in list(NA, FALSE)) {
+    unprotected <- function(place) {
+      function() {
+        s$use$volume <- function(folder) {
+          found <- encrypted_volume(folder)
+          if (identical(c(folder), place)) found$encrypted <- answer
+          found
+        }
+      }
+    }
+    fails("database_disk_encrypted", unprotected(dirname(s$path)), back)
+    fails("backup_disk_encrypted", unprotected(s$backup$dir), back)
+  }
   fails("not_suspended", function() suspend_database(s$path, "writes", "references_broken"),
         function() lift_suspension(s$path, "references_broken"))
   halt <- function(reason) {
@@ -307,7 +316,7 @@ test_that("everything has to be in place before a stage can be authorized", {
   # A backup that was damaged, or that something has happened after.
   file <- file.path(s$backup$dir, paste0(list_backups(s$backup$dir)$name[1], ".age"))
   hidden <- paste0(file, ".hidden")
-  fails("backup_for_stage", function() file.rename(file, hidden),
+  fails(c("backup_for_stage", "both_identities_tested"), function() file.rename(file, hidden),
         function() file.rename(hidden, file))
   s$run("local")
   s$time$pass(60)
@@ -353,11 +362,9 @@ test_that("a wrong confirmation or a changed request authorizes nothing", {
   make_ready(s)
   request <- check_stage_request(stage_request("G1"), "2030-06-15")
   other <- check_stage_request(stage_request("G1", valid_hours = 2), "2030-06-15")
-  code <- preview_stage(s$con, s$use, request, permitted = "G1", clock = s$time$clock,
-                        encrypted = s$encrypted)$confirmation
+  code <- preview_stage(s$con, s$use, request, permitted = "G1", clock = s$time$clock)$confirmation
   attempt <- function(request, code) {
-    authorize_stage(s$con, s$use, request, code, s$time$clock, permitted = "G1",
-                    encrypted = s$encrypted)
+    authorize_stage(s$con, s$use, request, code, s$time$clock, permitted = "G1")
   }
   expect_maintenance_error("confirmation_differs", attempt(other, code))
   expect_maintenance_error("confirmation_differs", attempt(request, "0123456789ab"))
@@ -655,7 +662,7 @@ test_that("the time of an authorization is exact, whatever the clock did before 
   make_ready(s)
   s$run("local")
   s$time$pass(1)
-  back_up(s, kind = "live_stage")
+  make_ready(s)
   s$time$wall <- s$time$wall + 20 * 3600
   authorize(s, "G1", valid_hours = 1)
   s$run("local")
@@ -689,7 +696,7 @@ test_that("an authorization that nobody used ends, and acceptance frees all back
   s$time$pass(2 * 3600)
   s$run("local")
   expect_equal(authorization(s)$end_reason, "expired")
-  back_up(s, kind = "live_stage")
+  make_ready(s)
   s$time$pass(1)
   authorize(s, "G1")
   expect_equal(sql(s, "SELECT count(held_for) AS n FROM meta_backups")$n, 2)

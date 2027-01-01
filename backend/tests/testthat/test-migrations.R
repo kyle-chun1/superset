@@ -300,7 +300,8 @@ test_that("G1.3 to G1.5 and G1.9 the upgrade to M2.5 keeps every row and recordi
   expect_equal(as.list(after[same, ]), as.list(schema[schema$name != "meta_ingestion_batches", ]))
   expect_setequal(setdiff(after$name[after$type == "table"], schema$name), M2_5_TABLES)
   DBI::dbDisconnect(con)
-  expect_equal(initialize_database(config, migrations_dir), "0006_real_data_readiness")
+  expect_equal(initialize_database(config, migrations_dir),
+               c("0006_real_data_readiness", "0007_recovery_evidence"))
   con <- open_database(config$db_path)
   # Two tables have more columns. No row and no value has changed.
   now <- stored_in(con)
@@ -353,7 +354,7 @@ test_that("G1.6 and G1.7 an upgrade that is killed leaves the old database, and 
   })
   expect_equal(
     initialize_database(config, migrations_dir),
-    c("0005_synchronization", "0006_real_data_readiness")
+    c("0005_synchronization", "0006_real_data_readiness", "0007_recovery_evidence")
   )
   with_database(config$db_path, function(con) {
     now <- stored_in(con)
@@ -445,7 +446,7 @@ test_that("a database with real data is upgraded only after a verified encrypted
   expect_maintenance_error("destination_missing", upgrade(backup))
   untouched()
   # As if the two folders were on two disks.
-  local_constant("physical_disks", function(path) path)
+  local_constant("volume_facts", separate_volumes)
   with_database(config$db_path, function(con) {
     set_up_destination(con, config, backup, repo_root)
   })
@@ -453,7 +454,7 @@ test_that("a database with real data is upgraded only after a verified encrypted
   broken$recipients <- character()
   expect_maintenance_error("recipients_invalid", upgrade(broken))
   untouched()
-  expect_length(upgrade(backup), 2)
+  expect_length(upgrade(backup), 3)
   made <- list_backups(backup$dir)
   expect_equal(made$kind, "migration")
   expect_true(made$sound)

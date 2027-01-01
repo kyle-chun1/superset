@@ -1,6 +1,6 @@
 # Development commands. Run "make" to list them.
 .DEFAULT_GOAL := help
-.PHONY: help prereqs setup db-init backend frontend dev test test-backend \
+.PHONY: help prereqs setup db-init backend frontend dev open test test-backend \
 	test-backend-slow test-backend-other test-decoder test-frontend test-e2e typecheck lint lint-backend lint-decoder lint-frontend contract measurements build audit check screenshots
 
 help: ## List commands
@@ -25,6 +25,9 @@ frontend: ## Start the frontend development server
 
 dev: prereqs ## Start the API and the frontend together
 	@./scripts/dev.sh
+
+open: ## Sign in to the running application with the default browser
+	@cd backend && Rscript plumber.R --open
 
 test: test-backend test-decoder test-frontend test-e2e ## Run every test suite
 

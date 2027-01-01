@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { fetchSyncStatus, type SyncStatus as Status } from '../api/client'
+import { fetchSyncStatus, noAnswer, type NoAnswer, type SyncStatus as Status } from '../api/client'
 
 const states: Record<Status['state'], string> = {
   never_run: 'Never run',
@@ -231,7 +231,7 @@ function Details({ status }: { status: Status }) {
 }
 
 export function SyncStatus() {
-  const [status, setStatus] = useState<Status | 'checking' | null>('checking')
+  const [status, setStatus] = useState<Status | 'checking' | NoAnswer>('checking')
 
   useEffect(() => {
     let current = true
@@ -247,8 +247,8 @@ export function SyncStatus() {
     <section className="panel" aria-labelledby="sync-heading">
       <h2 id="sync-heading">Synchronization</h2>
       {status === 'checking' && <p>Checking…</p>}
-      {status === null && <p>Unknown. The backend did not answer.</p>}
-      {status !== null && status !== 'checking' && <Details status={status} />}
+      {(status === null || status === 'signed-out') && <p>Unknown. {noAnswer(status)}</p>}
+      {typeof status === 'object' && status !== null && <Details status={status} />}
       <p>
         Synchronization has only been tested with synthetic data. Reading from Garmin is not enabled
         in this version.

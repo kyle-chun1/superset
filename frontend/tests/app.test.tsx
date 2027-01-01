@@ -187,6 +187,21 @@ describe('Garmin status', () => {
   })
 })
 
+it('says how to sign in when the backend asks for it', async () => {
+  const error = { code: 'signed_out', message: 'x' }
+  fetchMock.mockImplementation((url) =>
+    Promise.resolve(
+      url === '/api/v1/health' ? healthy() : Response.json({ error }, { status: 401 }),
+    ),
+  )
+  await renderApp('/settings')
+  for (const name of ['Garmin integration', 'Synchronization']) {
+    const section = screen.getByRole('region', { name })
+    expect(await within(section).findByText(/Run: make open/)).toBeInTheDocument()
+  }
+  expect(screen.getByRole('status')).toHaveTextContent('Backend connected')
+})
+
 describe('honest presentation', () => {
   it('labels the demonstration chart and its missing days', async () => {
     await renderApp()

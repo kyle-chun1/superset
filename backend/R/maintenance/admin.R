@@ -23,9 +23,13 @@ Backups, encrypted for two public keys, on a separate disk:
                                 Older backups that can still hold what was deleted or redacted.
   remove-leftovers [--confirm CODE]
                                 Unencrypted copies of earlier upgrades and restorations.
+  rotate-keys --identity FILE --second-identity FILE [--confirm CODE]
+                                Approve the two public keys that are in the settings now.
+  verify-ledger --identity FILE Compare the list of deletions with the newest ledger, if the file
+                                that protects it is lost.
 
 Restoration:
-  prepare-restore --backup NAME --identity FILE [--ledger NUMBER]
+  prepare-restore --backup NAME --identity FILE [--ledger RECEIPT]
   activate-restore --confirm CODE
   continue-restore              After an interruption.
   release-recovery --no-provider-pause-confirmed
@@ -58,6 +62,8 @@ ADMIN_COMMANDS <- list(
   `list-backups` = character(), `test-restore` = c("backup=!", "identity=!"),
   `remove-expired` = "confirm=", `purge-deleted` = "confirm=", `remove-leftovers` = "confirm=",
   `prepare-restore` = c("backup=!", "identity=!", "ledger="),
+  `rotate-keys` = c("identity=!", "second-identity=!", "confirm="),
+  `verify-ledger` = "identity=!",
   `activate-restore` = "confirm=!", `continue-restore` = character(),
   `release-recovery` = "no-provider-pause-confirmed!",
   delete = c("list=!", "confirm="), redact = "confirm=", resume = character(),
@@ -93,7 +99,7 @@ parse_admin_arguments <- function(args) {
     }
   }
   if (!all(names[grepl("!", known)] %in% names(options))) refuse("An option is missing.")
-  for (name in intersect(names(options), c("ledger", "minutes"))) {
+  for (name in intersect(names(options), "minutes")) {
     if (!grepl("^[0-9]{1,8}$", options[[name]])) refuse("A number is not valid.")
     options[[name]] <- as.integer(options[[name]])
   }
@@ -139,7 +145,7 @@ run_admin_command <- function(args, load, migrations_dir = "migrations",
 ADMIN_REPAIRS <- list(
   redact = "privacy_violated",
   resume = c("privacy_violated", "ledger_inconsistent", "references_broken"),
-  backup = "ledger_inconsistent"
+  backup = "ledger_inconsistent", `verify-ledger` = "ledger_inconsistent"
 )
 
 admin_action <- function(command, options, use) {
@@ -150,10 +156,12 @@ admin_action <- function(command, options, use) {
       use$config, use$backup, use$source_root, use$rules, use$migrations_dir, options$identity,
       options$backup, options$ledger
     )
-    return(plan[setdiff(names(plan), c("staged_sha256", "fingerprint", "recipient"))])
+    return(plan[setdiff(
+      names(plan), c("staged_sha256", "fingerprint", "recipient", "directives_state")
+    )])
   }
   if (command == "activate-restore") {
-    return(activate_restore(use$config, options$confirm))
+    return(activate_restore(use$config, use$backup, use$source_root, options$confirm))
   }
   if (command == "continue-restore") {
     return(continue_restore(use$config))
@@ -207,7 +215,20 @@ ADMIN_ACTIONS <- list(
     kind <- if (isTRUE(options[["before-stage"]])) "live_stage" else "routine"
     about <- create_backup(con, use$config, use$backup, use$source_root, kind)
     list(done = TRUE, name = about$name, bytes = about$bytes, seconds = about$seconds,
-         verified = TRUE, restored = FALSE)
+         verified = TRUE, restored = FALSE, ledger_receipt = ledger_receipt(ledger_head(con)))
+  },
+  `rotate-keys` = function(con, options, use) {
+    rotate <- function(code) {
+      rotate_recipients(
+        con, use$config, use$backup, use$source_root, use$rules, use$migrations_dir,
+        c(options$identity, options[["second-identity"]]), code
+      )
+    }
+    in_two_steps(options, function() rotate(NULL), rotate)
+  },
+  `verify-ledger` = function(con, options, use) {
+    dir <- open_destination(con, use$config, use$backup, use$source_root)
+    list(done = TRUE, ledger_receipt = verify_ledger(con, dir, options$identity, use$source_root))
   },
   `list-backups` = function(con, options, use) {
     found <- list_backups(open_destination(con, use$config, use$backup, use$source_root))
@@ -234,18 +255,24 @@ ADMIN_ACTIONS <- list(
     in_two_steps(options, function() {
       with_implications(con, use, preview_deletion(con, items))
     }, function(code) {
-      delete_items(con, use$config, use$backup, use$source_root, use$rules, items, code)
+      with_receipt(con, delete_items(
+        con, use$config, use$backup, use$source_root, use$rules, items, code
+      ))
     })
   },
   redact = function(con, options, use) {
     in_two_steps(options, function() {
       with_implications(con, use, preview_redaction(con, use$rules))
     }, function(code) {
-      redact_history(con, use$config, use$backup, use$source_root, use$rules, code)
+      with_receipt(con, redact_history(
+        con, use$config, use$backup, use$source_root, use$rules, code
+      ))
     })
   },
   resume = function(con, options, use) {
-    c(list(done = TRUE), resume_privacy(con, use$config, use$backup, use$source_root, use$rules))
+    with_receipt(con, c(list(done = TRUE), resume_privacy(
+      con, use$config, use$backup, use$source_root, use$rules
+    )))
   },
   `check-quick` = function(con, options, use) {
     list(state = if (check_structure(con, "quick")) "complete" else "failed")
@@ -288,6 +315,10 @@ ADMIN_ACTIONS <- list(
   }
 )
 
+with_receipt <- function(con, result) {
+  c(result, list(ledger_receipt = ledger_receipt(ledger_head(con))))
+}
+
 removal <- function(con, options, use, which) {
   in_two_steps(options, function() {
     preview <- preview_removal(con, use$config, use$backup, use$source_root, which)
@@ -328,7 +359,8 @@ overdue_work <- function(path) {
         c(
           if (backups$backup_overdue) "backup", if (backups$restore_test_overdue) "restore_test",
           if (checks$full_overdue || checks$content_overdue) "full_check",
-          if (nrow(open_deletions(con)) > 0) "unfinished_deletion"
+          if (nrow(open_deletions(con)) > 0) "unfinished_deletion",
+          if (!is.null(anchor_problem(con))) "deletion_list"
         )
       }))
     },
@@ -344,6 +376,8 @@ admin_status <- function(use) {
     suspended = if (!is.null(suspension)) suspension[c("scope", "reason", "since")],
     restoration = if (dir.exists(restore_folder(path))) "prepared_or_interrupted" else "none",
     unencrypted_copies = length(leftover_copies(path)),
+    # From the file beside the database, so that it is there when the database is not.
+    ledger_receipt = tryCatch(ledger_receipt(read_anchor(path)$ledger), error = function(e) NULL),
     backup_settings = if (is.null(use$backup$dir)) {
       "missing"
     } else if (length(use$backup$recipients) != 2) {
@@ -372,6 +406,7 @@ admin_status <- function(use) {
           may_hold_deleted_data = if (there) nrow(affected_backups(con, dir))
         )),
         ledger_generation = ledger_head(con)$generation,
+        ledger_problem = if (there) ledger_problem(con, dir) else anchor_problem(con),
         unfinished_deletions = nrow(open_deletions(con)),
         storage_cleanup_due = db_query(con, "
           SELECT count(*) AS n FROM meta_deletions
