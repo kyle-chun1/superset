@@ -188,3 +188,79 @@ test_that("an SQLite that is too old opens nothing", {
   local_constant("sqlite_version", function() "3.37.2")
   expect_error(open_database(s$path), "too old", class = "superset_database_error")
 })
+
+# ---- Found by the independent review ---------------------------------------------------------
+
+test_that("a lost ledger that a check has found is written again by a backup", {
+  s <- local_admin()
+  save_list(s, 0, id = "41")
+  normalize(s)
+  s$admin("backup")
+  unlink(ledger_file(s$backup$dir, 1))
+  found <- s$admin("check")
+  # Findings are no success for a program that looks at the status.
+  expect_equal(found$status, 1L)
+  expect_equal(read_suspension(s$path)$reason, "ledger_inconsistent")
+  expect_equal(s$admin("redact")$status, 1L)
+  expect_equal(s$admin("backup")$status, 0L)
+  expect_true(file.exists(ledger_file(s$backup$dir, 2)))
+  expect_equal(s$admin("check")$status, 0L)
+  expect_null(read_suspension(s$path))
+})
+
+test_that("a redaction that began while writing was stopped can be finished", {
+  s <- local_admin()
+  save_list(s, 0, id = "41", activityName = quoted("SECRETMARK"))
+  normalize(s)
+  s$admin("backup")
+  rules <- rules_without("activity_list activityName", "activity_detail activityName")
+  # As the program would be after the change of the policy.
+  local_constant("load_rules", function(...) rules)
+  expect_equal(s$admin("check")$status, 1L)
+  expect_equal(read_suspension(s$path)$reason, "privacy_violated")
+  preview <- s$admin("redact")$value
+  local({
+    local_constant("apply_directive", function(...) stop("interrupted"))
+    expect_equal(s$admin("redact", "--confirm", preview$confirmation)$status, 1L)
+  })
+  expect_equal(s$admin("backup")$status, 1L)
+  expect_equal(s$admin("resume")$value$cleanup, "complete")
+  expect_equal(s$admin("check")$status, 0L)
+  expect_null(read_suspension(s$path))
+  expect_length(left_in_files(s, "SECRETMARK"), 0)
+})
+
+test_that("a database of the version before can be prepared for its upgrade with these commands", {
+  store <- local_vault()
+  dir <- local_dir()
+  config <- test_config(dir)
+  earlier <- file.path(dir, "earlier")
+  dir.create(earlier)
+  file.copy(read_migrations(migrations_dir)$path[1:5], earlier)
+  initialize_database(config, earlier)
+  with_database(config$db_path, function(con) {
+    DBI::dbExecute(con, "UPDATE app_metadata SET value = 'development' WHERE key = 'environment'")
+    DBI::dbExecute(con, "INSERT INTO meta_sources
+                         VALUES (1, 'garmin', 'provider', '2030-01-01T00:00:00Z')")
+    DBI::dbExecute(con, "INSERT INTO raw_records (source_id, operation, domain, identity_key)
+                         VALUES (1, 'activity_list', 'activity', 'id:41')")
+  })
+  config$environment <- "development"
+  local_constant("physical_disks", function(path) path)
+  backup <- list(dir = normalizePath(local_dir()), recipients = store$backup$recipients,
+                 problem = NULL)
+  upgrade <- function() initialize_database(config, migrations_dir, backup, repo_root)
+  expect_maintenance_error("destination_missing", upgrade())
+  use <- list(config = config, backup = backup, source_root = repo_root)
+  admin <- function(...) {
+    run_admin_command(c(...), function() use, migrations_dir, definitions_dir)
+  }
+  expect_match(admin("backup")$error, "not ready")
+  expect_equal(admin("set-up-backups")$status, 0L)
+  # Nothing else writes while the schema changes.
+  release <- take_process_lock(paste0(config$db_path, ".sync-lock"))
+  expect_maintenance_error("busy", upgrade())
+  release()
+  expect_equal(upgrade(), "0006_real_data_readiness")
+  expect_equal(list_backups(backup$dir)$kind, "migration")
+})

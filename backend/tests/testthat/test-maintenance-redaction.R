@@ -80,3 +80,75 @@ test_that("fields that something else depends on are refused", {
     )
   }
 })
+
+# ---- Found by the independent review ---------------------------------------------------------
+
+test_that("the values are also found where only the older dictionary knows the field", {
+  store <- named_store()
+  rules <- rules_without(NAME_FIELDS)
+  used <- usable_metrics(rules$dictionary, "activity")
+  expect_false("core_activities.name" %in% vapply(used, `[[`, "", "column"))
+  result <- redact_now(store, rules)
+  expect_gt(result$counts$versions, 0)
+  expect_true(is.na(current(store)$name))
+  expect_no_match(sql(store, "SELECT snapshot FROM core_observation_versions")$snapshot, "NAMEMARK")
+  expect_length(left_in_files(store, "NAMEMARK"), 0)
+  expect_equal(sum(unlist(check_content(store$con, rules)$findings)), 0)
+  # Without the files of a dictionary that was used, nobody can say where the values are.
+  other <- named_store()
+  rules <- rules_without(NAME_FIELDS)
+  unlink(file.path(rules$definitions_dir, "dictionary", "1"), recursive = TRUE)
+  expect_maintenance_error("redaction_unsupported", preview_redaction(other$con, rules))
+})
+
+test_that("a value that only another source has stated stays, and one that both could have goes", {
+  store <- local_vault()
+  save_list(store, 0, id = "41", averageSpeed = "2.5")
+  save_detail(store, 0, id = "42", summaryDTO.averageSpeed = "3.5")
+  save_list(store, 0, id = "43", averageSpeed = "4.5")
+  save_detail(store, 0, id = "43", summaryDTO.averageSpeed = "4.5")
+  normalize(store)
+  speeds <- function() {
+    sql(store, "SELECT identity_key AS id, avg_speed_mps AS speed FROM core_activities
+                JOIN core_observations USING (observation_id) ORDER BY 1")$speed
+  }
+  expect_equal(speeds(), c(2.5, 3.5, 4.5))
+  rules <- rules_without("activity_list averageSpeed")
+  redact_now(store, rules)
+  expect_equal(speeds(), c(NA, 3.5, NA))
+  expect_equal(sum(unlist(check_content(store$con, rules)$findings)), 0)
+  # Interpreting everything again takes it from the source that is still allowed.
+  normalize(store, rules)
+  expect_equal(speeds(), c(NA, 3.5, 4.5))
+  expect_equal(sum(unlist(check_content(store$con, rules)$findings)), 0)
+})
+
+test_that("nothing is noted while a damaged text could hide the value", {
+  store <- named_store()
+  tamper(store, "UPDATE raw_record_revisions SET payload = replace(payload, 'activityName',
+                 'activityNamX') WHERE raw_revision_id = 1")
+  expect_error(
+    preview_redaction(store$con, rules_without(NAME_FIELDS)), class = "ingest_payload_damaged"
+  )
+  expect_equal(count_rows(store, "meta_deletions"), 0)
+})
+
+test_that("the key of a record without an identity says nothing about the removed value", {
+  store <- local_vault()
+  record <- function(name) json_object(activityName = quoted(name), distance = "5000.5")
+  page <- json_list(record("NAMEMARK one"), record("NAMEMARK two"))
+  ingest(store, "activity_list", page)
+  keys <- function() sql(store, "SELECT identity_key FROM raw_records ORDER BY raw_record_id")[[1]]
+  before <- keys()
+  expect_length(before, 2)
+  rules <- rules_without(NAME_FIELDS)
+  redact_now(store, rules)
+  after <- keys()
+  expect_length(intersect(before, after), 0)
+  # Both are the same now, so only one has the plain key. Reading the answer again adds nothing.
+  expect_equal(after[2], paste0(after[1], ":2"))
+  store$rules <- rules
+  ingest(store, "activity_list", page, 1)
+  expect_equal(keys(), after)
+  expect_sound_raw_layer(store)
+})

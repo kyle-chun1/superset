@@ -23,7 +23,7 @@ enabled_operations <- function(settings) {
 # Returns list(state, reason, run_id).
 synchronize <- function(path, definitions_dir, settings, request, open_client,
                         clock = sync_clock(), decode = run_decoder,
-                        check_decoder = decoder_available, base = dirname(tempdir()),
+                        check_decoder = decoder_usable, base = dirname(tempdir()),
                         source_root = "..") {
   rules <- load_rules(definitions_dir)
   recording_rules <- load_recording_rules(definitions_dir)
@@ -41,6 +41,11 @@ synchronize <- function(path, definitions_dir, settings, request, open_client,
       sync$stage$operations
     }
     sync$workloads <- SYNC_WORKLOADS[[request$mode]]
+    if (!is.null(request$domains)) {
+      ingest_transaction(sync$con, function() {
+        db_execute(sync$con, "UPDATE sync_runs SET selection = 1 WHERE run_id = ?", sync$run_id)
+      })
+    }
     sync$today <- local_day(clock)
     # The last item of the executions before this one.
     sync$left_over <- db_query(sync$con, "SELECT coalesce(max(work_id), 0) AS id FROM sync_work")$id

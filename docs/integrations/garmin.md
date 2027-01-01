@@ -204,6 +204,9 @@ folder others can write to, or is inside this repository.
 
 ## Live check (owner only)
 
+**Switched off since M2.6.** Its requests are outside of the [stages](synchronization.md#stages-of-the-first-live-use), so this
+version refuses `--live`. The rest of this section describes what it did.
+
 An agent, a test or CI must never run this against Garmin. Everything in this section is tested
 with synthetic answers. From `backend/`, in the owner's own terminal:
 

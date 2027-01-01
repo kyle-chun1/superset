@@ -22,7 +22,7 @@ run_files <- function(answers = list(), ids = c("101", "102", "103")[seq_along(a
   default <- function(file, timeout_seconds) run_decoder(file, timeout_seconds, root = decoder_root)
   result <- run_file_check(
     args, open, if (is.null(decode)) default else decode, base, dirname(backend_root), seconds,
-    requests
+    requests, permitted = TRUE
   )
   c(result, list(
     report = if (!is.null(result$output) && startsWith(result$output, "{")) {
@@ -268,7 +268,7 @@ test_that("the real script refuses live mode in tests and creates no database", 
   }
   live <- script("--live", "--activities", activity_list("101"))
   expect_equal(live$status, 1L)
-  expect_match(live$stderr, "Test runs cannot contact Garmin", fixed = TRUE)
+  expect_match(live$stderr, LIVE_CHECKS_REFUSED, fixed = TRUE)
   expect_equal(script("--help")$status, 0L)
   expect_length(list.files(data), 0)
 })
@@ -304,7 +304,9 @@ interrupted_run <- function(base, list_file, key_file) {
       list(status = 200L, headers = list("content-type" = "application/zip"), body = raw())
     }
     open <- function(limit) garmin_client(settings, send = send, limit = limit)
-    run_file_check(c("--live", "--activities", list_file), open, decode, base)[c("status", "error")]
+    run_file_check(
+      c("--live", "--activities", list_file), open, decode, base, permitted = TRUE
+    )[c("status", "error")]
   }, list(
     backend_root, base, list_file, key_file, marker, garmin_settings(key_file),
     recording_files("ordinary.zip")

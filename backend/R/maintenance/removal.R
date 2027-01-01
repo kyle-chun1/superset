@@ -53,13 +53,16 @@ remove_files <- function(con, config, backup, source_root, which, confirmation) 
     files <- leftover_copies(config$db_path)
     unlink(files)
     if (any(file.exists(files))) maintenance_abort("tool_failed")
-    sync_to_disk(unique(dirname(files)))
+    unlink(restore_folder(config$db_path), recursive = TRUE)
+    folders <- unique(dirname(files))
+    sync_to_disk(c(dirname(config$db_path), folders[dir.exists(folders)]))
   }
   preview$counts
 }
 
 # Unencrypted copies that earlier versions and restorations have left beside the database: whole
-# files with names that only this application gives.
+# files with names that only this application gives. Also a restoration that was prepared and then
+# not wanted.
 leftover_copies <- function(path) {
   beside <- list.files(dirname(path), full.names = TRUE)
   name <- basename(path)
@@ -69,6 +72,7 @@ leftover_copies <- function(path) {
   )]
   old <- list.files(file.path(dirname(path), MIGRATION_COPIES), "[.]sqlite(-wal|-shm)?$",
                     full.names = TRUE)
-  files <- c(replaced, old)
+  prepared <- list.files(restore_folder(path), full.names = TRUE, recursive = TRUE)
+  files <- c(replaced, old, prepared)
   files[is_plain_file(files)]
 }

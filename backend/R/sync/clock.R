@@ -62,6 +62,10 @@ correct_clock <- function(con, clock, lease_seconds) {
                 cooldown_set_at = cooldown_set_at + ?, cooldown_until = cooldown_until + ?",
         jump, jump, jump
       )
+      db_execute(
+        con, "UPDATE meta_stage_authorizations SET expires_at = expires_at + ?
+              WHERE ended_at IS NULL", jump
+      )
     }
   }
   db_execute(con, "UPDATE sync_requests SET counted_at = ? WHERE counted_at > ?", now, now)

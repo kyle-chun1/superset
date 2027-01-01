@@ -45,7 +45,7 @@ for (point in privacy_points) {
     back_up(store)
     rules <- rules_without("activity_list activityName", "activity_detail activityName")
     redact <- function(store, dir) {
-      rules <- load_rules(dir, privacy_policy = "2")
+      rules <- load_rules(dir, privacy_policy = "2", dictionary = "2")
       redact_history(store$con, store$config, store$backup, repo_root, rules,
                      preview_redaction(store$con, rules)$confirmation)
     }

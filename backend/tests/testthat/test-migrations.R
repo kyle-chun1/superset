@@ -421,3 +421,47 @@ test_that("a damaged database is not migrated", {
   expect_error(initialize_database(config, migrations_dir))
   expect_length(copies_of(config), 0)
 })
+
+test_that("a database with real data is upgraded only after a verified encrypted backup", {
+  config <- accepted_database()
+  with_database(config$db_path, function(con) {
+    DBI::dbExecute(con, "UPDATE app_metadata SET value = 'development' WHERE key = 'environment'")
+  })
+  config$environment <- "development"
+  before <- with_database(config$db_path, stored_in)
+  untouched <- function() {
+    with_database(config$db_path, function(con) {
+      expect_equal(max(applied_migrations(con)$version), 4)
+      expect_equal(stored_in(con), before)
+    })
+    expect_false(dir.exists(file.path(dirname(config$db_path), "migration-copies")))
+  }
+  backup <- list(
+    dir = normalizePath(local_dir()), recipients = unname(identities()$keys[1:2]), problem = NULL
+  )
+  upgrade <- function(backup) initialize_database(config, migrations_dir, backup, repo_root)
+  expect_maintenance_error("destination_unset", upgrade(NULL))
+  untouched()
+  expect_maintenance_error("destination_missing", upgrade(backup))
+  untouched()
+  # As if the two folders were on two disks.
+  local_constant("physical_disks", function(path) path)
+  with_database(config$db_path, function(con) {
+    set_up_destination(con, config, backup, repo_root)
+  })
+  broken <- backup
+  broken$recipients <- character()
+  expect_maintenance_error("recipients_invalid", upgrade(broken))
+  untouched()
+  expect_length(upgrade(backup), 2)
+  made <- list_backups(backup$dir)
+  expect_equal(made$kind, "migration")
+  expect_true(made$sound)
+  expect_false(dir.exists(file.path(dirname(config$db_path), "migration-copies")))
+  with_database(config$db_path, function(con) {
+    now <- stored_in(con)
+    for (table in names(before)) {
+      expect_equal(now[[table]][names(before[[table]])], before[[table]], info = table)
+    }
+  })
+})

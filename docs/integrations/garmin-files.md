@@ -92,7 +92,8 @@ The check asks for no list of activities. It stops at the first credential, perm
    Rscript garmin_fit_check.R --activities ~/superset-activities.txt
    ```
 
-5. Run it once:
+5. Run it once. **Switched off since M2.6**: this version refuses `--live`, because the download would be outside of the
+   [stages](synchronization.md#stages-of-the-first-live-use).
 
    ```bash
    Rscript garmin_fit_check.R --live --activities ~/superset-activities.txt

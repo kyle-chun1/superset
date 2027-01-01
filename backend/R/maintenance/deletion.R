@@ -317,8 +317,7 @@ forget_coverage_counts <- function(con, records) {
 }
 
 # Is nothing left of what this deletion or redaction names?
-# `interpreted` is FALSE later, when another source may have given a redacted value again.
-directive_fulfilled <- function(con, rules, id, interpreted = TRUE) {
+directive_fulfilled <- function(con, rules, id) {
   items <- directive_items(con, id)
   gone <- vapply(seq_len(nrow(items)), function(row) {
     item <- as.list(items[row, ])
@@ -330,7 +329,7 @@ directive_fulfilled <- function(con, rules, id, interpreted = TRUE) {
     length(unlist(scope)) == 0 && !any(work %in% domain_operations(item$domain))
   }, TRUE)
   fields <- directive_fields(con, id)
-  all(gone) && (nrow(fields) == 0 || fields_removed(con, rules, fields, interpreted))
+  all(gone) && (nrow(fields) == 0 || fields_removed(con, rules, fields))
 }
 
 # ---- Cleaning --------------------------------------------------------------------------
@@ -343,6 +342,10 @@ clean_storage <- function(con) {
   path <- database_file(con)
   done <- tryCatch(
     {
+      # A prepared restoration is an older state in plain text. After this change it is not possible
+      # to activate it anyway.
+      unlink(restore_folder(path), recursive = TRUE)
+      if (dir.exists(restore_folder(path))) maintenance_abort("tool_failed")
       if (free_bytes(dirname(path)) < 2 * database_bytes(con) + SPACE_RESERVE) {
         maintenance_abort("space_low")
       }

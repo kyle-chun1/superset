@@ -32,9 +32,12 @@ with_maintenance <- function(path, fn, suspended = character()) {
 
 # A file can be so damaged that no check runs on it. SQLite says so in these words.
 DAMAGED_FILE <- "database disk image is malformed|file is not a database"
+says_damaged <- function(e) {
+  !inherits(e, SAFE_ERRORS) && grepl(DAMAGED_FILE, conditionMessage(e))
+}
 stop_if_damaged <- function(path, code) {
   tryCatch(code, error = function(e) {
-    if (!inherits(e, SAFE_ERRORS) && grepl(DAMAGED_FILE, conditionMessage(e))) {
+    if (says_damaged(e)) {
       suspend_database(path, "access", "structure_damaged")
       maintenance_abort("structure_damaged")
     }

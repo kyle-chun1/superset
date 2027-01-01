@@ -99,7 +99,7 @@ test_that("sources and pipeline versions are constrained", {
   expect_error(run_sql(
     store, "INSERT INTO meta_pipeline_versions VALUES (2,'1','s','v','none','none','%s','%s')",
     strrep("b", 64), at(0)
-  ), "UNIQUE")
+  ), "protected")
 })
 
 test_that("batches are constrained", {
@@ -161,7 +161,8 @@ test_that("retrievals and validations are constrained", {
     validated_at = BAD_INSTANTS
   ))
   expect_error(
-    run_sql(store, "INSERT INTO raw_validations VALUES (2, 1, 1, 'valid', '%s')", at(0)), "UNIQUE"
+    run_sql(store, "INSERT INTO raw_validations VALUES (2, 1, 1, 'valid', '%s')", at(0)),
+    "protected"
   )
   expect_error(
     run_sql(store, "INSERT INTO raw_validation_issues VALUES (99, '', 'x')"), "FOREIGN KEY"
@@ -219,4 +220,25 @@ test_that("frequent lookups use their index", {
      WHERE source_id=1 AND domain='x' AND identity_key='y'",
     "PRIMARY KEY"
   )
+})
+
+test_that("INSERT OR REPLACE changes no history", {
+  store <- local_store()
+  save_list(store, 0, distance = quoted("wrong"))
+  normalize(store)
+  for (table in c("raw_record_revisions", "raw_validations", "raw_validation_issues",
+                  "core_observation_versions", "core_observation_lineage")) {
+    expect_gt(count_rows(store, table), 0)
+    expect_error(
+      run_sql(store, sprintf("INSERT OR REPLACE INTO %s SELECT * FROM %s", table, table)),
+      "protected", info = table
+    )
+  }
+  for (table in c("meta_timezone_rules", "meta_pipeline_versions")) {
+    expect_error(
+      run_sql(store, sprintf("INSERT OR REPLACE INTO %s SELECT * FROM %s", table, table)),
+      "protected", info = table
+    )
+  }
+  expect_error(run_sql(store, "UPDATE meta_timezone_rules SET version = '1999a'"), "protected")
 })

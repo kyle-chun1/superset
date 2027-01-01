@@ -7,8 +7,11 @@ SYNC_PAGE_SIZE <- 20L
 # A window with more records is divided.
 SYNC_WINDOW_RECORDS <- 200L
 
+# Nothing can be decoded on this computer at present.
+DECODER_MISSING <- c("decoder_unavailable", "isolation_unavailable")
 # What may pass by itself. Everything else would only fail again.
-TEMPORARY_REASONS <- c(GARMIN_RETRYABLE, "authentication_failed", "database_busy", "decoder_failed")
+TEMPORARY_REASONS <- c(GARMIN_RETRYABLE, "authentication_failed", "database_busy", "decoder_failed",
+                       DECODER_MISSING)
 # The provider said no. Other lasting problems are for the owner to look at.
 REFUSED_REASONS <- c("authorization_denied", "invalid_request", "not_found")
 # Problems of this installation and not of one item.
@@ -453,7 +456,11 @@ read_recording <- function(sync, work) {
       finish_work(sync, work$work_id, "completed")
     }
   )
-  if (saved$status == "refused") work_failed(sync, saved$reason)
+  if (saved$status == "refused") {
+    # Not the fault of the file. No other one is downloaded, and this one can be read later.
+    if (saved$reason %in% DECODER_MISSING) sync$decoder <- FALSE
+    work_failed(sync, saved$reason)
+  }
 }
 
 decoder_ready <- function(sync) {

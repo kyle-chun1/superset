@@ -107,6 +107,9 @@ process_memory_mib <- function(process) {
   )
 }
 
+# Before anything is downloaded: can a file be decoded here at all?
+decoder_usable <- function(root = "decoder") decoder_available(root) && isolation_works(root)
+
 decoder_available <- function(root = "decoder") {
   node <- Sys.which("node")[[1]]
   if (!nzchar(node) || !file.exists(file.path(root, "node_modules", "fit-file-parser"))) {

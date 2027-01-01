@@ -36,7 +36,7 @@ From `backend/`, after `make db-init`:
 | `Rscript garmin_sync.R --live …` | **Refused** until the owner permits ordinary use |
 
 `--live` will take `--incremental`, `--backfill` or `--reconcile` for one part of the work, `--only` for some kinds of data,
-`--activities FILE` for single activities from a private list, and `--retry` for what has failed. `--if-due` does nothing if the last complete execution is less than six hours old, so four a day are routine, and
+`--activities FILE` for single activities from a private list, and `--retry` for what has failed. `--if-due` does nothing if the last execution for everything began less than six hours ago, complete or not, so four a day are routine, and
 missed ones become one. **None of them changes a
 limit, a wait or a check.** A scheduler would later use the same command.
 
@@ -47,7 +47,7 @@ Exit status: 0 done, 2 stopped at a limit or by the owner, 1 refused, failed, or
 | `recent_days_unread` | Some of the latest days of a kind of data could not be read, for example because they wait after a failure |
 | `provider_refused` | Garmin does not allow a kind of data |
 | `decoder_missing` | Files wait, because the decoder is not installed here, or cannot be [isolated](garmin-files.md) |
-| `stage_days_unread` | A stage has ended although some of its days could not be read |
+| `stage_days_unread` | A stage has ended although some of its days or records could not be read |
 
 **The last success** is the end of the last execution that read the latest days of every kind of data and had no failure and no
 such reason. One for a part, such as `--backfill` or `--only sleep`, can end with status 0 and still does not move it.
@@ -123,7 +123,10 @@ database, one version of the code and one file of settings. It ends when it is u
 
 **Every request is compared with it**, whatever the plan says: kind, days, numbers and time. A stage stops at once, and for good, for example if a
 key or access is refused, Garmin asks to wait, unapproved fields would be stored, or something unexpected happens. Afterwards
-`stage-report` shows numbers and fixed codes only, and `accept-stage` opens the way to ask for the next one. Nothing advances by itself.
+`stage-report` shows numbers and fixed codes only, and `accept-stage` opens the way to ask for the next one, if everything was read. Nothing advances by itself.
+
+After unapproved fields or more requests than authorized, all writing stops until `superset_admin.R check` is complete. Files are only
+downloaded where they can be decoded in isolation.
 
 After a [restoration](../backup-and-recovery.md#restoring) no authorization is valid, and counted requests and pauses stay.
 

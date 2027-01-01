@@ -20,7 +20,8 @@ UNSUPPORTED_PARTS <- c(
 DECODER_REFUSALS <- c(
   "archive_encrypted", "archive_malformed", "archive_unsupported", "decoder_unavailable",
   "download_too_large", "duplicate_entry", "empty_recording", "entry_too_large", "fit_checksum",
-  "fit_malformed", "fit_truncated", "link_or_special_file", "memory_limit", "nested_archive",
+  "fit_malformed", "fit_truncated", "isolation_unavailable", "link_or_special_file",
+  "memory_limit", "nested_archive",
   "no_recording", "not_an_activity", "output_limit", "several_recordings", "several_sessions",
   "size_mismatch", "timeout", "too_many_entries", "too_many_rows", "unpacked_too_large",
   "unsafe_path"

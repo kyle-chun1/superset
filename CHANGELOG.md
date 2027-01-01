@@ -14,6 +14,7 @@ Synthetic data only. **The code permits no live stage.**
 - The file decoder is isolated by the operating system, and real files are refused without that.
 - Lower limits for requests, six hours between routine executions, and kinds of data that the owner can leave out.
 - Settings shows what is excluded, refused or not available.
+- `garmin_check.R --live` and `garmin_fit_check.R --live` are switched off, because they are outside of the stages.
 
 ### Audit reconciliation
 

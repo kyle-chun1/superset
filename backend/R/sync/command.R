@@ -36,8 +36,9 @@ Options:
   --activities   Only the activities listed in a private text file, one identifier in a line.
                  Only you may have access to it (chmod 600), outside the repository.
   --retry        Also take up what has failed before. This changes no limit.
-  --if-due       Do nothing if the last complete execution began less than six hours ago. For a
-                 later scheduler. Executions that were missed are not made up for one by one.
+  --if-due       Do nothing if the last execution for everything began less than six hours ago,
+                 complete or not. For a later scheduler. Executions that were missed are not
+                 made up for one by one.
   --stage        Run one stage of the first live use, G1 to G6. The owner has to authorize it
                  first with superset_admin.R, and that alone decides what is read.
 
@@ -127,7 +128,8 @@ parse_sync_arguments <- function(args) {
 SYNC_INTERVAL_SECONDS <- 6 * 3600 - 300
 sync_is_due <- function(con, now = as.numeric(Sys.time())) {
   last <- db_query(
-    con, "SELECT max(started_at) AS at FROM sync_runs WHERE mode = 'full' AND state <> 'running'"
+    con, "SELECT max(started_at) AS at FROM sync_runs 
+          WHERE mode = 'full' AND selection = 0 AND state <> 'running'"
   )$at
   # A time in the future comes from a clock that was wrong.
   is.na(last) || !between(now - seconds_of(last), 0, SYNC_INTERVAL_SECONDS)

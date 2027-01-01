@@ -419,3 +419,176 @@ test_that("only the owner goes on after a restoration without a readable databas
   expect_true(is.na(halted()))
   expect_equal(s$run()$state, "finished")
 })
+
+# ---- Found by the independent review ---------------------------------------------------------
+
+test_that("the older live checks are switched off before they read a setting", {
+  opened <- 0
+  open <- function(...) opened <<- opened + 1 # nolint: assignment_linter.
+  list_file <- file.path(local_dir(), "list")
+  writeLines("101", list_file)
+  Sys.chmod(list_file, "600")
+  for (result in list(
+    run_garmin_check("--live", open), run_file_check(c("--live", "--activities", list_file), open)
+  )) {
+    expect_equal(result$status, 1L)
+    expect_equal(result$error, LIVE_CHECKS_REFUSED)
+  }
+  expect_equal(opened, 0)
+  expect_false(LIVE_CHECKS_PERMITTED)
+})
+
+test_that("nothing is downloaded where no file can be decoded, and the stage says so", {
+  expect_identical(formals(synchronize)$check_decoder, quote(decoder_usable))
+  s <- local_stage()
+  for (i in 1:3) s$provider$add(invented_activity(i, sprintf("2030-05-10 %02d:00:00", 10 + i)))
+  make_ready(s)
+  authorize(s, "G2", domains = list("activities", "recordings"))
+  # It worked at the start and then no longer.
+  s$decode <- function(...) list(error = "isolation_unavailable")
+  expect_equal(run_stage(s, "G2")[1:2], list(state = "finished", reason = "decoder_missing"))
+  expect_equal(s$provider$count("activity_file"), 1)
+  expect_equal(unique(work_table(s, "kind = 'recording'")$state), "pending")
+  expect_true(is.na(authorization(s)$ended_at))
+  s$time$pass(7200)
+  s$decoder_available <- FALSE
+  expect_equal(run_stage(s, "G2")[1:2], list(state = "finished", reason = "decoder_missing"))
+  expect_equal(s$provider$count("activity_file"), 1)
+  expect_equal(authorization(s)$end_reason, "used_up")
+  expect_maintenance_error("stage_not_finished", accept_stage(s$con, "G2"))
+})
+
+test_that("what an execution that died has stored is looked at by the next one", {
+  s <- local_stage()
+  s$provider$days$daily_summary <- "2030-05-10"
+  make_ready(s)
+  authorize(s, "G2", domains = list("daily", "sleep"))
+  local({
+    local_constant("prepare_record", local({
+      original <- prepare_record
+      function(item, operation, rules) {
+        record <- original(item, operation, rules)
+        record$payload <- sub("^[{]", "{\"PRIVATE\":1,", record$payload)
+        record$sha256 <- sha256_text(record$payload)
+        record
+      }
+    }))
+    local_constant("settle_stage", function(...) stop("killed"))
+    expect_error(run_stage(s, "G2"), "killed")
+  })
+  expect_null(read_suspension(s$path))
+  s$time$pass(7200)
+  expect_equal(run_stage(s, "G2")[1:2], list(state = "failed", reason = "stage_check_failed"))
+  expect_equal(read_suspension(s$path)$reason, "privacy_violated")
+})
+
+test_that("settings that changed after the authorization, and a widened row, are noticed", {
+  s <- local_stage()
+  make_ready(s)
+  authorize(s, "G2", domains = list("daily", "sleep"))
+  refused <- function() {
+    expect_equal(run_stage(s, "G2")[1:2], list(state = "refused", reason = "stage_differs"))
+  }
+  settings <- s$settings
+  s$settings$excluded_domains <- "sleep"
+  refused()
+  s$settings <- settings
+  s$settings$history_start <- "2030-06-01"
+  refused()
+  s$settings <- settings
+  for (change in c("max_requests = 51", "window_end = '2030-05-11'", "expires_at = expires_at + 60",
+                   "max_files = 11", "max_tokens = 3")) {
+    DBI::dbExecute(s$con, "SAVEPOINT here")
+    DBI::dbExecute(s$con, paste("UPDATE meta_stage_authorizations SET", change,
+                                "WHERE ended_at IS NULL"))
+    row <- as.list(sql(s, "SELECT * FROM meta_stage_authorizations WHERE ended_at IS NULL"))
+    row$operations <- jsonlite::fromJSON(row$operations)
+    expect_false(stage_fits(sync_settings(s$settings), row), info = change)
+    DBI::dbExecute(s$con, "ROLLBACK TO here")
+    DBI::dbExecute(s$con, "RELEASE here")
+  }
+  expect_equal(s$provider$count(), 0)
+  # Every execution needs a token.
+  expect_null(check_stage_request(stage_request("G2", max_tokens = 1), "2030-06-15"))
+})
+
+test_that("a clock that is changed makes no authorization longer and forgets no request", {
+  s <- local_stage(run_requests = 5)
+  for (i in 1:8) s$provider$add(invented_activity(i, sprintf("2030-05-10 %02d:00:00", 10 + i)))
+  make_ready(s)
+  id <- authorize(s, "G2", max_requests = 6, valid_hours = 2)
+  left <- function() authorization(s)$expires_at - s$time$wall
+  run_stage(s, "G2")
+  used <- s$provider$count()
+  expect_equal(used, 5)
+  before <- left()
+  # Only the wall clock changes, by 40 days, and back.
+  for (jump in c(40, -40) * DAY) {
+    s$time$wall <- s$time$wall + jump
+    s$run("local")
+    expect_equal(left(), before, tolerance = 1e-6)
+    expect_equal(stage_use(s$con, id)$requests, used)
+  }
+  s$time$pass(3600)
+  s$time$wall <- s$time$wall - 3000
+  s$run("local")
+  s$time$pass(3700)
+  expect_equal(run_stage(s, "G2")$reason, "stage_ended")
+  expect_equal(s$provider$count(), used)
+})
+
+test_that("a stage that has shown nothing cannot be accepted", {
+  s <- local_stage()
+  make_ready(s)
+  authorize(s, "G1")
+  s$provider$answer <- function(request, number) respond("", 503L)
+  expect_false(run_stage(s, "G1")$state == "finished")
+  expect_equal(authorization(s)$end_reason, "used_up")
+  expect_maintenance_error("stage_not_finished", accept_stage(s$con, "G1"))
+
+  t <- local_stage()
+  make_ready(t)
+  authorize(t, "G2", domains = list("sleep"))
+  answer_with(t, "sleep_daily", 503L)
+  first <- run_stage(t, "G2")
+  expect_false(is.na(first$reason))
+  # What is left can be used.
+  expect_true(is.na(authorization(t)$ended_at))
+  t$provider$answer <- function(request, number) NULL
+  t$time$pass(7200)
+  expect_equal(run_stage(t, "G2")[1:2], list(state = "finished", reason = NA_character_))
+  accept_stage(t$con, "G2")
+})
+
+test_that("more requests than authorized stop the database until it was checked", {
+  s <- local_stage()
+  make_ready(s)
+  id <- authorize(s, "G2", domains = list("daily"))
+  s$provider$answer <- function(request, number) {
+    # As if the accounting had failed.
+    if (number == 2) {
+      run_sql(s, "
+        WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60)
+        INSERT INTO sync_requests (run_id, category, operation, workload, dispatched_at, counted_at,
+                                   outcome)
+        SELECT (SELECT max(run_id) FROM sync_runs), 'json', 'daily_summary', 'backfill',
+               '2030-06-15T00:00:00Z', 0, 'ok' FROM n")
+    }
+    NULL
+  }
+  expect_equal(run_stage(s, "G2")[1:2], list(state = "failed", reason = "stage_check_failed"))
+  expect_equal(read_suspension(s$path)[c("scope", "reason")],
+               list(scope = "writes", reason = "limit_exceeded"))
+  check_everything(s$con, s$rules, s$backup$dir)
+  expect_null(read_suspension(s$path))
+  expect_equal(run_stage(s, "G2")$reason, "stage_unauthorized")
+})
+
+test_that("a run for some kinds of data does not stand for one of everything", {
+  s <- local_sync()
+  due <- function() sync_is_due(s$con, s$time$wall)
+  s$run("full", domains = "sleep")
+  expect_true(due())
+  s$run("full")
+  expect_false(due())
+})

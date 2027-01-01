@@ -246,3 +246,23 @@ test_that("an overdue backup or restore test shows", {
   expect_equal(unname(state(1.1)), c(TRUE, FALSE))
   expect_equal(unname(state(32)), c(TRUE, TRUE))
 })
+
+test_that("a backup without its description counts as one that may have deleted data", {
+  store <- filled_vault()
+  old <- back_up(store)
+  delete_now(store, deletion_items("activity id:41"))
+  new <- back_up(store)
+  for (name in c(old$name, new$name)) unlink(file.path(store$backup$dir, paste0(name, ".json")))
+  # The database still knows that the new one was made afterwards.
+  found <- affected_backups(store$con, store$backup$dir)
+  expect_equal(found$name, old$name)
+  expect_gt(found$bytes, 0)
+  run_sql(store, "DELETE FROM meta_backups")
+  expect_setequal(affected_backups(store$con, store$backup$dir)$name, c(old$name, new$name))
+  last <- back_up(store)
+  confirmation <- preview_removal(
+    store$con, store$config, store$backup, repo_root, "affected"
+  )$confirmation
+  remove_files(store$con, store$config, store$backup, repo_root, "affected", confirmation)
+  expect_equal(list_backups(store$backup$dir)$name, last$name)
+})

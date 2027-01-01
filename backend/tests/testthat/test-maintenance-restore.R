@@ -267,3 +267,67 @@ test_that("a restoration that was interrupted keeps everything else out", {
   expect_maintenance_error("restore_unprepared", continue_restore(store$config))
   expect_equal(count_rows(reopened(store), "raw_records"), 2)
 })
+
+# ---- Found by the independent review ---------------------------------------------------------
+
+test_that("an unfinished deletion stops a restoration, whatever number the owner states", {
+  store <- filled_vault()
+  old <- back_up(store)
+  local({
+    local_constant("ledger_text", function(...) stop("interrupted"))
+    expect_error(delete_now(store, deletion_items("activity id:41")), "interrupted")
+  })
+  expect_equal(nrow(open_deletions(store$con)), 1)
+  for (number in list(NULL, 1)) {
+    expect_maintenance_error(
+      "privacy_pending", restore_plan(store, old$name, expected_ledger = number)
+    )
+  }
+  expect_false(dir.exists(restore_folder(store$path)))
+  resume_now(store)
+  plan <- restore_plan(store, old$name)
+  activate_restore(store$config, plan$confirmation)
+  store <- reopened(store)
+  expect_equal(sql(store, "SELECT identity_key FROM raw_records")$identity_key, "id:42")
+})
+
+test_that("a readable database of another environment is not taken for a damaged one", {
+  store <- filled_vault()
+  old <- back_up(store)
+  run_sql(store, "UPDATE app_metadata SET value = 'production' WHERE key = 'environment'")
+  error <- expect_error(restore_plan(store, old$name, expected_ledger = 1),
+                        class = "superset_database_error")
+  expect_match(conditionMessage(error), "production")
+})
+
+test_that("a suspension never ends before the exchange has a journal", {
+  store <- filled_vault()
+  old <- back_up(store)
+  plan <- restore_plan(store, old$name)
+  suspend_database(store$path, "access", "structure_damaged")
+  local({
+    local_constant("write_private_json", function(...) stop("interrupted"))
+    expect_error(activate_restore(store$config, plan$confirmation), "interrupted")
+  })
+  expect_equal(read_suspension(store$path)$reason, "structure_damaged")
+  activate_restore(store$config, plan$confirmation)
+  expect_null(read_suspension(store$path))
+})
+
+test_that("a prepared restoration leaves no plain copy of what is deleted afterwards", {
+  store <- filled_vault()
+  old <- back_up(store)
+  restore_plan(store, old$name)
+  expect_true(any(grepl(ARCHIVE_DATABASE, leftover_copies(store$path))))
+  expect_equal(delete_now(store, deletion_items("activity id:41"))$cleanup, "complete")
+  expect_false(dir.exists(restore_folder(store$path)))
+  expect_length(left_in_files(store, "DELETEDMARK"), 0)
+  # One that is not wanted can be removed without a deletion.
+  new <- back_up(store)
+  restore_plan(store, new$name)
+  confirmation <- preview_removal(
+    store$con, store$config, store$backup, repo_root, "leftover"
+  )$confirmation
+  remove_files(store$con, store$config, store$backup, repo_root, "leftover", confirmation)
+  expect_false(dir.exists(restore_folder(store$path)))
+})

@@ -63,7 +63,9 @@ check_stage_request <- function(given, today) {
   }
   sound <- within("max_requests", limit$requests) && within("max_files", limit$files, 0) &&
     within("max_tokens", limit$tokens) && within("max_executions", limit$executions) &&
-    within("valid_hours", limit$hours)
+    within("valid_hours", limit$hours) &&
+    # Every execution needs a token of its own.
+    given$max_executions <= given$max_tokens
   if (!sound) {
     return(NULL)
   }
@@ -216,12 +218,13 @@ authorize_stage <- function(con, use, request, confirmation, now = as.numeric(Sy
     db_execute(
       con, "INSERT INTO meta_stage_authorizations
               (authorization_id, stage, instance, code_sha256, window_start, window_end, operations,
-               max_requests, max_files, max_tokens, max_executions, created_at, expires_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+               max_requests, max_files, max_tokens, max_executions, created_at, expires_at,
+               first_revision_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id, request$stage, database_instance(con), preview$code, request$window_start,
       request$window_end, as.character(jsonlite::toJSON(request$operations)),
       request$max_requests, request$max_files, request$max_tokens, request$max_executions,
-      utc_text(now), now + request$valid_hours * 3600
+      utc_text(now), now + request$valid_hours * 3600, next_revision(con)
     )
     # The state before the stage has to stay available until the owner has accepted the result.
     db_execute(
@@ -233,6 +236,10 @@ authorize_stage <- function(con, use, request, confirmation, now = as.numeric(Sy
   id
 }
 
+next_revision <- function(con) {
+  db_query(con, "SELECT coalesce(max(raw_revision_id), 0) + 1 AS id FROM raw_record_revisions")$id
+}
+
 end_authorizations <- function(con, reason) {
   db_execute(
     con, "UPDATE meta_stage_authorizations SET ended_at = ?, end_reason = ? WHERE ended_at IS NULL",
@@ -241,14 +248,15 @@ end_authorizations <- function(con, reason) {
 }
 
 # The owner has looked at the result of the last authorization of a stage and accepts it. Only then
-# can the next stage be authorized, and the backup from before is not needed any more.
+# can the next stage be authorized, and the backup from before is not needed any more. An
+# authorization that was used up before everything was read shows too little to be accepted.
 accept_stage <- function(con, stage) {
   ingest_transaction(con, function() {
     last <- db_query(
       con, "SELECT authorization_id AS id, ended_at, end_reason FROM meta_stage_authorizations
             WHERE stage = ? ORDER BY created_at DESC, expires_at DESC LIMIT 1", stage
     )
-    if (nrow(last) != 1 || !last$end_reason %in% c("completed", "used_up")) {
+    if (nrow(last) != 1 || !identical(last$end_reason, "completed")) {
       maintenance_abort("stage_not_finished")
     }
     db_execute(
@@ -274,6 +282,11 @@ claim_stage <- function(sync, con, stage, now) {
         !identical(row$code_sha256, sync$code)) {
     return("stage_differs")
   }
+  row$operations <- as.character(unlist(jsonlite::fromJSON(row$operations)))
+  # The settings can have changed since, and the row itself could have been changed.
+  if (!stage_fits(sync$settings, row)) {
+    return("stage_differs")
+  }
   if (!stage_in_time(row, now) || row$executions >= row$max_executions) {
     return("stage_ended")
   }
@@ -284,16 +297,30 @@ claim_stage <- function(sync, con, stage, now) {
     con, "UPDATE meta_stage_authorizations SET executions = executions + 1
           WHERE authorization_id = ?", row$authorization_id
   )
+  # A deletion frees numbers, and they are used again.
+  db_execute(
+    con, "UPDATE meta_stage_authorizations SET first_revision_id = min(first_revision_id, ?)
+          WHERE authorization_id = ?", next_revision(con), row$authorization_id
+  )
   row$executions <- row$executions + 1L
-  row$operations <- as.character(unlist(jsonlite::fromJSON(row$operations)))
   sync$stage <- row
-  sync$first_new_revision <- db_query(
-    con, "SELECT coalesce(max(raw_revision_id), 0) + 1 AS id FROM raw_record_revisions"
-  )$id
   NULL
 }
 
-# A clock that was set back must not make it last longer.
+stage_fits <- function(settings, row) {
+  limit <- STAGE_LIMITS[[row$stage]]
+  within <- row$max_requests <= limit$requests && row$max_files <= limit$files &&
+    row$max_tokens <= limit$tokens && row$max_executions <= limit$executions &&
+    row$expires_at - seconds_of(row$created_at) <= limit$hours * 3600 + CLOCK_TOLERANCE_SECONDS
+  if (row$stage == "G1") {
+    return(within)
+  }
+  within && all(row$operations %in% enabled_operations(settings)) &&
+    !is.null(settings$history_start) && settings$history_start <= row$window_start &&
+    length(days_between(row$window_start, row$window_end)) <= limit$days
+}
+
+# If the clock is changed, correct_clock() moves the end with it, so the time stays as it is.
 stage_in_time <- function(row, now) now < row$expires_at && now >= seconds_of(row$created_at)
 seconds_of <- function(time) {
   as.numeric(as.POSIXct(time, "UTC", format = "%Y-%m-%dT%H:%M:%SZ"))
@@ -407,9 +434,17 @@ unread_stage_days <- function(sync, operation) {
   setdiff(rev(days_between(stage$window_start, stage$window_end)), done)
 }
 
-# Did a stage end although some of its days could not be read, for example after failures?
+# Did a stage end although some of its days or records could not be read?
 stage_has_gaps <- function(sync) {
-  !is.null(sync$stage) && any(vapply(intersect(WINDOW_OPERATIONS, sync$operations), function(one) {
+  if (is.null(sync$stage)) {
+    return(FALSE)
+  }
+  waiting <- db_query(sync$con, paste(
+    "SELECT DISTINCT w.operation FROM sync_work w
+     WHERE w.source_id = ? AND w.kind <> 'interpret' AND w.state = 'pending'", stage_condition(sync)
+  ), sync$source_id)$operation
+  windows <- intersect(WINDOW_OPERATIONS, sync$operations)
+  any(waiting %in% sync$operations) || any(vapply(windows, function(one) {
     length(unread_stage_days(sync, one)) > 0
   }, TRUE))
 }
@@ -441,8 +476,9 @@ settle_stage <- function(sync, outcome) {
   sound <- check_structure(con, "quick") && check_structure(con, "full")
   if (sound && !is.null(sync$rules)) {
     new <- db_query(
-      con, "SELECT raw_revision_id AS id FROM raw_record_revisions WHERE raw_revision_id >= ?",
-      sync$first_new_revision
+      con, "SELECT raw_revision_id AS id FROM raw_record_revisions WHERE raw_revision_id >= (
+              SELECT first_revision_id FROM meta_stage_authorizations WHERE authorization_id = ?)",
+      id
     )$id
     if (!all(vapply(new, function(one) only_approved_fields(con, sync$rules, one), TRUE))) {
       suspend_database(database_file(con), "writes", "privacy_violated")
@@ -452,10 +488,11 @@ settle_stage <- function(sync, outcome) {
   used <- stage_use(con, id)
   too_many <- used$requests > sync$stage$max_requests || used$files > sync$stage$max_files ||
     used$tokens > sync$stage$max_tokens
+  if (too_many) suspend_database(database_file(con), "writes", "limit_exceeded")
   if (!sound || too_many) outcome <- list(state = "failed", reason = "stage_check_failed")
   reason <- if (outcome$state %in% c("failed", "cancelled")) {
     outcome$reason
-  } else if (outcome$state == "finished") {
+  } else if (outcome$state == "finished" && is.na(outcome$reason)) {
     "completed"
   } else if (sync$stage$executions >= sync$stage$max_executions ||
                used$requests >= sync$stage$max_requests) {

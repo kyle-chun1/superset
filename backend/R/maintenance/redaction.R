@@ -35,36 +35,59 @@ revoked_fields <- function(con, rules) {
 
 # Does another result, the identity or the check of a recording depend on it? The blocks of a
 # recording have a policy of their own, which this does not change.
-redaction_supported <- function(rules, fields) {
+redaction_supported <- function(dictionaries, fields) {
   all(vapply(seq_len(nrow(fields)), function(row) {
     operation <- fields$operation[row]
     path <- fields$field_path[row]
     spec <- RAW_OPERATIONS[[operation]]
     fixed <- c(spec$identity, spec$required, spec$local, spec$utc, spec$updated)
     compared <- sub("^[$][.]", "", RECORDING_FIELDS[[operation]])
-    columns <- vapply(field_metrics(rules, operation, path), `[[`, "", "column")
+    columns <- vapply(field_metrics(dictionaries, operation, path), `[[`, "", "column")
     !is.null(spec) && !path %in% c(fixed, compared) && !any(columns %in% CONTEXT_COLUMNS)
   }, TRUE))
 }
 
-field_metrics <- function(rules, operation, path) {
-  Filter(function(metric) {
-    any(vapply(metric$sources, function(source) {
-      source$operation == operation && source$path == path
-    }, TRUE))
-  }, usable_metrics(rules$dictionary, RAW_OPERATIONS[[operation]]$domain))
+# Every dictionary that an interpretation was made with. The present one no longer has a field that
+# the policy has lost, so it cannot say where the older ones have put it.
+used_dictionaries <- function(con, rules) {
+  used <- db_query(con, "SELECT DISTINCT dictionary FROM meta_pipeline_versions")[[1]]
+  used <- used[grepl("^[0-9]+$", used)]
+  found <- lapply(used, function(version) {
+    tryCatch(
+      load_dictionary(rules$definitions_dir, version),
+      ingest_error = function(e) maintenance_abort("redaction_unsupported")
+    )
+  })
+  stats::setNames(found, used)
+}
+
+# The measurements with this source, each with the dictionary that says so.
+field_metrics <- function(dictionaries, operation, path) {
+  unlist(lapply(dictionaries, function(dictionary) {
+    found <- Filter(function(metric) {
+      any(vapply(metric$sources, function(source) {
+        source$operation == operation && source$path == path
+      }, TRUE))
+    }, usable_metrics(dictionary, RAW_OPERATIONS[[operation]]$domain))
+    lapply(found, function(metric) {
+      list(metric = metric$metric, column = metric$column, dictionary = dictionary$version)
+    })
+  }), recursive = FALSE, use.names = FALSE)
 }
 
 preview_redaction <- function(con, rules) {
   fields <- revoked_fields(con, rules)
   if (nrow(fields) == 0) maintenance_abort("redaction_none")
-  if (!redaction_supported(rules, fields)) maintenance_abort("redaction_unsupported")
+  dictionaries <- used_dictionaries(con, rules)
+  if (!redaction_supported(dictionaries, fields)) maintenance_abort("redaction_unsupported")
+  # A damaged text can hold the value under a name that is no longer recognized. So nothing is noted
+  # if anything of these kinds is damaged. The owner has to look at that first.
+  for (operation in unique(fields$operation)) check_texts(con, operation)
   affected <- lapply(seq_len(nrow(fields)), function(row) {
-    field_holders(con, rules, fields$operation[row], fields$field_path[row])
+    field_holders(con, dictionaries, fields$operation[row], fields$field_path[row])
   })
   revisions <- sort(unique(unlist(lapply(affected, `[[`, "revisions"))))
   versions <- sort(unique(unlist(lapply(affected, `[[`, "versions"))))
-  # Nothing is noted if something is damaged. The owner has to look at that first.
   hashes <- vapply(revisions, function(id) sha256_text(stored_payload(con, id)), "")
   snapshots <- vapply(versions, function(id) sha256_text(stored_snapshot(con, id)$snapshot), "")
   observations <- rows_for(con, versions, "
@@ -79,6 +102,19 @@ preview_redaction <- function(con, rules) {
   with_confirmation(con, preview, list(
     fields, rules$versions$privacy_policy, revisions, hashes, versions, snapshots
   ))
+}
+
+check_texts <- function(con, operation) {
+  revisions <- db_query(
+    con, "SELECT raw_revision_id AS id FROM raw_record_revisions JOIN raw_records
+            USING (raw_record_id) WHERE operation = ?", operation
+  )$id
+  for (id in revisions) stored_payload(con, id)
+  versions <- db_query(
+    con, "SELECT observation_version_id AS id FROM core_observation_versions JOIN core_observations
+            USING (observation_id) WHERE domain = ?", operation_domain(operation)
+  )$id
+  for (id in versions) stored_snapshot(con, id)
 }
 
 redact_history <- function(con, config, backup, source_root, rules, confirmation) {
@@ -98,8 +134,9 @@ redact_history <- function(con, config, backup, source_root, rules, confirmation
 }
 
 # Where is a field stored? In revisions, also as a null or as a noted problem, and in every
-# interpretation that has a value or a status of its measurement.
-field_holders <- function(con, rules, operation, path) {
+# interpretation that could have its value: made with a dictionary that reads this field, from a
+# revision of this kind. Another source can have stated the same value, which cannot be told.
+field_holders <- function(con, dictionaries, operation, path) {
   revisions <- db_query(
     con, "SELECT v.raw_revision_id AS id FROM raw_record_revisions v
             JOIN raw_records r USING (raw_record_id)
@@ -108,29 +145,42 @@ field_holders <- function(con, rules, operation, path) {
             WHERE raw_revision_id = v.raw_revision_id AND field_path = ?3))",
     operation, paste0("$.", path), path
   )$id
-  versions <- lapply(field_metrics(rules, operation, path), function(metric) {
+  versions <- lapply(field_metrics(dictionaries, operation, path), function(metric) {
     db_query(
-      con, "SELECT observation_version_id AS id FROM core_observation_versions
-            WHERE json_type(snapshot, ?) IS NOT NULL OR json_type(snapshot, ?) IS NOT NULL",
-      paste0("$.values.", metric$column), sprintf('$.statuses."%s"', metric$metric)
+      con, "SELECT observation_version_id AS id FROM core_observation_versions v
+              JOIN meta_pipeline_versions USING (pipeline_version_id)
+            WHERE dictionary = ?1
+              AND (json_type(snapshot, ?2) IS NOT NULL OR json_type(snapshot, ?3) IS NOT NULL)
+              AND (NOT EXISTS (SELECT 1 FROM core_observation_lineage l
+                               WHERE l.observation_version_id = v.observation_version_id)
+                   OR EXISTS (SELECT 1 FROM core_observation_lineage l
+                                JOIN raw_record_revisions USING (raw_revision_id)
+                                JOIN raw_records USING (raw_record_id)
+                              WHERE l.observation_version_id = v.observation_version_id
+                                AND operation = ?4))",
+      metric$dictionary, paste0("$.values.", metric$column),
+      sprintf('$.statuses."%s"', metric$metric), operation
     )$id
   })
-  list(revisions = revisions, versions = unique(unlist(versions)))
+  list(revisions = sort(revisions), versions = unique(unlist(versions)))
 }
 
 # Inside the transaction with the exception. Every hash is checked before it is replaced.
 redact_fields <- function(con, rules, id, fields) {
-  if (!redaction_supported(rules, fields)) maintenance_abort("redaction_unsupported")
+  dictionaries <- used_dictionaries(con, rules)
+  if (!redaction_supported(dictionaries, fields)) maintenance_abort("redaction_unsupported")
   for (row in seq_len(nrow(fields))) {
     operation <- fields$operation[row]
     path <- fields$field_path[row]
-    holders <- field_holders(con, rules, operation, path)
+    holders <- field_holders(con, dictionaries, operation, path)
     for (revision_id in holders$revisions) {
       redact_revision(con, rules, id, revision_id, operation, path)
     }
-    for (metric in field_metrics(rules, operation, path)) {
-      for (version_id in holders$versions) redact_version(con, version_id, metric)
-      redact_current_rows(con, metric)
+    for (metric in field_metrics(dictionaries, operation, path)) {
+      for (version_id in holders$versions) {
+        redact_version(con, version_id, metric)
+        redact_current_rows(con, version_id, metric)
+      }
     }
     observations <- rows_for(con, holders$versions, "
       SELECT observation_id FROM core_observation_versions WHERE observation_version_id = ?")
@@ -156,6 +206,30 @@ redact_revision <- function(con, rules, id, revision_id, operation, path) {
   db_execute(
     con, "INSERT INTO meta_redacted_revisions VALUES (?, ?) ON CONFLICT DO NOTHING",
     revision_id, id
+  )
+  renew_unresolved_key(con, revision_id, text)
+}
+
+# A record without an identity has a hash of its content as its key. That of the old content would
+# still let somebody test a guess. The new one is what reading the same record today would give.
+renew_unresolved_key <- function(con, revision_id, payload) {
+  record <- as.list(db_query(
+    con, "SELECT raw_record_id, source_id, operation, identity_key FROM raw_records
+          JOIN raw_record_revisions USING (raw_record_id) WHERE raw_revision_id = ?", revision_id
+  ))
+  if (!startsWith(record$identity_key, "unresolved:")) {
+    return(invisible())
+  }
+  key <- unresolved_key(list(payload = payload, issues = filter_issues(con, revision_id)))
+  taken <- db_query(
+    con, "SELECT 1 FROM raw_records WHERE source_id = ? AND operation = ? AND identity_key = ?
+            AND raw_record_id <> ?", record$source_id, record$operation, key, record$raw_record_id
+  )
+  # Two records that only differed in the removed field.
+  if (nrow(taken) > 0) key <- paste0(key, ":", record$raw_record_id)
+  db_execute(
+    con, "UPDATE raw_records SET identity_key = ? WHERE raw_record_id = ?", key,
+    record$raw_record_id
   )
 }
 
@@ -208,18 +282,29 @@ redact_version <- function(con, version_id, metric) {
 }
 
 # The next interpretation brings the value back if another field that is still allowed states it.
-redact_current_rows <- function(con, metric) {
+redact_current_rows <- function(con, version_id, metric) {
+  observation <- db_query(
+    con, "SELECT observation_id AS id FROM core_observations WHERE current_version_id = ?",
+    version_id
+  )$id
+  if (length(observation) == 0) {
+    return(invisible())
+  }
   column <- strsplit(metric$column, ".", fixed = TRUE)[[1]]
   # Names from the dictionary, which check_metric() has checked.
   db_execute(con, sprintf(
-    "UPDATE %s SET %s = NULL WHERE %s IS NOT NULL", column[1], column[2], column[2]
-  ))
-  db_execute(con, "DELETE FROM core_measurement_status WHERE metric_key = ?", metric$metric)
+    "UPDATE %s SET %s = NULL WHERE observation_id = ?", column[1], column[2]
+  ), observation)
+  db_execute(
+    con, "DELETE FROM core_measurement_status WHERE metric_key = ? AND observation_id = ?",
+    metric$metric, observation
+  )
 }
 
-fields_removed <- function(con, rules, fields, interpreted = TRUE) {
+fields_removed <- function(con, rules, fields) {
+  dictionaries <- used_dictionaries(con, rules)
   all(vapply(seq_len(nrow(fields)), function(row) {
-    holders <- field_holders(con, rules, fields$operation[row], fields$field_path[row])
-    length(holders$revisions) == 0 && (!interpreted || length(holders$versions) == 0)
+    holders <- field_holders(con, dictionaries, fields$operation[row], fields$field_path[row])
+    length(holders$revisions) == 0 && length(holders$versions) == 0
   }, TRUE))
 }

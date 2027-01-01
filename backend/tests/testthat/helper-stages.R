@@ -65,8 +65,8 @@ accepted_stage <- function(s, stage) {
     INSERT INTO meta_stage_authorizations
       (authorization_id, stage, instance, code_sha256, window_start, window_end, operations,
        max_requests, max_files, max_tokens, max_executions, created_at, expires_at, ended_at,
-       end_reason, accepted_at)
-    VALUES (?, ?, 'earlier', ?, ?, ?, '[]', 1, 0, 1, 1, ?, 0, ?, 'completed', ?)",
+       end_reason, accepted_at, first_revision_id)
+    VALUES (?, ?, 'earlier', ?, ?, ?, '[]', 1, 0, 1, 1, ?, 0, ?, 'completed', ?, 1)",
     params = list(
       random_id(), stage, strrep("a", 64), if (stage == "G1") NA else "2030-01-01",
       if (stage == "G1") NA else "2030-01-01", "2030-01-02T00:00:00Z", "2030-01-02T00:00:00Z",

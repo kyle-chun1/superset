@@ -29,14 +29,14 @@ timezone_rules <- function(folder = timezone_folder()) {
   key <- paste0("rules:", folder$dir)
   if (is.null(timezone_cache[[key]])) {
     zones <- sort(suppressWarnings(OlsonNames()), method = "radix")
+    zones <- zones[file.exists(file.path(folder$dir, zones))]
     files <- file.path(folder$dir, zones)
-    files <- files[file.exists(files)]
     # Without tables R takes every zone for UTC, without saying so.
     if (length(files) < 100) ingest_abort("time_zones_missing")
     hashes <- vapply(files, file_sha256, "", USE.NAMES = FALSE)
     version <- attr(OlsonNames(), "Version")
     timezone_cache[[key]] <- list(
-      fingerprint = sha256_text(paste(zones[seq_along(files)], hashes, collapse = "\n")),
+      fingerprint = sha256_text(paste(zones, hashes, collapse = "\n")),
       version = if (is.null(version)) NA_character_ else version, origin = folder$origin,
       r_version = paste(R.version$major, R.version$minor, sep = ".")
     )
@@ -48,7 +48,8 @@ timezone_rules <- function(folder = timezone_folder()) {
 timezone_rules_id <- function(con, tables = timezone_rules()) {
   db_execute(
     con, "INSERT INTO meta_timezone_rules (fingerprint, version, origin, r_version, first_used_at)
-          VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+          SELECT ?1, ?2, ?3, ?4, ?5
+          WHERE NOT EXISTS (SELECT 1 FROM meta_timezone_rules WHERE fingerprint = ?1)",
     tables$fingerprint, tables$version, tables$origin, tables$r_version, utc_now()
   )
   db_query(

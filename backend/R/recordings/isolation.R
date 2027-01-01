@@ -29,12 +29,13 @@ isolation_command <- function(node, reads, system = Sys.info()[["sysname"]]) {
   }
 }
 
-# Where Node and its libraries are. Only programs are there.
+# Where the libraries of Node are, besides those of the system. Only Homebrew has any. Every other
+# Node is a single program, and the folders around it can hold anything: ~/bin/node is in the home
+# folder.
 node_folders <- function(node) {
-  folder <- dirname(dirname(node))
   brew <- c("/opt/homebrew", "/usr/local")
   brew <- brew[startsWith(node, paste0(brew, "/Cellar/"))]
-  c(folder, if (length(brew) == 1) file.path(brew, c("Cellar", "opt", "lib")))
+  if (length(brew) == 1) file.path(brew, c("Cellar", "opt", "lib")) else character()
 }
 
 sandbox_profile <- function(node, reads) {
@@ -42,15 +43,20 @@ sandbox_profile <- function(node, reads) {
   if (any(grepl('["\\\\\n]', c(node, reads)))) ingest_abort("invalid_argument")
   rule <- function(kind, paths) sprintf('(%s "%s")', kind, paths)
   folders <- dir.exists(reads)
-  parents <- unique(unlist(lapply(c(node_folders(node), reads), folders_above)))
+  parents <- unique(unlist(lapply(c(node_folders(node), node, reads), folders_above)))
   paste(c(
     "(version 1)", "(deny default)",
+    # Not part of the default. Without it, native code could read the settings of other programs.
+    "(deny process-info*)",
     paste("(allow process-exec", rule("literal", node), ")"),
-    "(allow sysctl-read)",
+    # What kind of computer it is.
+    "(allow sysctl-read", "(sysctl-name-prefix \"hw.\")", rule("sysctl-name", c(
+      "kern.osrelease", "kern.osproductversion", "kern.ostype", "kern.version", "kern.hostname"
+    )), ")",
     "(allow file-read*",
     rule("subpath", c("/usr/lib", "/System/Library", "/System/Volumes/Preboot/Cryptexes",
                       node_folders(node), reads[folders])),
-    rule("literal", c("/", "/dev/null", "/dev/urandom", "/dev/random", reads[!folders])), ")",
+    rule("literal", c("/", "/dev/null", "/dev/urandom", "/dev/random", node, reads[!folders])), ")",
     # The names of the folders on the way, not what is in them.
     "(allow file-read-metadata", rule("literal", c(parents, "/var", "/tmp", "/etc")), ")"
   ), collapse = "\n")
@@ -71,9 +77,10 @@ bubblewrap_arguments <- function(node, reads) {
   c(
     "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
     bind("--ro-bind-try", libraries),
-    # A system Node is in /usr/bin, among other programs, so only the one file is shown.
-    bind("--ro-bind", if (dirname(node) == "/usr/bin") node else dirname(dirname(node))),
-    bind("--ro-bind", reads), "--dev", "/dev", "--chdir", "/"
+    # Only the program itself, not what is beside it.
+    bind("--ro-bind", c(node, reads)), "--dev", "/dev",
+    # The folders above these files are in memory and could be written to without this.
+    "--remount-ro", "/dev", "--remount-ro", "/", "--chdir", "/"
   )
 }
 

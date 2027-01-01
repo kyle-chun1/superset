@@ -214,7 +214,11 @@ remove_old_logs <- function(sync) {
   con <- sync$con
   before <- utc_text(sync$clock$now() - SYNC_LOG_DAYS * 86400)
   ingest_transaction(con, function() {
-    db_execute(con, "DELETE FROM sync_requests WHERE dispatched_at < ? AND counted_at < ?",
+    db_execute(con, "
+      DELETE FROM sync_requests WHERE dispatched_at < ? AND counted_at < ?
+        -- They count for as long as the owner's authorization is open, whatever the clock says.
+        AND run_id NOT IN (SELECT run_id FROM sync_runs JOIN meta_stage_authorizations
+                             USING (authorization_id) WHERE ended_at IS NULL)",
                before, sync$clock$now() - 86400)
     db_execute(
       con, "DELETE FROM sync_work WHERE state IN ('completed', 'cancelled') AND updated_at < ?",

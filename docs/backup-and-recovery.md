@@ -50,7 +50,7 @@ an interrupted one left there.
 | Command | Effect |
 |---|---|
 | `delete --list FILE` | Permanently removes observations with all their versions and source records. They cannot come back through synchronization or a restoration |
-| `redact` | Removes a field from all history, after the owner has approved a storage policy without it |
+| `redact` | Removes a field from all history, after the owner has approved a storage policy without it. A value that two fields can have stated goes too, until `garmin_sync.R --revalidate` takes it from the one that is still allowed. Refused while a text of the same kind is damaged |
 | `resume` | Finishes one of these after an interruption. Until then no backup and no synchronization begins |
 | `purge-deleted` | Removes older backups that can still hold what was deleted, after a newer verified one exists |
 
@@ -73,7 +73,8 @@ that `status` shows after each deletion.**
 ## Restoring
 
 1. `list-backups`, then `prepare-restore --backup NAME --identity FILE`. The active database is not touched. The copy is checked, upgraded,
-   and every deletion and redaction is applied.
+   and every deletion and redaction is applied. An unfinished deletion must be ended with `resume` first. A later deletion removes the
+   prepared copy.
 2. Read the preview, then `activate-restore --confirm CODE`. The old database stays beside the new one, unencrypted.
 3. After an interruption: `continue-restore`.
 4. When everything is right: `remove-leftovers`.
@@ -92,7 +93,8 @@ access stays stopped**, because nobody knows whether Garmin demanded a pause. Wa
 | Finding | What follows |
 |---|---|
 | One damaged record, recording or interpretation | It is not used. Synchronization reads it again |
-| Broken references, returned deleted data, wrong ledger | All writing stops |
+| Broken references, returned deleted data, wrong ledger | All writing stops. A lost ledger is written again by `backup`, and `resume` and `redact` still work for what they repair |
+| Anything found | `check` ends with status 1 |
 | Damaged file | Nothing opens the database |
 | Damaged backup | It does not count |
 
@@ -112,5 +114,5 @@ confirmation, if a verified encrypted backup exists. Nothing removes them automa
 
 ## Development data
 
-Migrations only go forward. A failed one rolls back completely. One that succeeded but was wrong is undone by restoring the backup from before.
+Migrations only go forward. A database with real data needs `set-up-backups` before its upgrade, and that works with the older version too. A failed one rolls back completely. One that succeeded but was wrong is undone by restoring the backup from before.
 Development databases hold synthetic data and can be deleted and recreated with `make db-init`.

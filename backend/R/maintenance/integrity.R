@@ -187,7 +187,7 @@ CONSISTENCY_QUERIES <- list(
 
 unfulfilled_directives <- function(con, rules) {
   ids <- db_query(con, "SELECT deletion_id FROM meta_deletions WHERE completed_at IS NOT NULL")[[1]]
-  sum(!vapply(ids, function(id) directive_fulfilled(con, rules, id, interpreted = FALSE), TRUE))
+  sum(!vapply(ids, function(id) directive_fulfilled(con, rules, id), TRUE))
 }
 
 damaged_backups <- function(con, dir) {
@@ -224,7 +224,7 @@ check_everything <- function(con, rules, dir, seconds = 900) {
   count <- function(name) sum(unlist(result$findings[[name]]))
   if (result$state == "complete") {
     passed <- c(
-      "structure_damaged", "references_broken",
+      "structure_damaged", "references_broken", "limit_exceeded",
       if (count("unfulfilled_directives") + count("unapproved_fields") == 0) "privacy_violated",
       if (!is.null(dir) && count("ledger_mismatch") == 0) "ledger_inconsistent"
     )

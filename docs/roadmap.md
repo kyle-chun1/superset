@@ -66,7 +66,7 @@ Details are in [Garmin capabilities](integrations/garmin-capabilities.md).
 | R packages are not checked for known vulnerabilities | Missing process | Before production |
 | The list of documented field names must be renewed when Garmin changes its document | Maintenance | With each new version of the storage allowlist |
 | The check describes only the first element of a list | Known limit | Only if a later check needs it |
-| `garmin_check.R` and `garmin_fit_check.R` are separate ways to contact Garmin, outside of stages | Owner only | Not used once stages are permitted |
+| `garmin_check.R` and `garmin_fit_check.R` were separate ways to contact Garmin, outside of stages | Switched off in M2.6 | Remove them, or send them through the stages, when nobody needs them |
 | Releasing the suppression of a deleted item | Not built | When needed |
 | Real rate limits are unknown | Unverified behavior | Stay cautious, never measure by force |
 | Settings cannot know about the owner's separate check | Known limit, shown truthfully | - |

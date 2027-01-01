@@ -76,7 +76,7 @@ resume_now <- function(store, rules = store$rules) {
 }
 
 # A copy of the definitions with a second storage policy that lacks some fields, as the owner would
-# approve it. Returns the rules.
+# approve it, and with the dictionary that belongs to it. Returns the rules.
 rules_without <- function(..., env = parent.frame()) {
   dir <- file.path(local_dir(env), "definitions")
   dir.create(dir)
@@ -95,7 +95,25 @@ rules_without <- function(..., env = parent.frame()) {
     policy$fields <- Filter(function(group) length(group$paths) > 0, policy$fields)
     writeLines(jsonlite::toJSON(policy, auto_unbox = TRUE, pretty = TRUE), file)
   }
-  load_rules(dir, privacy_policy = "2")
+  dictionary <- file.path(dir, "dictionary", "2")
+  dir.create(dictionary)
+  for (file in list.files(file.path(dir, "dictionary", "1"), full.names = TRUE)) {
+    content <- jsonlite::parse_json(paste(readLines(file), collapse = "\n"))
+    if (!is.null(content$metrics)) {
+      content$metrics <- lapply(content$metrics, function(metric) {
+        metric$sources <- Filter(function(source) {
+          !paste(source$operation, source$path) %in% c(...)
+        }, metric$sources)
+        metric
+      })
+      content$metrics <- Filter(function(metric) length(metric$sources) > 0, content$metrics)
+    }
+    writeLines(
+      jsonlite::toJSON(content, auto_unbox = TRUE, pretty = TRUE, digits = NA, null = "null"),
+      file.path(dictionary, basename(file))
+    )
+  }
+  load_rules(dir, privacy_policy = "2", dictionary = "2")
 }
 
 # Is a text anywhere in the files of the database, or beside it? Also in its WAL file.

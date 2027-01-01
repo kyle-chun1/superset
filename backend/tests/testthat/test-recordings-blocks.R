@@ -122,7 +122,8 @@ test_that("the known reasons are those of the decoder", {
   source <- unlist(lapply(files, readLines))
   lines <- grep("Refused[(]|refuse[(]|fail[(]", source, value = TRUE)
   codes <- unlist(regmatches(lines, gregexpr("(?<=')[a-z]+(_[a-z]+)+(?=')", lines, perl = TRUE)))
-  of_process <- c("decoder_unavailable", "memory_limit", "output_limit", "timeout")
+  of_process <- c("decoder_unavailable", "isolation_unavailable", "memory_limit", "output_limit",
+                  "timeout")
   expect_setequal(c(codes, of_process), DECODER_REFUSALS)
 })
 

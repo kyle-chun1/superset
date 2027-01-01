@@ -121,6 +121,8 @@ publish_encrypted <- function(dir, name, recipients, content, write, before) {
   if (!file.rename(partial, final)) maintenance_abort("verification_failed")
   sync_to_disk(c(final, dir))
   if (file.size(final) != sent$bytes || file_sha256(final) != sent$sha256) {
+    # Made a moment ago, and not what was written. It must not look like a backup.
+    unlink(final)
     maintenance_abort("verification_failed")
   }
   if (!is.null(sent$about)) sent$about <- jsonlite::fromJSON(sent$about)
@@ -221,7 +223,21 @@ expired_backups <- function(con, dir, now = Sys.time()) {
 affected_backups <- function(con, dir) {
   newest <- db_query(con, "SELECT max(generation) AS n FROM meta_deletions")$n
   found <- list_backups(dir)
-  if (is.na(newest)) found[0, ] else found[found$sound & found$ledger_generation < newest, ]
+  if (is.na(newest)) {
+    return(found[0, ])
+  }
+  # Without its description a backup does not say how old it is. The database can know it.
+  known <- db_query(con, "SELECT backup_id, ledger_generation FROM meta_backups")
+  for (row in which(!found$sound)) {
+    same <- which(substr(known$backup_id, 1, 8) == sub(".*-", "", found$name[row]))
+    file <- file.path(dir, paste0(found$name[row], ".age"))
+    found$bytes[row] <- file.size(file)
+    found$sha256[row] <- file_sha256(file)
+    if (length(same) == 1) {
+      found[row, c("backup_id", "ledger_generation")] <- known[same, ]
+    }
+  }
+  found[is.na(found$ledger_generation) | found$ledger_generation < newest, ]
 }
 
 # `keep` is a backup that must be whole before anything is removed.

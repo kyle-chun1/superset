@@ -70,9 +70,13 @@ active_state <- function(config) {
   if (!file.exists(path)) {
     return(none)
   }
+  # Only damage makes it unreadable. Everything else, such as an unfinished deletion or a database
+  # of another environment, stops the restoration, because the database still knows something.
   tryCatch(
     with_database(path, suspended_too = TRUE, function(con) {
-      check_integrity(con)
+      if (!DBI::dbExistsTable(con, "app_metadata") || !is_sound(con)) {
+        return(none)
+      }
       assert_environment(con, config$environment)
       head <- ledger_head(con)
       if (DBI::dbExistsTable(con, "meta_ledger_generations") && nrow(open_deletions(con)) > 0) {
@@ -94,7 +98,17 @@ active_state <- function(config) {
         fingerprint = data_state(con)
       )
     }),
-    maintenance_error = function(e) stop(e), error = function(e) none
+    error = function(e) if (says_damaged(e)) none else stop(e)
+  )
+}
+
+is_sound <- function(con) {
+  tryCatch(
+    {
+      check_integrity(con)
+      TRUE
+    },
+    superset_database_error = function(e) FALSE
   )
 }
 
@@ -387,8 +401,7 @@ activate_restore <- function(config, confirmation) {
           !is_plain_file(staged) || !identical(file_sha256(staged), plan$staged_sha256)) {
       maintenance_abort("restore_unprepared")
     }
-    # The journal replaces an earlier suspension: what it was about is being replaced.
-    unlink(suspension_file(path))
+    # The journal replaces an earlier suspension in one step. What it was about is being replaced.
     suspend_database(
       path, "access", "restoring", staged_sha256 = plan$staged_sha256,
       stamp = format(Sys.time(), "%Y%m%dT%H%M%SZ", tz = "UTC")

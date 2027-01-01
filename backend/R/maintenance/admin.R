@@ -121,7 +121,7 @@ run_admin_command <- function(args, load, migrations_dir = "migrations",
       result <- admin_action(parsed$command, parsed$options, use)
       list(
         status = if (identical(result$state, "interrupted")) 2L else
-          if (identical(result$state, "failed")) 1L else 0L,
+          if (identical(result$state, "failed") || sum(unlist(result$findings)) > 0) 1L else 0L,
         output = as.character(jsonlite::toJSON(
           result, auto_unbox = TRUE, pretty = TRUE, null = "null", na = "null", digits = 3
         )), error = NULL
@@ -135,6 +135,11 @@ run_admin_command <- function(args, load, migrations_dir = "migrations",
     }
   )
 }
+
+ADMIN_REPAIRS <- list(
+  redact = "privacy_violated", resume = c("privacy_violated", "ledger_inconsistent"),
+  backup = "ledger_inconsistent"
+)
 
 admin_action <- function(command, options, use) {
   path <- use$config$db_path
@@ -159,13 +164,21 @@ admin_action <- function(command, options, use) {
   checks <- command %in% c("check", "check-quick")
   # A check must run on what is suspended, and a redaction is what ends unapproved fields.
   allowed <- if (checks) {
-    c("structure_damaged", "references_broken", "privacy_violated", "ledger_inconsistent")
-  } else if (command == "redact") {
-    "privacy_violated"
+    c("structure_damaged", "references_broken", "privacy_violated", "ledger_inconsistent",
+      "limit_exceeded")
+  } else {
+    # And only these repair what they name. A backup writes a lost ledger again.
+    ADMIN_REPAIRS[[command]]
   }
   with_maintenance(path, suspended = allowed, function(con) {
     # A damaged file may not even say which migrations it has.
-    if (!checks) require_current_schema(con, use)
+    if (command == "set-up-backups") {
+      # Needed before an older database can be upgraded.
+      if (!DBI::dbExistsTable(con, "app_metadata")) maintenance_abort("not_ready")
+      assert_environment(con, use$config$environment)
+    } else if (!checks) {
+      require_current_schema(con, use)
+    }
     ADMIN_ACTIONS[[command]](con, options, use)
   })
 }

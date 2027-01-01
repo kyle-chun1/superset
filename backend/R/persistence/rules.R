@@ -43,7 +43,10 @@ pipeline_version_id <- function(con, rules) {
     con, "INSERT INTO meta_pipeline_versions
             (privacy_policy, serialization, validation, dictionary, normalization,
              definitions_sha256, first_used_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE NOT EXISTS (
+            SELECT 1 FROM meta_pipeline_versions
+            WHERE privacy_policy = ?1 AND serialization = ?2 AND validation = ?3
+              AND dictionary = ?4 AND normalization = ?5)",
     v$privacy_policy, v$serialization, v$validation, v$dictionary, v$normalization,
     rules$sha256, utc_now()
   )

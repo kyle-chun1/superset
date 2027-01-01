@@ -29,12 +29,15 @@ owner authorizes one by one. Use is described in [backup and recovery](../backup
 
 ## Limits of these protections
 
-- `sandbox-exec` is called deprecated by Apple, but works on the tested version, macOS 27.2. The probe notices if it stops working.
+- `sandbox-exec` is called deprecated by Apple, but works on the tested version, macOS 27.2.1. The probe notices if it stops working.
 - On Linux, `bwrap` needs unprivileged user namespaces.
 - Somebody with the owner's account can change everything, including the triggers. They protect against mistakes and other programs.
 - A fingerprint of the time zone tables shows that they changed. It cannot bring the old ones back.
 - Removing a suppression, so that a deleted item may return, is not built.
-- `garmin_check.R` and `garmin_fit_check.R` are older, separate ways for the owner to contact Garmin. Stages do not count their requests.
+- `garmin_check.R` and `garmin_fit_check.R` are older ways to contact Garmin that no stage counts. Their `--live` is switched off.
+- If the active database cannot be read at all, an interrupted deletion whose ledger was not written yet is unknown to a
+  restoration. Such a deletion was never reported as done.
+- After a restart of the computer, a clock that was set back cannot be told from time that has not passed yet.
 
 ## Where each decision is built
 

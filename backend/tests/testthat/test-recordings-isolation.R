@@ -67,3 +67,47 @@ test_that("a path cannot add a rule to the sandbox", {
     expect_equal(error$code, "invalid_argument")
   }
 })
+
+test_that("what lies beside a Node that is a single program stays hidden", {
+  places <- c("/home/me/bin", "/home/me/.local/bin", "/usr/local/bin", "/opt")
+  for (node in file.path(places, "node")) {
+    profile <- sandbox_profile(node, "/x/input")
+    allowed <- regmatches(profile, gregexpr('[(]subpath "[^"]*"', profile))[[1]]
+    expect_length(grep("home|local|opt|\"/\"", allowed), 0)
+    expect_match(profile, sprintf('(literal "%s")', node), fixed = TRUE)
+    words <- bubblewrap_arguments(node, "/x/input")
+    shown <- words[which(words == "--ro-bind") + 1]
+    expect_setequal(shown, c(node, "/x/input"))
+    expect_equal(tail(words, 6), c("--remount-ro", "/dev", "--remount-ro", "/", "--chdir", "/"))
+  }
+})
+
+test_that("the settings of other programs cannot be read, also not by native code", {
+  skip_if_not(Sys.info()[["sysname"]] == "Darwin", "macOS only")
+  skip_if_not(nzchar(Sys.which("cc")), "no C compiler")
+  folder <- normalizePath(local_dir())
+  source <- file.path(folder, "look.c")
+  writeLines(c(
+    "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>", "#include <sys/sysctl.h>",
+    "int main(int c, char **v) {",
+    "  static char b[1 << 20]; size_t n = sizeof b;",
+    "  int m[3] = {CTL_KERN, KERN_PROCARGS2, atoi(v[1])};",
+    "  if (sysctl(m, 3, b, &n, 0, 0)) { puts(\"refused\"); return 0; }",
+    "  for (size_t i = 0; i + 9 < n; i++)",
+    "    if (!memcmp(b + i, \"SYNTHETIC\", 9)) { puts(\"read\"); return 0; }",
+    "  puts(\"hidden\"); return 0; }"
+  ), source)
+  program <- file.path(folder, "look")
+  processx::run("cc", c(source, "-o", program))
+  other <- processx::process$new(
+    Sys.which("node")[[1]], c("-e", "setTimeout(() => {}, 30000)"), env = c(X = "SYNTHETIC")
+  )
+  withr::defer(other$kill())
+  Sys.sleep(0.3)
+  look <- function(before) {
+    words <- c(before, program, other$get_pid())
+    trimws(processx::run(words[1], words[-1], error_on_status = FALSE)$stdout)
+  }
+  expect_equal(look(NULL), "read")
+  expect_equal(look(isolation_command(program, folder, "Darwin")), "refused")
+})

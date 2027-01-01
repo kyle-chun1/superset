@@ -105,6 +105,8 @@ CREATE TABLE meta_stage_authorizations (
   executions        INTEGER NOT NULL DEFAULT 0 CHECK (executions BETWEEN 0 AND max_executions),
   created_at        TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   expires_at        REAL NOT NULL,
+  -- Everything stored from here on is looked at when an execution ends, also if one died before.
+  first_revision_id INTEGER NOT NULL CHECK (first_revision_id > 0),
   ended_at          TEXT CHECK (ended_at IS strftime('%Y-%m-%dT%H:%M:%SZ', ended_at)),
   end_reason        TEXT,
   accepted_at       TEXT CHECK (accepted_at IS strftime('%Y-%m-%dT%H:%M:%SZ', accepted_at)),  -- by the owner, after the result
@@ -118,6 +120,9 @@ ALTER TABLE sync_runs ADD COLUMN authorization_id TEXT REFERENCES meta_stage_aut
 --> statement
 CREATE INDEX sync_runs_authorization ON sync_runs (authorization_id)
   WHERE authorization_id IS NOT NULL;
+--> statement
+-- 1 if only some kinds of data were asked for, so the run does not stand for a complete one.
+ALTER TABLE sync_runs ADD COLUMN selection INTEGER NOT NULL DEFAULT 0 CHECK (selection IN (0, 1));
 --> statement
 -- While a row is here, history can be changed. The row cannot be committed: `gone` refers to
 -- something that does not exist, which is checked at the end of the transaction. So the exception
@@ -260,6 +265,58 @@ WHEN EXISTS (
   SELECT 1 FROM core_observation_lineage
   WHERE observation_version_id = NEW.observation_version_id
     AND raw_revision_id = NEW.raw_revision_id)
+BEGIN
+  SELECT RAISE(ABORT, 'history is protected');
+END;
+--> statement
+CREATE TRIGGER raw_validations_no_replace BEFORE INSERT ON raw_validations
+WHEN EXISTS (
+  SELECT 1 FROM raw_validations
+  WHERE raw_validation_id = NEW.raw_validation_id
+    OR (raw_revision_id = NEW.raw_revision_id AND pipeline_version_id = NEW.pipeline_version_id))
+BEGIN
+  SELECT RAISE(ABORT, 'history is protected');
+END;
+--> statement
+CREATE TRIGGER raw_validation_issues_no_replace BEFORE INSERT ON raw_validation_issues
+WHEN EXISTS (
+  SELECT 1 FROM raw_validation_issues
+  WHERE raw_validation_id = NEW.raw_validation_id AND field_path = NEW.field_path
+    AND issue_code = NEW.issue_code)
+BEGIN
+  SELECT RAISE(ABORT, 'history is protected');
+END;
+--> statement
+CREATE TRIGGER core_recording_checks_no_replace BEFORE INSERT ON core_recording_checks
+WHEN EXISTS (
+  SELECT 1 FROM core_recording_checks
+  WHERE check_id = NEW.check_id
+    OR (raw_revision_id = NEW.raw_revision_id
+        AND observation_version_id = NEW.observation_version_id AND rules = NEW.rules))
+BEGIN
+  SELECT RAISE(ABORT, 'history is protected');
+END;
+--> statement
+CREATE TRIGGER meta_pipeline_versions_no_replace BEFORE INSERT ON meta_pipeline_versions
+WHEN EXISTS (
+  SELECT 1 FROM meta_pipeline_versions
+  WHERE pipeline_version_id = NEW.pipeline_version_id
+    OR (privacy_policy = NEW.privacy_policy AND serialization = NEW.serialization
+        AND validation = NEW.validation AND dictionary = NEW.dictionary
+        AND normalization = NEW.normalization))
+BEGIN
+  SELECT RAISE(ABORT, 'history is protected');
+END;
+--> statement
+CREATE TRIGGER meta_timezone_rules_no_replace BEFORE INSERT ON meta_timezone_rules
+WHEN EXISTS (
+  SELECT 1 FROM meta_timezone_rules
+  WHERE timezone_rules_id = NEW.timezone_rules_id OR fingerprint = NEW.fingerprint)
+BEGIN
+  SELECT RAISE(ABORT, 'history is protected');
+END;
+--> statement
+CREATE TRIGGER meta_timezone_rules_no_update BEFORE UPDATE ON meta_timezone_rules
 BEGIN
   SELECT RAISE(ABORT, 'history is protected');
 END;
