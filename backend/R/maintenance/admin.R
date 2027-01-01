@@ -137,7 +137,7 @@ run_admin_command <- function(args, load, migrations_dir = "migrations",
 }
 
 ADMIN_REPAIRS <- list(
-  redact = "privacy_violated", resume = c("privacy_violated", "ledger_inconsistent"),
+  redact = "privacy_violated", resume = c("privacy_violated", "ledger_inconsistent", "references_broken"),
   backup = "ledger_inconsistent"
 )
 
@@ -302,7 +302,7 @@ with_implications <- function(con, use, preview) {
   dir <- open_destination(con, use$config, use$backup, use$source_root)
   c(preview[setdiff(names(preview), c("source_id", "confirmation"))], list(
     irreversible = TRUE,
-    backups_that_keep_it = sum(list_backups(dir)$sound),
+    backups_that_keep_it = nrow(list_backups(dir)),
     until = "They are older than 90 days and removed, or purge-deleted is used.",
     next_ledger = ledger_head(con)$generation + 1,
     unencrypted_copies = length(leftover_copies(use$config$db_path))

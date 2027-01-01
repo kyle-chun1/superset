@@ -41,6 +41,9 @@ synchronize <- function(path, definitions_dir, settings, request, open_client,
       sync$stage$operations
     }
     sync$workloads <- SYNC_WORKLOADS[[request$mode]]
+    # A recording that contradicts its activity leads to another look at both, which belongs to the
+    # stage: otherwise it would wait forever.
+    if (!is.null(sync$stage)) sync$workloads <- union(sync$workloads, "reconciliation")
     if (!is.null(request$domains)) {
       ingest_transaction(sync$con, function() {
         db_execute(sync$con, "UPDATE sync_runs SET selection = 1 WHERE run_id = ?", sync$run_id)
@@ -99,10 +102,10 @@ what_is_missing <- function(sync) {
     "provider_refused"
   } else if ("incremental" %in% sync$workloads && length(not_up_to_date(sync, windows)) > 0) {
     "recent_days_unread"
-  } else if (isFALSE(sync$decoder) && length(ready_work(sync, RECORDING_OPERATION)) > 0) {
+  } else if (isFALSE(sync$decoder) && RECORDING_OPERATION %in% waiting_operations(sync)) {
     "decoder_missing"
-  } else if (stage_has_gaps(sync)) {
-    "stage_days_unread"
+  } else {
+    switch(stage_gaps(sync), open = "stage_days_unread", refused = "provider_refused")
   }
 }
 

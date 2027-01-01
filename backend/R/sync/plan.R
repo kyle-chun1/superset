@@ -18,6 +18,10 @@ plan_execution <- function(sync) {
   sync$today <- local_day(sync$clock)
   sync$planned_windows <- integer()
   sync$nothing_due <- character()
+  # A stage reads its days, and what follows from them, but takes up nothing else again.
+  if (!is.null(sync$stage)) {
+    return(invisible())
+  }
   if ("incremental" %in% sync$workloads) {
     # What was read longest ago first, in case the budget does not cover all.
     last_read <- db_query(
@@ -39,7 +43,8 @@ plan_execution <- function(sync) {
 
 # Before each choice: the next window of history and of reconciliation, unless one is waiting.
 plan_next <- function(sync) {
-  for (workload in intersect(c("backfill", "reconciliation"), sync$workloads)) {
+  planned_here <- c("backfill", if (is.null(sync$stage)) "reconciliation")
+  for (workload in intersect(planned_here, sync$workloads)) {
     for (operation in plannable(sync)) {
       key <- paste(workload, operation)
       if (key %in% sync$nothing_due || window_waits(sync, workload, operation)) next

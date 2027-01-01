@@ -30,10 +30,16 @@ with_maintenance <- function(path, fn, suspended = character()) {
   }))
 }
 
-# A file can be so damaged that no check runs on it. SQLite says so in these words.
-DAMAGED_FILE <- "database disk image is malformed|file is not a database"
+# A file can be so damaged that no check runs on it. SQLite says so in these words. And every
+# database of this application has the WAL mode in its file: one without it is empty, damaged or was
+# not put there by this application.
+DAMAGED_FILE <- paste(
+  "database disk image is malformed", "file is not a database", "unsupported file format",
+  "malformed database schema", "required setting journal_mode", sep = "|"
+)
 says_damaged <- function(e) {
-  !inherits(e, SAFE_ERRORS) && grepl(DAMAGED_FILE, conditionMessage(e))
+  !inherits(e, setdiff(SAFE_ERRORS, "superset_database_error")) &&
+    grepl(DAMAGED_FILE, conditionMessage(e))
 }
 stop_if_damaged <- function(path, code) {
   tryCatch(code, error = function(e) {

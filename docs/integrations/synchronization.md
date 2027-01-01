@@ -123,7 +123,11 @@ database, one version of the code and one file of settings. It ends when it is u
 
 **Every request is compared with it**, whatever the plan says: kind, days, numbers and time. A stage stops at once, and for good, for example if a
 key or access is refused, Garmin asks to wait, unapproved fields would be stored, or something unexpected happens. Afterwards
-`stage-report` shows numbers and fixed codes only, and `accept-stage` opens the way to ask for the next one, if everything was read. Nothing advances by itself.
+`stage-report` shows numbers and fixed codes only, and `accept-stage` opens the way to ask for the next one. That needs everything to be read, or refused by Garmin for good: then the stage ends with
+`provider_refused`, and the report says for each kind how many days are missing. Nothing advances by itself.
+
+A stage reads its days and what follows from them, such as a second look at a recording that contradicts its activity. It takes up
+nothing older again.
 
 After unapproved fields or more requests than authorized, all writing stops until `superset_admin.R check` is complete. Files are only
 downloaded where they can be decoded in isolation.

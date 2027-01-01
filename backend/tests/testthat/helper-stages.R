@@ -41,7 +41,7 @@ stage_request <- function(stage, ...) {
 }
 
 readiness <- function(s, request, permitted = request$stage) {
-  stage_readiness(s$con, s$use, request, permitted, s$time$wall, s$encrypted)
+  stage_readiness(s$con, s$use, request, permitted, s$time$clock, s$encrypted)
 }
 
 # Authorize as the owner would, with the code from the preview.
@@ -51,10 +51,10 @@ authorize <- function(s, stage, ..., accept_earlier = TRUE) {
   earlier <- utils::head(names(STAGE_LIMITS), match(stage, names(STAGE_LIMITS)) - 1)
   if (accept_earlier) for (one in earlier) accepted_stage(s, one)
   preview <- preview_stage(
-    s$con, s$use, request, permitted = stage, now = s$time$wall, encrypted = s$encrypted
+    s$con, s$use, request, permitted = stage, clock = s$time$clock, encrypted = s$encrypted
   )
   authorize_stage(
-    s$con, s$use, request, preview$confirmation, s$time$wall, permitted = stage,
+    s$con, s$use, request, preview$confirmation, s$time$clock, permitted = stage,
     encrypted = s$encrypted
   )
 }
@@ -64,9 +64,9 @@ accepted_stage <- function(s, stage) {
   DBI::dbExecute(s$con, "
     INSERT INTO meta_stage_authorizations
       (authorization_id, stage, instance, code_sha256, window_start, window_end, operations,
-       max_requests, max_files, max_tokens, max_executions, created_at, expires_at, ended_at,
-       end_reason, accepted_at, first_revision_id)
-    VALUES (?, ?, 'earlier', ?, ?, ?, '[]', 1, 0, 1, 1, ?, 0, ?, 'completed', ?, 1)",
+       max_requests, max_files, max_tokens, max_executions, created_at, began_at, expires_at,
+       ended_at, end_reason, accepted_at, first_revision_id)
+    VALUES (?, ?, 'earlier', ?, ?, ?, '[]', 1, 0, 1, 1, ?, 0, 0, ?, 'completed', ?, 1)",
     params = list(
       random_id(), stage, strrep("a", 64), if (stage == "G1") NA else "2030-01-01",
       if (stage == "G1") NA else "2030-01-01", "2030-01-02T00:00:00Z", "2030-01-02T00:00:00Z",

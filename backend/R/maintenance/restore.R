@@ -74,7 +74,7 @@ active_state <- function(config) {
   # of another environment, stops the restoration, because the database still knows something.
   tryCatch(
     with_database(path, suspended_too = TRUE, function(con) {
-      if (!DBI::dbExistsTable(con, "app_metadata") || !is_sound(con)) {
+      if (!DBI::dbExistsTable(con, "app_metadata") || !structure_sound(con)) {
         return(none)
       }
       assert_environment(con, config$environment)
@@ -98,17 +98,25 @@ active_state <- function(config) {
         fingerprint = data_state(con)
       )
     }),
-    error = function(e) if (says_damaged(e)) none else stop(e)
+    error = function(e) {
+      if (!says_damaged(e)) stop(e)
+      # A copy that somebody has put there can be whole, and only lack the mode.
+      if (has_open_deletion(path)) maintenance_abort("privacy_pending")
+      none
+    }
   )
 }
 
-is_sound <- function(con) {
+# Whether the file itself can be read. A reference to something missing does not change what the
+# database knows about deletions, pauses and requests.
+structure_sound <- function(con) {
+  identical(DBI::dbGetQuery(con, "PRAGMA integrity_check")[[1]], "ok")
+}
+
+has_open_deletion <- function(path) {
   tryCatch(
-    {
-      check_integrity(con)
-      TRUE
-    },
-    superset_database_error = function(e) FALSE
+    with_snapshot(path, function(con) structure_sound(con) && nrow(open_deletions(con)) > 0),
+    error = function(e) FALSE
   )
 }
 
@@ -245,7 +253,7 @@ apply_ledger <- function(con, rules, ledger) {
   ingest_transaction(con, function() {
     here <- db_query(con, "SELECT deletion_id FROM meta_deletions")$deletion_id
     if (!all(here %in% deletions$deletion_id)) maintenance_abort("ledger_inconsistent")
-    save_generations(con, ledger)
+    if (ledger$generation > 0) save_generations(con, ledger)
     for (row in seq_len(nrow(deletions))) {
       generation <- deletions$generation[row]
       db_execute(
@@ -277,6 +285,9 @@ apply_ledger <- function(con, rules, ledger) {
     apply_directive(con, rules, id)
     complete_directive(con, rules, id)
   }
+  # A damaged text can hide a removed field, see preview_redaction().
+  redacted <- db_query(con, "SELECT DISTINCT operation FROM meta_redactions")$operation
+  for (operation in redacted) check_texts(con, operation)
   if (nrow(deletions) > 0) clean_storage(con)
   nrow(deletions)
 }

@@ -63,8 +63,9 @@ correct_clock <- function(con, clock, lease_seconds) {
         jump, jump, jump
       )
       db_execute(
-        con, "UPDATE meta_stage_authorizations SET expires_at = expires_at + ?
-              WHERE ended_at IS NULL", jump
+        con, "UPDATE meta_stage_authorizations
+              SET began_at = began_at + ?, expires_at = expires_at + ? WHERE ended_at IS NULL",
+        jump, jump
       )
     }
   }

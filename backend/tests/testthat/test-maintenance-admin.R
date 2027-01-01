@@ -5,7 +5,7 @@ local_admin <- function(env = parent.frame()) {
   s$admin <- function(..., permitted = character()) {
     result <- run_admin_command(
       c(...), function() s$use, migrations_dir, definitions_dir, permitted,
-      now = s$time$wall, encrypted = s$encrypted
+      clock = s$time$clock, encrypted = s$encrypted
     )
     s$printed <- c(s$printed, result$output, result$error)
     if (!is.null(result$output)) {
@@ -262,5 +262,45 @@ test_that("a database of the version before can be prepared for its upgrade with
   expect_maintenance_error("busy", upgrade())
   release()
   expect_equal(upgrade(), "0006_real_data_readiness")
-  expect_equal(list_backups(backup$dir)$kind, "migration")
+  made <- list_backups(backup$dir)
+  expect_equal(made$kind, "migration")
+
+  # This backup is older than any ledger. It can be used at once, also if the database is lost.
+  id <- identities()$one
+  restore <- function(...) admin("prepare-restore", "--backup", made$name, "--identity", id, ...)
+  expect_equal(admin("test-restore", "--backup", made$name, "--identity", id)$status, 0L)
+  expect_equal(restore()$status, 0L)
+  lost <- paste0(config$db_path, ".lost")
+  file.rename(config$db_path, lost)
+  expect_match(restore("--ledger", "1")$error, MAINTENANCE_ERRORS$ledger_missing, fixed = TRUE)
+  expect_equal(restore("--ledger", "0")$status, 0L)
+  # A backup that does not say what it knew leaves that open.
+  description <- file.path(backup$dir, "superset-backup-20300101T000000Z-00000000.age")
+  writeLines("x", description)
+  expect_match(restore("--ledger", "0")$error, MAINTENANCE_ERRORS$ledger_missing, fixed = TRUE)
+  unlink(description)
+  unlink(restore_folder(config$db_path), recursive = TRUE)
+  file.rename(lost, config$db_path)
+
+  # A lost ledger and a new version at once: the backup of the upgrade writes the ledger again.
+  expect_equal(admin("backup")$status, 0L)
+  unlink(ledger_file(backup$dir, 1))
+  admin("check")
+  expect_equal(read_suspension(config$db_path)$reason, "ledger_inconsistent")
+  newer <- file.path(local_dir(), "migrations")
+  dir.create(newer)
+  file.copy(list.files(migrations_dir, full.names = TRUE), newer)
+  writeLines("CREATE TABLE invented (a INTEGER) STRICT;", file.path(newer, "0007_invented.sql"))
+  expect_equal(initialize_database(config, newer, backup, repo_root), "0007_invented")
+  expect_equal(ledger_files(backup$dir), 2)
+})
+
+test_that("a deletion counts each backup, also one that lost its description", {
+  s <- local_admin()
+  save_list(s, 0, id = "41")
+  normalize(s)
+  made <- back_up(s)
+  unlink(file.path(s$backup$dir, paste0(made$name, ".json")))
+  list <- private_file("activity id:41")
+  expect_equal(s$admin("delete", "--list", list)$value$backups_that_keep_it, 1)
 })

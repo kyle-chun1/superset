@@ -67,14 +67,14 @@ Every deletion is written to an encrypted file on the backup disk **before** any
 a number. **Never remove or copy them by hand.** A restoration refuses to continue if the newest one is missing, damaged or does not
 fit to the database. If somebody replaced the database, all backups and all ledgers by older ones together, nothing would notice.
 
-If the database is lost, nobody can say which ledger is the newest. Then `prepare-restore` needs `--ledger NUMBER`. **Write down the number
-that `status` shows after each deletion.**
+If the database is lost, empty or damaged, nobody can say which ledger is the newest. Then `prepare-restore` needs `--ledger NUMBER`. **Write
+down the number that `status` shows after each deletion.** It is 0 as long as the only backup is the one from before the first upgrade.
 
 ## Restoring
 
 1. `list-backups`, then `prepare-restore --backup NAME --identity FILE`. The active database is not touched. The copy is checked, upgraded,
    and every deletion and redaction is applied. An unfinished deletion must be ended with `resume` first. A later deletion removes the
-   prepared copy.
+   prepared copy. If a field was removed since, a backup with a damaged record is refused, because the field could hide in it.
 2. Read the preview, then `activate-restore --confirm CODE`. The old database stays beside the new one, unencrypted.
 3. After an interruption: `continue-restore`.
 4. When everything is right: `remove-leftovers`.

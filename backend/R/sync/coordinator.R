@@ -190,6 +190,11 @@ recover <- function(sync) {
       # It counts as an attempt, so that work that ends the process cannot do so forever.
       postpone_work(sync, as.list(stopped[row, ]), "restart", wait = FALSE)
     }
+    # One that nobody used to its end. Its requests are then ordinary history.
+    db_execute(
+      con, "UPDATE meta_stage_authorizations SET ended_at = ?, end_reason = 'expired'
+            WHERE ended_at IS NULL AND expires_at <= ?", utc_now(), sync$clock$now()
+    )
   })
   clean_workspaces(sync$base, sync$source_root)
   remove_old_logs(sync)

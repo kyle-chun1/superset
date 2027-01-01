@@ -95,7 +95,8 @@ check_stage_request <- function(given, today) {
 # One TRUE or FALSE for each condition. Everything must hold. `use` is list(config, backup, garmin,
 # sync, source_root). Nothing here reads the key or contacts anybody.
 stage_readiness <- function(con, use, request, permitted = LIVE_STAGES_PERMITTED,
-                            now = as.numeric(Sys.time()), encrypted = disk_is_encrypted) {
+                            clock = sync_clock(), encrypted = disk_is_encrypted) {
+  now <- clock$now()
   path <- use$config$db_path
   files <- "original_file" %in% request$operations
   dir <- tryCatch(
@@ -208,23 +209,25 @@ preview_stage <- function(con, use, request, ...) {
 }
 
 # Only the owner calls this, through superset_admin.R. An earlier authorization ends.
-authorize_stage <- function(con, use, request, confirmation, now = as.numeric(Sys.time()), ...) {
-  preview <- preview_stage(con, use, request, now = now, ...)
+authorize_stage <- function(con, use, request, confirmation, clock = sync_clock(), ...) {
+  preview <- preview_stage(con, use, request, clock = clock, ...)
   require_confirmation(preview, confirmation)
   if (!all(preview$ready)) maintenance_abort("stage_not_ready")
   id <- random_id()
   ingest_transaction(con, function() {
+    # The clock could have been changed since the last reading. Read now, a later change is seen.
+    now <- correct_clock(con, clock, use$sync$settings$lease_seconds)
     end_authorizations(con, "replaced")
     db_execute(
       con, "INSERT INTO meta_stage_authorizations
               (authorization_id, stage, instance, code_sha256, window_start, window_end, operations,
-               max_requests, max_files, max_tokens, max_executions, created_at, expires_at,
-               first_revision_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+               max_requests, max_files, max_tokens, max_executions, created_at, began_at,
+               expires_at, first_revision_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id, request$stage, database_instance(con), preview$code, request$window_start,
       request$window_end, as.character(jsonlite::toJSON(request$operations)),
       request$max_requests, request$max_files, request$max_tokens, request$max_executions,
-      utc_text(now), now + request$valid_hours * 3600, next_revision(con)
+      utc_text(now), now, now + request$valid_hours * 3600, next_revision(con)
     )
     # The state before the stage has to stay available until the owner has accepted the result.
     db_execute(
@@ -248,22 +251,28 @@ end_authorizations <- function(con, reason) {
 }
 
 # The owner has looked at the result of the last authorization of a stage and accepts it. Only then
-# can the next stage be authorized, and the backup from before is not needed any more. An
-# authorization that was used up before everything was read shows too little to be accepted.
+# can the next stage be authorized, and the backups from before are not needed any more. What the
+# provider has refused for good can be accepted, and stage-report names it. An authorization that
+# was used up while something could still be read shows too little.
+STAGE_ACCEPTABLE <- c("completed", "provider_refused")
 accept_stage <- function(con, stage) {
   ingest_transaction(con, function() {
     last <- db_query(
       con, "SELECT authorization_id AS id, ended_at, end_reason FROM meta_stage_authorizations
             WHERE stage = ? ORDER BY created_at DESC, expires_at DESC LIMIT 1", stage
     )
-    if (nrow(last) != 1 || !identical(last$end_reason, "completed")) {
+    if (nrow(last) != 1 || !last$end_reason %in% STAGE_ACCEPTABLE) {
       maintenance_abort("stage_not_finished")
     }
     db_execute(
       con, "UPDATE meta_stage_authorizations SET accepted_at = ? WHERE authorization_id = ?",
       utc_now(), last$id
     )
-    db_execute(con, "UPDATE meta_backups SET held_for = NULL WHERE held_for = ?", last$id)
+    # Also those of earlier authorizations of this stage.
+    db_execute(
+      con, "UPDATE meta_backups SET held_for = NULL WHERE held_for IN (
+              SELECT authorization_id FROM meta_stage_authorizations WHERE stage = ?)", stage
+    )
   })
 }
 
@@ -311,7 +320,7 @@ stage_fits <- function(settings, row) {
   limit <- STAGE_LIMITS[[row$stage]]
   within <- row$max_requests <= limit$requests && row$max_files <= limit$files &&
     row$max_tokens <= limit$tokens && row$max_executions <= limit$executions &&
-    row$expires_at - seconds_of(row$created_at) <= limit$hours * 3600 + CLOCK_TOLERANCE_SECONDS
+    row$expires_at - row$began_at <= limit$hours * 3600 + 1
   if (row$stage == "G1") {
     return(within)
   }
@@ -320,8 +329,8 @@ stage_fits <- function(settings, row) {
     length(days_between(row$window_start, row$window_end)) <= limit$days
 }
 
-# If the clock is changed, correct_clock() moves the end with it, so the time stays as it is.
-stage_in_time <- function(row, now) now < row$expires_at && now >= seconds_of(row$created_at)
+# If the clock is changed, correct_clock() moves both ends with it, so the time stays as it is.
+stage_in_time <- function(row, now) now < row$expires_at && now >= row$began_at
 seconds_of <- function(time) {
   as.numeric(as.POSIXct(time, "UTC", format = "%Y-%m-%dT%H:%M:%SZ"))
 }
@@ -425,7 +434,7 @@ stage_days <- function(sync, operation) {
 
 unread_stage_days <- function(sync, operation) {
   stage <- sync$stage
-  since <- if (stage$stage == "G6") "" else stage$created_at
+  since <- if (stage$stage == "G6") "" else utc_text(stage$began_at)
   done <- db_query(
     sync$con, "SELECT local_date FROM sync_coverage WHERE source_id = ? AND operation = ?
                  AND completed_at >= ? AND completed_on > local_date",
@@ -434,19 +443,42 @@ unread_stage_days <- function(sync, operation) {
   setdiff(rev(days_between(stage$window_start, stage$window_end)), done)
 }
 
-# Did a stage end although some of its days or records could not be read?
-stage_has_gaps <- function(sync) {
+# What a stage has not read: "none", "refused" if the provider has refused all of it for good, or
+# "open" if something can still be read. A stage of which every kind was refused stays open.
+stage_gaps <- function(sync) {
   if (is.null(sync$stage)) {
-    return(FALSE)
+    return("none")
   }
-  waiting <- db_query(sync$con, paste(
+  windows <- intersect(WINDOW_OPERATIONS, sync$operations)
+  unread <- lapply(stats::setNames(nm = windows), function(one) unread_stage_days(sync, one))
+  unrefused <- lapply(windows, function(one) setdiff(unread[[one]], refused_days(sync, one)))
+  if (any(waiting_operations(sync) %in% sync$operations) || any(lengths(unrefused) > 0)) {
+    "open"
+  } else if (!any(lengths(unread) > 0)) {
+    "none"
+  } else if (all(lengths(unread) > 0)) {
+    "open"
+  } else {
+    "refused"
+  }
+}
+
+waiting_operations <- function(sync) {
+  db_query(sync$con, paste(
     "SELECT DISTINCT w.operation FROM sync_work w
      WHERE w.source_id = ? AND w.kind <> 'interpret' AND w.state = 'pending'", stage_condition(sync)
   ), sync$source_id)$operation
-  windows <- intersect(WINDOW_OPERATIONS, sync$operations)
-  any(waiting %in% sync$operations) || any(vapply(windows, function(one) {
-    length(unread_stage_days(sync, one)) > 0
-  }, TRUE))
+}
+
+refused_days <- function(sync, operation) {
+  refused <- db_query(
+    sync$con, paste("SELECT window_start, window_end FROM sync_work
+                     WHERE source_id = ? AND operation = ? AND kind = 'window' AND", REFUSED),
+    sync$source_id, operation
+  )
+  unlist(lapply(seq_len(nrow(refused)), function(row) {
+    days_between(refused$window_start[row], refused$window_end[row])
+  }))
 }
 
 # The first stage: one exchange of the key for a token, which is then forgotten. No data is asked
@@ -488,12 +520,16 @@ settle_stage <- function(sync, outcome) {
   used <- stage_use(con, id)
   too_many <- used$requests > sync$stage$max_requests || used$files > sync$stage$max_files ||
     used$tokens > sync$stage$max_tokens
-  if (too_many) suspend_database(database_file(con), "writes", "limit_exceeded")
+  # There is one reason at a time, and an unapproved field weighs more.
+  if (too_many && sound) suspend_database(database_file(con), "writes", "limit_exceeded")
   if (!sound || too_many) outcome <- list(state = "failed", reason = "stage_check_failed")
   reason <- if (outcome$state %in% c("failed", "cancelled")) {
     outcome$reason
   } else if (outcome$state == "finished" && is.na(outcome$reason)) {
     "completed"
+  } else if (outcome$state == "finished" && sync$stage$stage != "G1" &&
+               stage_gaps(sync) == "refused") {
+    "provider_refused"
   } else if (sync$stage$executions >= sync$stage$max_executions ||
                used$requests >= sync$stage$max_requests) {
     "used_up"
@@ -550,7 +586,27 @@ stage_report <- function(con, stage) {
                       GROUP BY 1, 2 ORDER BY 1, 2"),
     recordings = db_query(con, "SELECT outcome, count(*) AS n FROM core_recording_states
                                 GROUP BY 1 ORDER BY 1"),
+    days = if (stage != "G1") stage_day_counts(con, row),
     suspended = !is.null(read_suspension(database_file(con)))
+  )
+}
+
+# For each kind of data: how many days the authorization names, how many of them were not read, and
+# how many of those the provider has refused.
+stage_day_counts <- function(con, row) {
+  source <- db_query(con, "SELECT source_id AS id FROM meta_sources WHERE source_key = 'garmin'")
+  view <- list(con = con, source_id = source$id, stage = row)
+  operations <- as.character(unlist(jsonlite::fromJSON(row$operations)))
+  operations <- intersect(WINDOW_OPERATIONS, operations)
+  unread <- lapply(operations, function(one) unread_stage_days(view, one))
+  data.frame(
+    operation = operations,
+    asked = rep(length(days_between(row$window_start, row$window_end)), length(operations)),
+    unread = lengths(unread),
+    refused = mapply(
+      function(one, days) length(intersect(days, refused_days(view, one))), operations, unread,
+      USE.NAMES = FALSE
+    )
   )
 }
 

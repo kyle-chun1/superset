@@ -26,8 +26,13 @@ migration_checkpoint <- function(config, backup, source_root, owner) {
   function(con) {
     owner$release <- take_process_lock(paste0(config$db_path, ".sync-lock"))
     if (is.null(owner$release)) maintenance_abort("busy")
-    if (!is.null(read_suspension(config$db_path))) maintenance_abort("suspended")
-    if (config$environment == "test" || !holds_personal_data(con)) {
+    plain <- config$environment == "test" || !holds_personal_data(con)
+    # An encrypted backup writes a lost ledger again, so that is no reason to refuse it.
+    suspended <- read_suspension(config$db_path)$reason
+    if (!is.null(suspended) && (plain || suspended != "ledger_inconsistent")) {
+      maintenance_abort("suspended")
+    }
+    if (plain) {
       return(copy_before_migration(con))
     }
     if (is.null(backup)) backup <- list(dir = NULL, recipients = character(), problem = NULL)

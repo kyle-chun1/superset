@@ -331,3 +331,116 @@ test_that("a prepared restoration leaves no plain copy of what is deleted afterw
   remove_files(store$con, store$config, store$backup, repo_root, "leftover", confirmation)
   expect_false(dir.exists(restore_folder(store$path)))
 })
+
+# The file exchanged for another one, without its journal.
+replace_file <- function(store, bytes) {
+  unlink(paste0(store$path, c("", "-wal", "-shm")))
+  writeBin(bytes, store$path)
+}
+
+test_that("any damage of the active database leaves the way to a backup open", {
+  store <- filled_vault()
+  about <- back_up(store)
+  DBI::dbGetQuery(store$con, "PRAGMA wal_checkpoint(TRUNCATE)")
+  DBI::dbDisconnect(store$con)
+  sound <- readBin(store$path, "raw", file.size(store$path))
+  size <- length(sound)
+  put <- function(at, bytes) replace(sound, at, bytes)
+  text <- grepRaw("CREATE TABLE raw_records", sound, fixed = TRUE)
+  for (bytes in list(
+    raw(0), sound[1:100], sound[1:5000], sound[1:(size %/% 2)], put(1:16, as.raw(1)),
+    put(17:18, as.raw(c(0, 7))), put(19:20, as.raw(1)), put(19:20, as.raw(9)),
+    put(45:48, as.raw(c(0, 0, 0, 99))), put(text:(text + 5), charToRaw("XREATE")),
+    put(101:4096, as.raw(255)), put(size %/% 2 + 0:20000, as.raw(255))
+  )) {
+    replace_file(store, bytes)
+    # Nobody may go on with it, and the command says so with a fixed text.
+    expect_error(
+      with_maintenance(store$path, function(con) {
+        if (!check_structure(con, "full")) maintenance_abort("structure_damaged")
+      }), class = "maintenance_structure_damaged"
+    )
+    expect_equal(read_suspension(store$path)$scope, "access")
+    expect_maintenance_error("ledger_expected", restore_plan(store, about$name))
+    plan <- restore_plan(store, about$name, expected_ledger = 1L)
+    expect_equal(plan$active$state, "unreadable")
+    activate_restore(store$config, plan$confirmation)
+    expect_null(read_suspension(store$path))
+    expect_equal(with_database(store$path, function(con) {
+      DBI::dbGetQuery(con, "SELECT count(*) AS n FROM raw_records")$n
+    }), 2)
+  }
+})
+
+test_that("a whole copy that lacks only the mode does not hide an unfinished deletion", {
+  store <- filled_vault()
+  about <- back_up(store)
+  local({
+    local_constant("ledger_text", function(...) stop("interrupted"))
+    expect_error(delete_now(store, deletion_items("activity id:41")), "interrupted")
+  })
+  copy <- file.path(local_dir(), "copy.sqlite")
+  DBI::dbExecute(store$con, "VACUUM INTO ?", params = list(copy))
+  DBI::dbDisconnect(store$con)
+  replace_file(store, readBin(copy, "raw", file.size(copy)))
+  expect_maintenance_error(
+    "privacy_pending", restore_plan(store, about$name, expected_ledger = 1L)
+  )
+})
+
+test_that("a broken reference makes nothing forgotten", {
+  store <- filled_vault()
+  about <- back_up(store)
+  until <- as.numeric(Sys.time()) + 10 * 86400
+  run_sql(store, "UPDATE sync_coordinator SET cooldown_set_at = %f, cooldown_until = %f,
+                    cooldown_reason = 'rate_limited'", until - 11 * 86400, until)
+  local({
+    local_constant("ledger_text", function(...) stop("interrupted"))
+    expect_error(delete_now(store, deletion_items("activity id:41")), "interrupted")
+  })
+  DBI::dbExecute(store$con, "PRAGMA foreign_keys = OFF")
+  run_sql(store, "INSERT INTO sync_absence_checks VALUES (999, 999, '2030-01-01T00:00:00Z')")
+  DBI::dbExecute(store$con, "PRAGMA foreign_keys = ON")
+  expect_false(check_structure(store$con, "full"))
+  expect_equal(read_suspension(store$path)$reason, "references_broken")
+  expect_maintenance_error(
+    "privacy_pending", restore_plan(store, about$name, expected_ledger = 1L)
+  )
+  # The owner can end the deletion first, and then restore.
+  result <- run_admin_command("resume", function() {
+    list(config = store$config, backup = store$backup, source_root = repo_root)
+  }, migrations_dir, definitions_dir)
+  expect_equal(result$status, 0L)
+  plan <- restore_plan(store, about$name)
+  expect_equal(plan$active$state, "readable")
+  activate_restore(store$config, plan$confirmation)
+  store <- reopened(store)
+  expect_equal(sql(store, "SELECT identity_key FROM raw_records")$identity_key, "id:42")
+  owner <- sql(store, "SELECT cooldown_until, halted_reason FROM sync_coordinator")
+  expect_equal(owner$cooldown_until, until, tolerance = 1e-6)
+  expect_true(is.na(owner$halted_reason))
+})
+
+test_that("a damaged text in an old backup cannot carry a removed field back", {
+  store <- local_vault()
+  save_list(store, 0, id = "41", activityName = quoted("DELETEDMARK"))
+  normalize(store)
+  old <- back_up(store)
+  rules <- rules_without("activity_list activityName")
+  preview <- preview_redaction(store$con, rules)
+  redact_history(store$con, store$config, store$backup, repo_root, rules, preview$confirmation)
+  # As if the record had been damaged in the backup.
+  store$rules <- rules
+  local_constant("migrate_database", local({
+    original <- migrate_database
+    function(con, ...) {
+      result <- original(con, ...)
+      DBI::dbExecute(con, "DROP TRIGGER raw_record_revisions_no_update")
+      DBI::dbExecute(con, "UPDATE raw_record_revisions
+                           SET payload = replace(payload, 'activityName', 'activityNamX')")
+      result
+    }
+  }))
+  expect_error(restore_plan(store, old$name), class = "ingest_payload_damaged")
+  expect_false(dir.exists(restore_folder(store$path)))
+})

@@ -248,8 +248,9 @@ test_that("a stage that could not read all of its days says so", {
   s <- local_stage()
   make_ready(s)
   authorize(s, "G3", first_day = "2030-05-09", last_day = "2030-05-11")
-  answer_with(s, "sleep_daily", 400L)
+  answer_with(s, "sleep_daily", 503L)
   expect_equal(run_stage(s, "G3")[1:2], list(state = "finished", reason = "stage_days_unread"))
+  expect_true(is.na(authorization(s)$ended_at))
   expect_equal(coverage(s, "daily_summary", "2030-05-10")$outcome, "complete")
   expect_equal(coverage(s, "sleep_daily", "2030-05-10")$outcome, "failed")
 })
@@ -261,10 +262,10 @@ test_that("everything has to be in place before a stage can be authorized", {
   expect_equal(names(before)[!before], c(
     "previous_stage_accepted", "backup_for_stage", "both_identities_tested", "checks_complete"
   ))
-  preview <- preview_stage(s$con, s$use, request, permitted = "G2", now = s$time$wall,
+  preview <- preview_stage(s$con, s$use, request, permitted = "G2", clock = s$time$clock,
                            encrypted = s$encrypted)
   expect_maintenance_error("stage_not_ready", authorize_stage(
-    s$con, s$use, request, preview$confirmation, s$time$wall, permitted = "G2",
+    s$con, s$use, request, preview$confirmation, s$time$clock, permitted = "G2",
     encrypted = s$encrypted
   ))
   make_ready(s)
@@ -352,10 +353,10 @@ test_that("a wrong confirmation or a changed request authorizes nothing", {
   make_ready(s)
   request <- check_stage_request(stage_request("G1"), "2030-06-15")
   other <- check_stage_request(stage_request("G1", valid_hours = 2), "2030-06-15")
-  code <- preview_stage(s$con, s$use, request, permitted = "G1", now = s$time$wall,
+  code <- preview_stage(s$con, s$use, request, permitted = "G1", clock = s$time$clock,
                         encrypted = s$encrypted)$confirmation
   attempt <- function(request, code) {
-    authorize_stage(s$con, s$use, request, code, s$time$wall, permitted = "G1",
+    authorize_stage(s$con, s$use, request, code, s$time$clock, permitted = "G1",
                     encrypted = s$encrypted)
   }
   expect_maintenance_error("confirmation_differs", attempt(other, code))
@@ -591,4 +592,108 @@ test_that("a run for some kinds of data does not stand for one of everything", {
   expect_true(due())
   s$run("full")
   expect_false(due())
+})
+
+test_that("a recording that contradicts its activity does not block a stage", {
+  s <- local_stage()
+  s$provider$add(invented_activity(1, "2030-05-10 11:00:00"))
+  other <- invented_activity(2, "2030-05-10 13:00:00")
+  s$provider$add(utils::modifyList(other, list(file_start = other$start + 6 * 3600)))
+  make_ready(s)
+  authorize(s, "G2", domains = list("activities", "recordings"))
+  expect_equal(run_stage(s, "G2")[1:2], list(state = "finished", reason = NA_character_))
+  # Both forms of it were looked at again, and nothing waits.
+  expect_gt(nrow(work_table(s, "workload = 'reconciliation'")), 0)
+  expect_equal(nrow(work_table(s, "state = 'pending'")), 0)
+  expect_equal(authorization(s)$end_reason, "completed")
+  accept_stage(s$con, "G2")
+})
+
+test_that("a stage takes up nothing again that does not follow from it", {
+  s <- local_stage()
+  s$provider$add(invented_activity(1, "2030-05-10 11:00:00"))
+  s$provider$add(invented_activity(2, "2030-03-10 11:00:00"))
+  s$run("full")
+  s$time$pass(200 * DAY)
+  make_ready(s)
+  authorize(s, "G2")
+  before <- s$provider$count()
+  expect_equal(run_stage(s, "G2")$state, "finished")
+  expect_equal(nrow(work_table(s, "workload = 'reconciliation' AND state = 'pending'")), 0)
+  sent <- utils::tail(s$provider$log, s$provider$count() - before)
+  expect_false("activity_detail" %in% sent$operation && any(grepl("/2$", sent$path)))
+  expect_true(all(is.na(sent$from) | sent$from == "2030-05-10"))
+})
+
+test_that("what the provider refuses for good can be accepted, and the report names it", {
+  s <- local_stage()
+  s$provider$days$sleep_daily <- "2030-05-10"
+  make_ready(s)
+  authorize(s, "G2", domains = list("sleep", "hrv"))
+  answer_with(s, "hrv_daily", 403L)
+  expect_equal(run_stage(s, "G2")[1:2], list(state = "finished", reason = "provider_refused"))
+  expect_equal(authorization(s)$end_reason, "provider_refused")
+  days <- stage_report(s$con, "G2")$days
+  expect_equal(days$asked, c(1, 1))
+  expect_equal(days$unread[match(c("sleep_daily", "hrv_daily"), days$operation)], c(0, 1))
+  expect_equal(days$refused[match(c("sleep_daily", "hrv_daily"), days$operation)], c(0, 1))
+  accept_stage(s$con, "G2")
+
+  # If everything was refused, the stage has shown nothing.
+  t <- local_stage()
+  make_ready(t)
+  authorize(t, "G2", domains = list("hrv"), max_executions = 1)
+  answer_with(t, "hrv_daily", 403L)
+  run_stage(t, "G2")
+  expect_equal(authorization(t)$end_reason, "used_up")
+  expect_maintenance_error("stage_not_finished", accept_stage(t$con, "G2"))
+})
+
+test_that("the time of an authorization is exact, whatever the clock did before or does after", {
+  # The clock was changed before, and nobody has read it since.
+  s <- local_stage()
+  make_ready(s)
+  s$run("local")
+  s$time$pass(1)
+  back_up(s, kind = "live_stage")
+  s$time$wall <- s$time$wall + 20 * 3600
+  authorize(s, "G1", valid_hours = 1)
+  s$run("local")
+  expect_equal(authorization(s)$expires_at - s$time$wall, 3600, tolerance = 1e-6)
+
+  # With all the hours that are allowed, an ordinary correction changes nothing.
+  t <- local_stage()
+  make_ready(t)
+  authorize(t, "G1")
+  for (jump in c(10, -25.5, 300)) {
+    t$time$wall <- t$time$wall + jump
+    t$run("local")
+  }
+  expect_equal(authorization(t)$expires_at - t$time$wall, 24 * 3600, tolerance = 1e-6)
+  expect_equal(run_stage(t, "G1")$state, "finished")
+
+  # The first use: no reading exists before the authorization.
+  u <- local_stage()
+  make_ready(u)
+  expect_true(is.na(sql(u, "SELECT clock_boot FROM sync_coordinator")$clock_boot))
+  authorize(u, "G1", valid_hours = 2)
+  u$time$wall <- u$time$wall - 3 * 3600
+  u$time$pass(3 * 3600)
+  expect_equal(run_stage(u, "G1")$reason, "stage_ended")
+})
+
+test_that("an authorization that nobody used ends, and acceptance frees all backups", {
+  s <- local_stage()
+  make_ready(s)
+  authorize(s, "G1", valid_hours = 1)
+  s$time$pass(2 * 3600)
+  s$run("local")
+  expect_equal(authorization(s)$end_reason, "expired")
+  back_up(s, kind = "live_stage")
+  s$time$pass(1)
+  authorize(s, "G1")
+  expect_equal(sql(s, "SELECT count(held_for) AS n FROM meta_backups")$n, 2)
+  run_stage(s, "G1")
+  accept_stage(s$con, "G1")
+  expect_equal(sql(s, "SELECT count(held_for) AS n FROM meta_backups")$n, 0)
 })

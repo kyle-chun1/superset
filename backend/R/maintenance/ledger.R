@@ -134,6 +134,11 @@ ledger_text <- function(con, dir, generation) {
 # of. Anything unclear stops the restoration.
 read_newest_ledger <- function(dir, identity, evidence) {
   present <- ledger_files(dir)
+  # The backup before the first upgrade is older than any ledger. Nothing was deleted then, if
+  # everything agrees on it: the database or the owner, and each backup on the disk.
+  if (length(present) == 0 && !anyNA(evidence) && all(evidence == 0)) {
+    return(list(generation = 0L, sha256 = NA_character_))
+  }
   if (length(present) == 0 || max(present) < max(0, evidence, na.rm = TRUE)) {
     maintenance_abort("ledger_missing")
   }

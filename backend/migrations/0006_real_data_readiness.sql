@@ -104,6 +104,8 @@ CREATE TABLE meta_stage_authorizations (
   max_executions    INTEGER NOT NULL CHECK (max_executions > 0),
   executions        INTEGER NOT NULL DEFAULT 0 CHECK (executions BETWEEN 0 AND max_executions),
   created_at        TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
+  -- The time in which it can be used. Both move together when the clock is changed.
+  began_at          REAL NOT NULL,
   expires_at        REAL NOT NULL,
   -- Everything stored from here on is looked at when an execution ends, also if one died before.
   first_revision_id INTEGER NOT NULL CHECK (first_revision_id > 0),
