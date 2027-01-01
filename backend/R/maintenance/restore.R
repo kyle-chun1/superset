@@ -310,6 +310,7 @@ take_over_safety_state <- function(con, config, active) {
     DBI::dbGetQuery(con, "SELECT name FROM active.sqlite_schema")$name
   ingest_transaction(con, function() {
     set_metadata(con, "instance", random_id())
+    set_metadata(con, "restored_at", utc_now())
     db_execute(con, "DELETE FROM app_metadata WHERE key = 'last_full_check'")
     db_execute(
       con, "UPDATE meta_stage_authorizations SET ended_at = ?, end_reason = 'restored'

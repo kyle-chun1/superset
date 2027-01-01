@@ -12,9 +12,14 @@ test_that("arguments are checked completely, and a message never repeats one", {
   expect_equal(request("--backfill", "--live")$mode, "backfill")
   expect_equal(request("--live", "--reconcile", "--only", "sleep,hrv"),
                list(mode = "reconciliation", domains = c("sleep", "hrv"), list_file = NULL,
-                    retry = FALSE))
+                    retry = FALSE, if_due = FALSE))
   expect_equal(request("--revalidate", "--retry"),
-               list(mode = "local", domains = NULL, list_file = NULL, retry = TRUE))
+               list(mode = "local", domains = NULL, list_file = NULL, retry = TRUE,
+                    if_due = FALSE))
+  expect_true(request("--live", "--if-due")$if_due)
+  expect_equal(request("--stage", "G2", "--retry"),
+               list(mode = "backfill", stage = "G2", retry = TRUE))
+  expect_equal(request("--stage", "G1")$mode, "incremental")
   targeted <- request("--live", "--activities", "SYNTHETIC-path", "--only", "recordings")
   expect_equal(targeted$list_file, "SYNTHETIC-path")
   expect_equal(targeted$mode, "incremental")
@@ -32,7 +37,11 @@ test_that("arguments are checked completely, and a message never repeats one", {
     ),
     c("--live", "--only", "sleep", "--only", "hrv"), c("--revalidate", "--only", "sleep"),
     c("--live", "--backfill", "--activities", "SECRET"), c("--live", "--force"),
-    c("--live", "--url=SECRET"), "--retry"
+    c("--live", "--url=SECRET"), "--retry",
+    "--stage", c("--stage", "SECRET"), c("--stage", "G7"), c("--live", "--stage", "G1"),
+    c("--stage", "G1", "--only", "sleep"), c("--stage", "G1", "--activities", "SECRET"),
+    c("--stage", "G1", "--backfill"), c("--stage", "G1", "--stage", "G2"),
+    c("--revalidate", "--if-due")
   )
   for (args in refused) {
     error <- expect_error(parse_sync_arguments(args), class = "superset_config_error")
@@ -183,4 +192,62 @@ test_that("the real script works in a process of its own and refuses to go onlin
   expect_equal(local$status, 0L)
   expect_equal(jsonlite::parse_json(local$stdout)$execution$state, "finished")
   expect_match(local$stderr, "synchronization_ended")
+})
+
+test_that("an execution that is not due yet does nothing, and missed ones are not made up for", {
+  s <- local_sync()
+  due <- function() sync_is_due(s$con, s$time$wall)
+  expect_true(due())
+  s$run("incremental")
+  expect_true(due()) # only a complete execution counts
+  s$run()
+  expect_false(due())
+  s$time$pass(5 * 3600)
+  expect_false(due())
+  s$time$pass(3600)
+  expect_true(due())
+  # Two days without the computer are one execution.
+  s$time$pass(2 * DAY)
+  expect_true(due())
+  s$run()
+  expect_false(due())
+  # A clock that was ahead must not stop everything for a long time.
+  s$time$pass(-DAY)
+  expect_true(due())
+})
+
+test_that("the owner can leave kinds of data out, and only the owner", {
+  s <- local_sync(settings = list(
+    history_start = "2030-06-01", excluded_domains = list("body", "sleep")
+  ))
+  s$provider$days$daily_summary <- "2030-06-14"
+  s$run()
+  expect_false(any(c("weight", "sleep_daily") %in% s$provider$log$operation))
+  found <- sync_state(s)
+  # A success for what is wanted, and it says what is not part of it.
+  expect_false(is.na(found$last_success_at))
+  expect_equal(as.character(found$excluded_domains), c("body", "sleep"))
+  state <- stats::setNames(found$domains$availability, found$domains$operation)
+  expect_equal(state[["weight"]], "excluded")
+  expect_equal(state[["daily_summary"]], "available")
+  expect_equal(found$backfill$state, "complete")
+  refused <- command(s, "--live", "--only", "body")
+  expect_match(refused$error, "excluded in the settings")
+
+  # A refusal and a failure are something else, and change no setting.
+  t <- local_sync()
+  t$provider$answer <- function(request, number) {
+    if (request$operation == "weight") return(respond("", 403L))
+    if (request$operation == "hrv_daily") respond("", 503L)
+  }
+  t$run()
+  found <- sync_state(t)
+  state <- stats::setNames(found$domains$availability, found$domains$operation)
+  expect_equal(state[["weight"]], "refused")
+  expect_equal(state[["hrv_daily"]], "temporarily_unavailable")
+  expect_length(found$excluded_domains, 0)
+  expect_true(is.na(found$last_success_at))
+  for (bad in list(list("x"), list("body", "body"), as.list(names(SYNC_DOMAINS)), 5)) {
+    expect_error(sync_settings(list(excluded_domains = bad)), class = "superset_config_error")
+  }
 })

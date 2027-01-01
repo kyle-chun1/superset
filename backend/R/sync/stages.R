@@ -1,0 +1,534 @@
+# The stages of the first live use. A stage reads exactly what the owner has authorized, and two
+# things have to agree before it runs:
+#
+# - this version of the code permits the stage (LIVE_STAGES_PERMITTED), and
+# - the database holds an authorization that the owner has made with superset_admin.R. It names the
+#   days, the kinds of data, the numbers of requests and the end, and it fits only this database
+#   and exactly this version of the code.
+#
+# The gate checks every single request against it. An authorization is a safeguard against mistakes
+# of this application. It does not prove that somebody agreed.
+
+# Stages that this version may run. None, until the owner approves one. Permitting a stage does
+# not permit an ordinary synchronization: that is LIVE_SYNC_AUTHORIZED.
+LIVE_STAGES_PERMITTED <- character()
+
+# The most that one authorization can allow in all its executions. The limits for an execution, an
+# hour and a day hold as well.
+STAGE_LIMITS <- list(
+  G1 = list(days = 0, requests = 1, files = 0, tokens = 1, executions = 1, hours = 24),
+  G2 = list(days = 1, requests = 50, files = 10, tokens = 2, executions = 2, hours = 48),
+  G3 = list(days = 7, requests = 150, files = 30, tokens = 4, executions = 4, hours = 72),
+  G4 = list(days = 30, requests = 500, files = 100, tokens = 8, executions = 8, hours = 168),
+  G5 = list(days = 90, requests = 1500, files = 300, tokens = 24, executions = 24, hours = 336),
+  # The log of requests is kept for 30 days, so an authorization cannot last longer.
+  G6 = list(days = Inf, requests = 7500, files = 1500, tokens = 120, executions = 120, hours = 720)
+)
+STAGE_BACKUP_HOURS <- 24
+STAGE_FREE_BYTES <- 10 * 1024^3
+
+# ---- The request of the owner --------------------------------------------------------------
+
+STAGE_FIELDS <- c(
+  "stage", "first_day", "last_day", "domains", "max_requests", "max_files", "max_tokens",
+  "max_executions", "valid_hours", "garmin_terms_confirmed"
+)
+
+# The owner's private file, checked. It is an object with the names above. Returns NULL if anything
+# is missing, unknown or beyond the limits of the stage: there are no silent defaults here.
+read_stage_request <- function(path, source_root, today) {
+  if (!is.null(private_file_problem(path, source_root, 16384))) {
+    return(NULL)
+  }
+  given <- tryCatch(
+    jsonlite::parse_json(paste(readLines(path, warn = FALSE), collapse = "\n")),
+    error = function(e) NULL
+  )
+  check_stage_request(given, today)
+}
+
+check_stage_request <- function(given, today) {
+  if (!is.list(given) || is.null(names(given)) || anyDuplicated(names(given)) ||
+        length(given$stage) != 1 || !given$stage %in% names(STAGE_LIMITS)) {
+    return(NULL)
+  }
+  token_only <- given$stage == "G1"
+  wanted <- setdiff(STAGE_FIELDS, if (token_only) c("first_day", "last_day", "domains"))
+  if (!setequal(names(given), wanted) || !isTRUE(given$garmin_terms_confirmed)) {
+    return(NULL)
+  }
+  limit <- STAGE_LIMITS[[given$stage]]
+  within <- function(name, most, least = 1) {
+    is_count(given[[name]]) && given[[name]] >= least && given[[name]] <= most
+  }
+  sound <- within("max_requests", limit$requests) && within("max_files", limit$files, 0) &&
+    within("max_tokens", limit$tokens) && within("max_executions", limit$executions) &&
+    within("valid_hours", limit$hours)
+  if (!sound) {
+    return(NULL)
+  }
+  domains <- as.character(unlist(given$domains))
+  if (!token_only) {
+    days <- list(given$first_day, given$last_day)
+    if (!all(vapply(days, is_calendar_date, TRUE)) || given$first_day > given$last_day ||
+          # Only days that are over.
+          given$last_day >= today || length(domains) == 0 || anyDuplicated(domains) ||
+          !all(domains %in% names(SYNC_DOMAINS)) ||
+          as.numeric(as.Date(given$last_day) - as.Date(given$first_day)) + 1 > limit$days) {
+      return(NULL)
+    }
+  }
+  list(
+    stage = given$stage, window_start = if (token_only) NA_character_ else given$first_day,
+    window_end = if (token_only) NA_character_ else given$last_day, domains = domains,
+    operations = as.character(unlist(SYNC_DOMAINS[domains], use.names = FALSE)),
+    max_requests = given$max_requests, max_files = given$max_files,
+    max_tokens = given$max_tokens, max_executions = given$max_executions,
+    valid_hours = given$valid_hours
+  )
+}
+
+# ---- Readiness -----------------------------------------------------------------------------
+
+# One TRUE or FALSE for each condition. Everything must hold. `use` is list(config, backup, garmin,
+# sync, source_root). Nothing here reads the key or contacts anybody.
+stage_readiness <- function(con, use, request, permitted = LIVE_STAGES_PERMITTED,
+                            now = as.numeric(Sys.time()), encrypted = disk_is_encrypted) {
+  path <- use$config$db_path
+  files <- "original_file" %in% request$operations
+  dir <- tryCatch(
+    open_destination(con, use$config, use$backup, use$source_root),
+    maintenance_error = function(e) NULL
+  )
+  ledger <- ledger_head(con)
+  owner <- db_query(con, "SELECT halted_reason, cooldown_until FROM sync_coordinator")
+  integrity <- integrity_status(con, as.POSIXct(now, origin = "1970-01-01"))
+  earliest <- use$sync$settings$history_start
+  before <- match(request$stage, names(STAGE_LIMITS)) - 1L
+  checks <- list(
+    stage_permitted_by_code = request$stage %in% permitted,
+    previous_stage_accepted = before == 0 || nrow(db_query(
+      con, "SELECT 1 FROM meta_stage_authorizations WHERE stage = ? AND accepted_at IS NOT NULL",
+      names(STAGE_LIMITS)[before]
+    )) > 0,
+    settings_valid = is.null(use$sync$problem),
+    earliest_day_set = request$stage == "G1" || !is.null(earliest) &&
+      earliest <= request$window_start,
+    no_excluded_domain = !any(request$domains %in% use$sync$settings$excluded_domains),
+    garmin_set_up = garmin_status(use$garmin, use$source_root)$status == "live_unverified",
+    not_suspended = is.null(read_suspension(path)),
+    no_open_deletion = nrow(open_deletions(con)) == 0,
+    ledger_saved = ledger$generation == 0 ||
+      !is.null(dir) && ledger_file_intact(dir, ledger$generation, ledger$sha256),
+    backup_for_stage = !is.null(dir) && has_stage_backup(con, dir, now),
+    both_identities_tested = identities_tested(con, use$backup$recipients, now),
+    checks_complete = !integrity$full_overdue && !integrity$content_overdue,
+    decoder_isolated = !files || isolation_works(file.path(use$source_root, "backend", "decoder")),
+    disk_encrypted = isTRUE(encrypted(dirname(path))),
+    enough_space = free_bytes(dirname(path)) >= STAGE_FREE_BYTES,
+    provider_not_halted = is.na(owner$halted_reason),
+    no_pause = is.na(owner$cooldown_until) || owner$cooldown_until <= now
+  )
+  vapply(checks, isTRUE, TRUE)
+}
+
+# A whole backup for a live stage, not old, and with nothing changed by a synchronization, deletion
+# or redaction since.
+has_stage_backup <- function(con, dir, now) {
+  last <- db_query(con, "
+    SELECT backup_id, created_at, sha256, bytes, ledger_generation FROM meta_backups
+    WHERE kind = 'live_stage' AND removed_at IS NULL ORDER BY created_at DESC, backup_id DESC LIMIT 1")
+  found <- list_backups(dir)
+  found <- found[found$backup_id %in% last$backup_id, ]
+  changed <- db_query(con, "SELECT max(coalesce(finished_at, started_at)) AS at FROM sync_runs")$at
+  nrow(last) == 1 && nrow(found) == 1 &&
+    backup_intact(dir, list(name = found$name, sha256 = last$sha256, bytes = last$bytes)) &&
+    last$ledger_generation == ledger_head(con)$generation &&
+    seconds_since(last$created_at, now) < STAGE_BACKUP_HOURS * 3600 &&
+    (is.na(changed) || changed <= last$created_at)
+}
+
+identities_tested <- function(con, recipients, now) {
+  length(recipients) == 2 && all(vapply(recipients, function(recipient) {
+    at <- db_query(
+      con, "SELECT max(tested_at) AS at FROM meta_restore_tests WHERE recipient = ?",
+      recipient_id(recipient)
+    )$at
+    !is.na(at) && seconds_since(at, now) < RESTORE_TEST_DAYS * 86400
+  }, TRUE))
+}
+
+seconds_since <- function(time, now) {
+  now - as.numeric(as.POSIXct(time, "UTC", format = "%Y-%m-%dT%H:%M:%SZ"))
+}
+
+# TRUE, FALSE, or NA if the system does not say.
+disk_is_encrypted <- function(folder) {
+  tryCatch(
+    if (Sys.info()[["sysname"]] == "Darwin") {
+      startsWith(run_tool("fdesetup", "status")$stdout, "FileVault is On")
+    } else {
+      device <- trimws(run_tool("findmnt", c("-no", "SOURCE", "-T", folder))$stdout)
+      any(strsplit(trimws(run_tool("lsblk", c("-nsro", "TYPE", device))$stdout), "\n")[[1]] ==
+            "crypt")
+    },
+    error = function(e) NA
+  )
+}
+
+# ---- Authorization -------------------------------------------------------------------------
+
+# A hash over everything that decides what a live execution does.
+code_fingerprint <- function(source_root = "..") {
+  root <- file.path(source_root, "backend")
+  files <- c(
+    list.files(file.path(root, c("R", "migrations", "definitions")), recursive = TRUE,
+               full.names = TRUE),
+    list.files(file.path(root, "decoder"), "[.](mjs|json)$", full.names = TRUE),
+    file.path(root, c("garmin_sync.R", "superset_admin.R", "renv.lock"))
+  )
+  names <- substring(files, nchar(root) + 2)
+  lines <- paste(names, vapply(files, file_sha256, ""))
+  sha256_text(paste(sort(lines, method = "radix"), collapse = "\n"))
+}
+
+preview_stage <- function(con, use, request, ...) {
+  ready <- stage_readiness(con, use, request, ...)
+  code <- code_fingerprint(use$source_root)
+  preview <- list(
+    kind = "stage", request = request, ready = ready, code = code,
+    counts = list(
+      requests = request$max_requests, files = request$max_files, tokens = request$max_tokens
+    )
+  )
+  with_confirmation(con, preview, list(request, code))
+}
+
+# Only the owner calls this, through superset_admin.R. An earlier authorization ends.
+authorize_stage <- function(con, use, request, confirmation, now = as.numeric(Sys.time()), ...) {
+  preview <- preview_stage(con, use, request, now = now, ...)
+  require_confirmation(preview, confirmation)
+  if (!all(preview$ready)) maintenance_abort("stage_not_ready")
+  id <- random_id()
+  ingest_transaction(con, function() {
+    end_authorizations(con, "replaced")
+    db_execute(
+      con, "INSERT INTO meta_stage_authorizations
+              (authorization_id, stage, instance, code_sha256, window_start, window_end, operations,
+               max_requests, max_files, max_tokens, max_executions, created_at, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      id, request$stage, database_instance(con), preview$code, request$window_start,
+      request$window_end, as.character(jsonlite::toJSON(request$operations)),
+      request$max_requests, request$max_files, request$max_tokens, request$max_executions,
+      utc_text(now), now + request$valid_hours * 3600
+    )
+    # The state before the stage has to stay available until the owner has accepted the result.
+    db_execute(
+      con, "UPDATE meta_backups SET held_for = ? WHERE backup_id = (
+              SELECT backup_id FROM meta_backups WHERE kind = 'live_stage' AND removed_at IS NULL
+              ORDER BY created_at DESC, backup_id DESC LIMIT 1)", id
+    )
+  })
+  id
+}
+
+end_authorizations <- function(con, reason) {
+  db_execute(
+    con, "UPDATE meta_stage_authorizations SET ended_at = ?, end_reason = ? WHERE ended_at IS NULL",
+    utc_now(), reason
+  )
+}
+
+# The owner has looked at the result of the last authorization of a stage and accepts it. Only then
+# can the next stage be authorized, and the backup from before is not needed any more.
+accept_stage <- function(con, stage) {
+  ingest_transaction(con, function() {
+    last <- db_query(
+      con, "SELECT authorization_id AS id, ended_at, end_reason FROM meta_stage_authorizations
+            WHERE stage = ? ORDER BY created_at DESC, expires_at DESC LIMIT 1", stage
+    )
+    if (nrow(last) != 1 || !last$end_reason %in% c("completed", "used_up")) {
+      maintenance_abort("stage_not_finished")
+    }
+    db_execute(
+      con, "UPDATE meta_stage_authorizations SET accepted_at = ? WHERE authorization_id = ?",
+      utc_now(), last$id
+    )
+    db_execute(con, "UPDATE meta_backups SET held_for = NULL WHERE held_for = ?", last$id)
+  })
+}
+
+# ---- Use -----------------------------------------------------------------------------------
+
+# Inside the transaction that takes the lease, so that one execution is used up with it, also if
+# the process ends right after. Returns a reason to refuse, or NULL.
+claim_stage <- function(sync, con, stage, now) {
+  row <- as.list(db_query(
+    con, "SELECT * FROM meta_stage_authorizations WHERE ended_at IS NULL AND stage = ?", stage
+  ))
+  if (length(row$stage) != 1) {
+    return("stage_unauthorized")
+  }
+  if (!identical(row$instance, get_metadata(con, "instance")) ||
+        !identical(row$code_sha256, sync$code)) {
+    return("stage_differs")
+  }
+  if (!stage_in_time(row, now) || row$executions >= row$max_executions) {
+    return("stage_ended")
+  }
+  if (backup_status(con, as.POSIXct(now, origin = "1970-01-01"))$backup_overdue) {
+    return("backup_overdue")
+  }
+  db_execute(
+    con, "UPDATE meta_stage_authorizations SET executions = executions + 1
+          WHERE authorization_id = ?", row$authorization_id
+  )
+  row$executions <- row$executions + 1L
+  row$operations <- as.character(unlist(jsonlite::fromJSON(row$operations)))
+  sync$stage <- row
+  sync$first_new_revision <- db_query(
+    con, "SELECT coalesce(max(raw_revision_id), 0) + 1 AS id FROM raw_record_revisions"
+  )$id
+  NULL
+}
+
+# A clock that was set back must not make it last longer.
+stage_in_time <- function(row, now) now < row$expires_at && now >= seconds_of(row$created_at)
+seconds_of <- function(time) {
+  as.numeric(as.POSIXct(time, "UTC", format = "%Y-%m-%dT%H:%M:%SZ"))
+}
+
+stage_use <- function(con, id) {
+  db_query(
+    con, "SELECT count(*) AS requests, count(CASE WHEN category = 'file' THEN 1 END) AS files,
+                 count(CASE WHEN category = 'token' THEN 1 END) AS tokens
+          FROM sync_requests JOIN sync_runs USING (run_id) WHERE authorization_id = ?", id
+  )
+}
+
+# For every request, in the transaction that counts it. It looks at the request itself and not only
+# at the plan, so a mistake in the plan cannot widen the stage.
+check_stage <- function(sync, category, request) {
+  if (is.null(sync$stage)) {
+    return(invisible())
+  }
+  row <- as.list(db_query(
+    sync$con, "SELECT * FROM meta_stage_authorizations WHERE authorization_id = ?",
+    sync$stage$authorization_id
+  ))
+  if (!is.na(row$ended_at) || !stage_in_time(row, sync$clock$now())) sync_stop("stage_ended")
+  used <- stage_use(sync$con, row$authorization_id)
+  if (used$requests >= row$max_requests || category == "file" && used$files >= row$max_files ||
+        category == "token" && used$tokens >= row$max_tokens) {
+    sync_stop("stage_limit")
+  }
+  if (category != "token" && !stage_covers(sync, row, request)) sync_stop("stage_scope")
+}
+
+stage_covers <- function(sync, row, request) {
+  operations <- unlist(jsonlite::fromJSON(row$operations))
+  work <- sync$work
+  sent <- if (identical(request$operation, "activity_file")) {
+    RECORDING_OPERATION
+  } else {
+    request$operation
+  }
+  if (is.null(work) || !identical(sent, work$operation) || !sent %in% operations) {
+    return(FALSE)
+  }
+  inside <- function(days) all(days >= row$window_start & days <= row$window_end)
+  if (sent %in% WINDOW_OPERATIONS) {
+    days <- requested_days(request)
+    return(length(days) == 2 && inside(days))
+  }
+  # One activity: the one of this item, and only if it is known to lie in the window.
+  day <- db_query(
+    sync$con, "SELECT a.local_date FROM core_activities a JOIN core_observations o
+                 USING (observation_id)
+               WHERE o.source_id = ? AND o.domain = 'activity' AND o.identity_key = ?",
+    sync$source_id, work$identity_key
+  )$local_date
+  identical(paste0("id:", basename(request$path)), work$identity_key) && length(day) == 1 &&
+    !is.na(day) && inside(day)
+}
+
+# The dates that a request really names.
+requested_days <- function(request) {
+  day <- "[0-9]{4}-[0-9]{2}-[0-9]{2}"
+  values <- as.character(unlist(request$query))
+  c(regmatches(request$path, gregexpr(day, request$path))[[1]], values[grepl(
+    paste0("^", day, "$"), values
+  )])
+}
+
+# What the stage leaves of each category, for the plan.
+stage_capacity <- function(sync, capacity) {
+  if (is.null(sync$stage)) {
+    return(capacity)
+  }
+  used <- stage_use(sync$con, sync$stage$authorization_id)
+  total <- max(0, sync$stage$max_requests - used$requests)
+  list(
+    json = min(capacity$json, total),
+    file = min(capacity$file, total, max(0, sync$stage$max_files - used$files)),
+    token = min(capacity$token, total, max(0, sync$stage$max_tokens - used$tokens))
+  )
+}
+
+# The condition on sync_work for items of this stage. The values come from the checked row.
+stage_condition <- function(sync) {
+  if (is.null(sync$stage)) {
+    return(NULL)
+  }
+  sprintf("AND CASE WHEN w.kind = 'window' THEN w.window_start >= '%1$s' AND w.window_end <= '%2$s'
+             ELSE EXISTS (SELECT 1 FROM core_activities a JOIN core_observations o
+                            USING (observation_id)
+                          WHERE o.source_id = w.source_id AND o.domain = 'activity'
+                            AND o.identity_key = w.identity_key
+                            AND a.local_date BETWEEN '%1$s' AND '%2$s') END",
+          sync$stage$window_start, sync$stage$window_end)
+}
+
+# Days of the stage that it has not read yet, newest first. Up to ninety days are read again even
+# if an earlier stage had them, because repeated reading is part of what a stage shows.
+stage_days <- function(sync, operation) {
+  setdiff(unread_stage_days(sync, operation), open_days(sync, operation))
+}
+
+unread_stage_days <- function(sync, operation) {
+  stage <- sync$stage
+  since <- if (stage$stage == "G6") "" else stage$created_at
+  done <- db_query(
+    sync$con, "SELECT local_date FROM sync_coverage WHERE source_id = ? AND operation = ?
+                 AND completed_at >= ? AND completed_on > local_date",
+    sync$source_id, operation, since
+  )$local_date
+  setdiff(rev(days_between(stage$window_start, stage$window_end)), done)
+}
+
+# Did a stage end although some of its days could not be read, for example after failures?
+stage_has_gaps <- function(sync) {
+  !is.null(sync$stage) && any(vapply(intersect(WINDOW_OPERATIONS, sync$operations), function(one) {
+    length(unread_stage_days(sync, one)) > 0
+  }, TRUE))
+}
+
+# The first stage: one exchange of the key for a token, which is then forgotten. No data is asked
+# for, and the gate would refuse it.
+authenticate_only <- function(sync) {
+  tryCatch(
+    {
+      client <- sync$open_client(request_gate(sync), sync$clock)
+      client$authenticate()
+    },
+    garmin_error = function(e) {
+      if (e$category %in% GARMIN_LOCAL) sync_stop(e$category)
+      token_failed(sync, e)
+    }
+  )
+}
+
+# ---- The end of an execution ---------------------------------------------------------------
+
+# Before the lease is given back: look at what was stored, and end the authorization if anything is
+# wrong or if nothing is left to do. Returns the outcome, which a finding turns into a failure.
+settle_stage <- function(sync, outcome) {
+  con <- sync$con
+  # This process still holds the lock, also if the lease has just expired.
+  attr(con, "write_guard") <- NULL
+  id <- sync$stage$authorization_id
+  sound <- check_structure(con, "quick") && check_structure(con, "full")
+  if (sound && !is.null(sync$rules)) {
+    new <- db_query(
+      con, "SELECT raw_revision_id AS id FROM raw_record_revisions WHERE raw_revision_id >= ?",
+      sync$first_new_revision
+    )$id
+    if (!all(vapply(new, function(one) only_approved_fields(con, sync$rules, one), TRUE))) {
+      suspend_database(database_file(con), "writes", "privacy_violated")
+      sound <- FALSE
+    }
+  }
+  used <- stage_use(con, id)
+  too_many <- used$requests > sync$stage$max_requests || used$files > sync$stage$max_files ||
+    used$tokens > sync$stage$max_tokens
+  if (!sound || too_many) outcome <- list(state = "failed", reason = "stage_check_failed")
+  reason <- if (outcome$state %in% c("failed", "cancelled")) {
+    outcome$reason
+  } else if (outcome$state == "finished") {
+    "completed"
+  } else if (sync$stage$executions >= sync$stage$max_executions ||
+               used$requests >= sync$stage$max_requests) {
+    "used_up"
+  }
+  if (!is.null(reason)) {
+    ingest_transaction(con, function() {
+      db_execute(
+        con, "UPDATE meta_stage_authorizations SET ended_at = ?, end_reason = ?
+              WHERE authorization_id = ? AND ended_at IS NULL", utc_now(), reason, id
+      )
+    })
+  }
+  outcome
+}
+
+# Does a stored text hold nothing but approved fields? Filtering it once more must change nothing.
+# Recordings have their own list, which reading their manifest checks.
+only_approved_fields <- function(con, rules, revision_id) {
+  operation <- db_query(
+    con, "SELECT operation FROM raw_records JOIN raw_record_revisions USING (raw_record_id)
+          WHERE raw_revision_id = ?", revision_id
+  )$operation
+  if (operation == RECORDING_OPERATION) {
+    return(TRUE)
+  }
+  tryCatch(
+    {
+      payload <- stored_payload(con, revision_id)
+      again <- filter_record(parse_source_json(payload), rules$policy[[operation]])
+      again$unlisted == 0 && identical(canonical_json(again$payload), payload)
+    },
+    ingest_error = function(e) FALSE
+  )
+}
+
+# What a stage did, in numbers and fixed codes only. It can be shown to others.
+stage_report <- function(con, stage) {
+  row <- as.list(db_query(
+    con, "SELECT * FROM meta_stage_authorizations WHERE stage = ?
+          ORDER BY created_at DESC, expires_at DESC LIMIT 1", stage
+  ))
+  if (length(row$stage) != 1) maintenance_abort("stage_not_finished")
+  id <- row$authorization_id
+  count <- function(sql) db_query(con, sql, id)
+  list(
+    stage = row$stage, end_reason = row$end_reason, accepted = !is.na(row$accepted_at),
+    executions = row$executions, allowed = row[c("max_requests", "max_files", "max_tokens")],
+    used = as.list(stage_use(con, id)),
+    runs = count("SELECT state, stop_reason AS reason, work_completed, work_failed, elapsed_s,
+                    peak_memory_mib, database_growth_bytes FROM sync_runs
+                  WHERE authorization_id = ? ORDER BY run_id"),
+    requests = count("SELECT operation, outcome, count(*) AS n FROM sync_requests
+                      JOIN sync_runs USING (run_id) WHERE authorization_id = ?
+                      GROUP BY 1, 2 ORDER BY 1, 2"),
+    recordings = db_query(con, "SELECT outcome, count(*) AS n FROM core_recording_states
+                                GROUP BY 1 ORDER BY 1"),
+    suspended = !is.null(read_suspension(database_file(con)))
+  )
+}
+
+# ---- After a restoration -------------------------------------------------------------------
+
+# Everything stayed stopped because nobody knew what had been asked of the provider. A day later no
+# earlier request counts any more. But a pause that Garmin demanded can last longer, and only the
+# owner can find out whether there was one.
+release_recovery <- function(con, now = as.numeric(Sys.time())) {
+  ingest_transaction(con, function() {
+    halted <- db_query(con, "SELECT halted_reason FROM sync_coordinator")$halted_reason
+    if (!halted %in% "recovery_unverified") maintenance_abort("recovery_not_needed")
+    restored <- get_metadata(con, "restored_at")
+    if (is.na(restored) || seconds_since(restored, now) < 86400) {
+      maintenance_abort("recovery_too_early")
+    }
+    db_execute(con, "UPDATE sync_coordinator SET halted_reason = NULL")
+  })
+}

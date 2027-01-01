@@ -125,8 +125,9 @@ add_window <- function(sync, operation, range, workload, reopen = FALSE) {
 
 window_waits <- function(sync, workload, operation) {
   nrow(db_query(
-    sync$con, "SELECT 1 FROM sync_work WHERE source_id = ? AND workload = ? AND operation = ?
-                 AND kind = 'window' AND state IN ('pending', 'running') LIMIT 1",
+    sync$con, paste("SELECT 1 FROM sync_work w
+                     WHERE source_id = ? AND workload = ? AND operation = ? AND kind = 'window'
+                       AND state IN ('pending', 'running')", stage_condition(sync), "LIMIT 1"),
     sync$source_id, workload, operation
   )) > 0
 }
@@ -147,6 +148,9 @@ first_run <- function(days, longest) {
 # earliest day is the end. Empty windows are not. Without that setting, only gaps after the
 # first day that was read are filled. A day that was read before it was over counts as missing.
 missing_days <- function(sync, operation) {
+  if (!is.null(sync$stage)) {
+    return(stage_days(sync, operation))
+  }
   covered <- db_query(
     sync$con, "SELECT local_date, coalesce(completed_on > local_date, 0) AS settled
                FROM sync_coverage WHERE source_id = ? AND operation = ?", sync$source_id, operation

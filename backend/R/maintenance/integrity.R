@@ -73,7 +73,11 @@ check_content <- function(con, rules, seconds = 900, dir = NULL,
       if (length(ids) == 0) break
       for (id in ids) {
         if (part == "revisions") {
-          if (!revision_intact(con, id)) add(damaged_kind(con, id), 1)
+          if (!revision_intact(con, id)) {
+            add(damaged_kind(con, id), 1)
+          } else if (!only_approved_fields(con, rules, id)) {
+            add("unapproved_fields", 1)
+          }
         } else if (!version_intact(con, id)) {
           add("damaged_interpretations", 1)
         }
@@ -204,7 +208,9 @@ damaged_backups <- function(con, dir) {
 suspend_for_findings <- function(con, findings) {
   path <- database_file(con)
   n <- function(name) sum(unlist(findings[[name]]))
-  if (n("unfulfilled_directives") > 0) suspend_database(path, "writes", "privacy_violated")
+  if (n("unfulfilled_directives") + n("unapproved_fields") > 0) {
+    suspend_database(path, "writes", "privacy_violated")
+  }
   if (n("ledger_mismatch") > 0) suspend_database(path, "writes", "ledger_inconsistent")
 }
 
@@ -219,7 +225,7 @@ check_everything <- function(con, rules, dir, seconds = 900) {
   if (result$state == "complete") {
     passed <- c(
       "structure_damaged", "references_broken",
-      if (count("unfulfilled_directives") == 0) "privacy_violated",
+      if (count("unfulfilled_directives") + count("unapproved_fields") == 0) "privacy_violated",
       if (!is.null(dir) && count("ledger_mismatch") == 0) "ledger_inconsistent"
     )
     lift_suspension(path, passed)

@@ -31,6 +31,7 @@ MAINTENANCE_ERRORS <- list(
     "The database is not readable. State the number of the newest ledger that you know.",
   privacy_pending = "A deletion or redaction has begun and is not finished. Run --resume first.",
   privacy_failed = "Something that should be deleted is still there. The operation stays open.",
+  nothing_to_remove = "There is nothing to remove.",
   nothing_selected = "The list selects nothing that is stored.",
   redaction_unsupported = "This field cannot be removed safely with this version.",
   redaction_none = "Nothing that is stored has a field that the present policy does not allow.",
@@ -40,6 +41,11 @@ MAINTENANCE_ERRORS <- list(
   restore_unprepared = "No restoration is prepared, or it has changed. Prepare it again.",
   file_changed = "A file changed while it was used.",
   tool_failed = "A system program that is needed failed.",
+  stage_invalid = "The file for the stage is not valid. It needs every setting, within its limits.",
+  stage_not_ready = "Not everything that the stage needs is in place. See the preview.",
+  stage_not_finished = "This stage has not ended in an orderly way, so there is nothing to accept.",
+  recovery_not_needed = "Nothing was stopped after a restoration.",
+  recovery_too_early = "Requests of the last 24 hours may still count. Try again later.",
   unexpected = "The command failed unexpectedly. No details are shown, to protect your data."
 )
 

@@ -233,6 +233,7 @@ describe('synchronization status', () => {
       windows_open: 0,
       days_overdue: 0,
       refused: false,
+      availability: 'available',
     })),
     backfill: { state: 'not_configured', history_start: null, days_total: 0, days_done: 0 },
     activities: {
@@ -263,6 +264,9 @@ describe('synchronization status', () => {
     cooldown_until: null,
     cooldown_reason: null,
     credential_refused: false,
+    recovery_unverified: false,
+    excluded_domains: [],
+    outdated_time_zones: 0,
   }
   const run: SyncStatus['last_run'] = {
     mode: 'full',
@@ -293,6 +297,26 @@ describe('synchronization status', () => {
     expect(section).toHaveTextContent('Reading from Garmin is not enabled')
     expect(section).not.toHaveTextContent('Needs attention')
     expect(within(section).getAllByRole('row')).toHaveLength(6)
+  })
+
+  it('names what the owner has excluded and what is not available', async () => {
+    const section = await show({
+      excluded_domains: ['body', 'hrv'],
+      recovery_unverified: true,
+      outdated_time_zones: 2,
+      domains: nothing.domains.map((domain, i) => ({
+        ...domain,
+        availability:
+          (['available', 'temporarily_unavailable', 'refused', 'excluded'] as const)[i] ??
+          'available',
+      })),
+    })
+    expect(section).toHaveTextContent('ExcludedBody, HRV A success says nothing about these')
+    expect(section).toHaveTextContent('Stopped after a restoration')
+    expect(section).toHaveTextContent('2 activities with local times from other time zone tables')
+    for (const text of ['Not available for now', 'Refused by Garmin', 'Excluded by you']) {
+      expect(within(section).getByRole('cell', { name: text })).toBeInTheDocument()
+    }
   })
 
   it.each([

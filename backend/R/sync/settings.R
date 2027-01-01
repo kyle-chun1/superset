@@ -44,19 +44,21 @@ SYNC_SHARES <- list(
 )
 SYNC_LOG_DAYS <- 30
 
-# `given` holds the settings that differ, by name, and optionally history_start: the earliest day
-# to look at. Without it no history is read. Stops with a message that never repeats a value.
+# `given` holds the settings that differ, by name, and optionally history_start, the earliest day
+# to look at, and excluded_domains. Without the first no history is read. Stops with a message that
+# never repeats a value.
 sync_settings <- function(given = list()) {
   settings <- lapply(SYNC_LIMITS, `[[`, 1)
   if (!is.list(given) || (length(given) > 0 && is.null(names(given))) ||
         anyDuplicated(names(given))) {
     config_error("The synchronization settings must be one object with a name for each setting")
   }
-  unknown <- setdiff(names(given), c(names(SYNC_LIMITS), "history_start"))
+  others <- c("history_start", "excluded_domains")
+  unknown <- setdiff(names(given), c(names(SYNC_LIMITS), others))
   if (length(unknown) > 0) {
     config_error("The synchronization settings contain a name that does not exist")
   }
-  for (name in setdiff(names(given), "history_start")) {
+  for (name in setdiff(names(given), others)) {
     value <- given[[name]]
     range <- SYNC_LIMITS[[name]][2:3]
     if (!is_count(value) || value < range[1] || value > range[2]) {
@@ -90,6 +92,14 @@ sync_settings <- function(given = list()) {
     }
     settings$history_start <- given$history_start
   }
+  excluded <- unlist(given$excluded_domains)
+  if (!is.null(given$excluded_domains) &&
+        (!is.character(excluded) || anyDuplicated(excluded) ||
+           !all(excluded %in% names(SYNC_DOMAINS)) ||
+           length(excluded) == length(SYNC_DOMAINS))) {
+    config_error("The setting excluded_domains must be a list of some kinds of data")
+  }
+  settings$excluded_domains <- excluded
   settings
 }
 

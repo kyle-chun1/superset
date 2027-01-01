@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import process from 'node:process'
+import { setTimeout } from 'node:timers'
 
 const [input, secret, target, port] = process.argv.slice(2)
 const possible = []

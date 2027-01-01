@@ -15,10 +15,12 @@ Usage, from the backend directory:
   Rscript garmin_sync.R --revalidate [--retry]
   Rscript garmin_sync.R --cancel
   Rscript garmin_sync.R --live [--incremental | --backfill | --reconcile]
-                        [--only NAMES] [--activities FILE] [--retry]
+                        [--only NAMES] [--activities FILE] [--retry] [--if-due]
+  Rscript garmin_sync.R --stage NAME [--retry]
   Rscript garmin_sync.R --help
 
-Reading from Garmin is not approved yet, so --live is refused in this version.
+Reading from Garmin is not approved yet, so --live is refused in this version, and so is every
+stage that the code does not permit.
 
 Options:
   --status       Print what has been read, what is waiting and what needs attention.
@@ -34,6 +36,10 @@ Options:
   --activities   Only the activities listed in a private text file, one identifier in a line.
                  Only you may have access to it (chmod 600), outside the repository.
   --retry        Also take up what has failed before. This changes no limit.
+  --if-due       Do nothing if the last complete execution began less than six hours ago. For a
+                 later scheduler. Executions that were missed are not made up for one by one.
+  --stage        Run one stage of the first live use, G1 to G6. The owner has to authorize it
+                 first with superset_admin.R, and that alone decides what is read.
 
 Limits on requests, waits and times apply to every form of this command and across runs.
 
@@ -52,13 +58,14 @@ parse_sync_arguments <- function(args) {
   modes <- c(
     `--incremental` = "incremental", `--backfill` = "backfill", `--reconcile` = "reconciliation"
   )
-  flags <- c("--live", "--revalidate", "--retry", names(modes))
+  flags <- c("--live", "--revalidate", "--retry", "--if-due", names(modes))
   given <- character()
   values <- list()
   while (length(args) > 0) {
     option <- args[1]
     args <- args[-1]
-    if (option %in% c(given, names(values)) || !option %in% c(flags, "--only", "--activities")) {
+    if (option %in% c(given, names(values)) ||
+          !option %in% c(flags, "--only", "--activities", "--stage")) {
       refuse("An argument is not supported here, or was given more than once.")
     }
     if (option %in% flags) {
@@ -71,13 +78,23 @@ parse_sync_arguments <- function(args) {
       args <- args[-1]
     }
   }
+  if (!is.null(values[["--stage"]])) {
+    if (length(values) > 1 || length(setdiff(given, "--retry")) > 0 ||
+          !values[["--stage"]] %in% names(STAGE_LIMITS)) {
+      refuse("--stage needs one of G1 to G6, and only --retry can be added.")
+    }
+    return(list(action = "run", request = list(
+      mode = if (values[["--stage"]] == "G1") "incremental" else "backfill",
+      stage = values[["--stage"]], retry = "--retry" %in% given
+    )))
+  }
   if (sum(c("--live", "--revalidate") %in% given) != 1) {
-    refuse("Say what to do: --status, --revalidate, --cancel or --live.")
+    refuse("Say what to do: --status, --revalidate, --cancel, --live or --stage.")
   }
   mode <- modes[intersect(names(modes), given)]
   if (length(mode) > 1) refuse("Only one of --incremental, --backfill and --reconcile is possible.")
   live <- "--live" %in% given
-  if (!live && (length(mode) > 0 || length(values) > 0)) {
+  if (!live && (length(mode) > 0 || length(values) > 0 || "--if-due" %in% given)) {
     refuse("--revalidate always covers everything that is stored.")
   }
   if (length(mode) > 0 && !is.null(values[["--activities"]])) {
@@ -101,14 +118,27 @@ parse_sync_arguments <- function(args) {
   }
   list(action = "run", request = list(
     mode = mode, domains = domains, list_file = values[["--activities"]],
-    retry = "--retry" %in% given
+    retry = "--retry" %in% given, if_due = "--if-due" %in% given
   ))
 }
+
+# Four complete executions a day. A few minutes are allowed for a scheduler that is not exact.
+# Only the last one counts, so after a pause there is one execution and not one for each missed.
+SYNC_INTERVAL_SECONDS <- 6 * 3600 - 300
+sync_is_due <- function(con, now = as.numeric(Sys.time())) {
+  last <- db_query(
+    con, "SELECT max(started_at) AS at FROM sync_runs WHERE mode = 'full' AND state <> 'running'"
+  )$at
+  # A time in the future comes from a clock that was wrong.
+  is.na(last) || !between(now - seconds_of(last), 0, SYNC_INTERVAL_SECONDS)
+}
+between <- function(x, low, high) x >= low && x < high
 
 # Run the command. `load()` reads the settings and returns list(config, garmin, sync), and
 # `send` replaces the network in tests. Returns the exit status and the text to print.
 run_sync_command <- function(args, load, migrations_dir, definitions_dir, source_root = "..",
-                             live_authorized = LIVE_SYNC_AUTHORIZED, send = NULL, ...) {
+                             live_authorized = LIVE_SYNC_AUTHORIZED,
+                             live_stages = LIVE_STAGES_PERMITTED, send = NULL, ...) {
   failed <- function(text) list(status = 1L, output = NULL, error = text)
   tryCatch(
     {
@@ -117,7 +147,8 @@ run_sync_command <- function(args, load, migrations_dir, definitions_dir, source
         return(list(status = 0L, output = SYNC_HELP, error = NULL))
       }
       request <- command$request
-      if (command$action == "run" && request$mode != "local" && !live_authorized) {
+      permitted <- if (is.null(request$stage)) live_authorized else request$stage %in% live_stages
+      if (command$action == "run" && request$mode != "local" && !permitted) {
         config_error("Reading from Garmin is not approved yet. Nothing was requested.")
       }
       settings <- load()
@@ -128,6 +159,13 @@ run_sync_command <- function(args, load, migrations_dir, definitions_dir, source
       path <- settings$config$db_path
       if (command$action == "cancel") {
         return(cancel_synchronization(path))
+      }
+      if (isTRUE(request$if_due) && !with_database(path, sync_is_due)) {
+        return(list(status = 0L, error = NULL, output = "No synchronization is due."))
+      }
+      excluded <- settings$sync$settings$excluded_domains
+      if (!is.null(request$domains) && any(request$domains %in% excluded)) {
+        config_error("One of these kinds of data is excluded in the settings.")
       }
       result <- if (command$action == "run") {
         if (!is.null(request$list_file)) {

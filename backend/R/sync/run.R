@@ -10,9 +10,16 @@ SYNC_DOMAINS <- list(
   daily = "daily_summary", sleep = "sleep_daily", hrv = "hrv_daily", body = "weight"
 )
 
+# Only the owner leaves a kind of data out, in the settings. A provider that refuses one does not.
+enabled_domains <- function(settings) setdiff(names(SYNC_DOMAINS), settings$excluded_domains)
+enabled_operations <- function(settings) {
+  as.character(unlist(SYNC_DOMAINS[enabled_domains(settings)], use.names = FALSE))
+}
+
 # `request` is list(mode, domains, activities, retry). Mode "local" contacts nobody. With
 # `activities`, identifiers as text, only those are read. `open_client(limit, clock)` creates
-# the client and is not called before the first request is due. The rest is for tests.
+# the client and is not called before the first request is due. `request$stage` names a stage of the
+# first live use, which then decides alone what is read. The rest is for tests.
 # Returns list(state, reason, run_id).
 synchronize <- function(path, definitions_dir, settings, request, open_client,
                         clock = sync_clock(), decode = run_decoder,
@@ -26,15 +33,23 @@ synchronize <- function(path, definitions_dir, settings, request, open_client,
     sync$open_client <- open_client
     sync$decode <- decode
     sync$check_decoder <- check_decoder
-    domains <- if (is.null(request$domains)) names(SYNC_DOMAINS) else request$domains
-    sync$operations <- unlist(SYNC_DOMAINS[domains], use.names = FALSE)
+    enabled <- enabled_domains(settings)
+    domains <- if (is.null(request$domains)) enabled else intersect(request$domains, enabled)
+    sync$operations <- if (is.null(sync$stage)) {
+      as.character(unlist(SYNC_DOMAINS[domains], use.names = FALSE))
+    } else {
+      sync$stage$operations
+    }
     sync$workloads <- SYNC_WORKLOADS[[request$mode]]
     sync$today <- local_day(clock)
     # The last item of the executions before this one.
     sync$left_over <- db_query(sync$con, "SELECT coalesce(max(work_id), 0) AS id FROM sync_work")$id
 
     if (isTRUE(request$retry)) retry_failed(sync)
-    if (request$mode == "local") {
+    if (identical(request$stage, "G1")) {
+      sync$workloads <- character()
+      authenticate_only(sync)
+    } else if (request$mode == "local") {
       revalidate_stored(sync)
     } else if (!is.null(request$activities)) {
       plan_targets(sync, request$activities)
@@ -42,7 +57,7 @@ synchronize <- function(path, definitions_dir, settings, request, open_client,
       plan_execution(sync)
     }
     work_through(sync)
-  }, clock, base, source_root)
+  }, clock, base, source_root, request$stage)
 }
 
 # Until nothing is left that can be done now. Everything that has to stop the execution is a
@@ -61,7 +76,9 @@ work_through <- function(sync) {
     do_work(sync, work)
   }
   sync$note <- what_is_missing(sync)
-  sync$up_to_date <- length(not_up_to_date(sync, WINDOW_OPERATIONS)) == 0
+  sync$up_to_date <- length(not_up_to_date(
+    sync, intersect(WINDOW_OPERATIONS, enabled_operations(sync$settings))
+  )) == 0
 }
 
 # Nothing is left that can be done now. That is not all right if the provider does not allow a
@@ -79,6 +96,8 @@ what_is_missing <- function(sync) {
     "recent_days_unread"
   } else if (isFALSE(sync$decoder) && length(ready_work(sync, RECORDING_OPERATION)) > 0) {
     "decoder_missing"
+  } else if (stage_has_gaps(sync)) {
+    "stage_days_unread"
   }
 }
 

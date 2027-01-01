@@ -99,6 +99,12 @@ export interface components {
             cooldown_reason: string | null;
             /** @description Garmin refused the API key. Nothing is requested until the owner retries. */
             credential_refused: boolean;
+            /** @description A restoration replaced a database that could not be read, so earlier requests and pauses are unknown. Nothing is requested until the owner releases it. */
+            recovery_unverified: boolean;
+            /** @description Kinds of data that the owner has left out in the settings. A success says nothing about them. */
+            excluded_domains: ("activities" | "recordings" | "daily" | "sleep" | "hrv" | "body")[];
+            /** @description Activities whose local times come from other time zone tables than the present ones. They are interpreted again only when the owner asks for it. */
+            outdated_time_zones: number;
         };
         SyncRun: {
             /** @enum {string} */
@@ -140,6 +146,11 @@ export interface components {
             days_overdue: number;
             /** @description Garmin does not allow this kind of data. It is not asked for again until the owner retries. */
             refused: boolean;
+            /**
+             * @description excluded: by the owner, in the settings. temporarily_unavailable: the latest days failed and are tried again. available: no problem is known, which does not say that there is data.
+             * @enum {string}
+             */
+            availability: "available" | "temporarily_unavailable" | "refused" | "excluded";
         };
         SyncBackfill: {
             /**
