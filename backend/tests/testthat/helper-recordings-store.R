@@ -50,9 +50,9 @@ local_recording_store <- function(env = parent.frame()) {
 }
 
 # What the schema alone cannot guarantee, checked with plain SQL.
-expect_sound_recordings <- function(store) {
+expect_sound_recordings <- function(store, deleted = FALSE) {
   none <- function(query) testthat::expect_equal(nrow(sql(store, query)), 0, info = query)
-  expect_sound_canonical_layer(store)
+  expect_sound_canonical_layer(store, deleted)
   none("SELECT * FROM raw_record_revisions v JOIN raw_records r USING (raw_record_id)
         WHERE (operation = 'original_file') <> (3 =
           (SELECT count(*) FROM raw_sample_blocks b WHERE b.raw_revision_id = v.raw_revision_id))")

@@ -13,7 +13,7 @@ run_check <- function(args, server = fake_garmin(), today = TODAY, env = parent.
     opened <<- opened + 1L # nolint: assignment_linter.
     client
   }
-  result <- run_garmin_check(args, open, today)
+  result <- run_garmin_check(args, open, today, permitted = TRUE)
   text <- paste(result$output, collapse = "\n")
   report <- if (startsWith(text, "[")) jsonlite::parse_json(text)
   if (!is.null(report)) names(report) <- vapply(report, function(r) r$operation, "")
@@ -163,29 +163,14 @@ test_that("settings are read only after the arguments are accepted", {
   expect_match(invalid$stderr, "used together")
   expect_no_match(invalid$stderr, "SYNTHETIC|\\.env")
 
-  loaded <- run_script(PAST_WEEK, unreadable)
-  expect_equal(loaded$status, 1L)
-  expect_match(loaded$stderr, ".env lines must look like", fixed = TRUE)
-  expect_no_match(loaded$stderr, "SYNTHETIC")
-})
-
-test_that("valid dates do not get past a disabled integration or a test run", {
-  test_run <- c(SUPERSET_ENV = "test")
-  # In a test run the .env file is not read, so what it says cannot matter.
-  dotenv <- "SUPERSET_GARMIN_ENABLED=true"
-  disabled <- run_script(PAST_WEEK, dotenv, test_run)
-  expect_equal(disabled$status, 1L)
-  expect_match(disabled$stderr, "disabled")
-
-  invalid <- run_script(PAST_WEEK, dotenv, c(test_run, SUPERSET_GARMIN_ENABLED = "maybe"))
-  expect_equal(invalid$status, 1L)
-  expect_match(invalid$stderr, "must be true or false")
-
+  # And since M2.6 no arguments at all get that far.
   key <- c(SUPERSET_GARMIN_ENABLED = "true", SUPERSET_GARMIN_API_KEY_FILE = local_key_file())
-  enabled <- run_script(PAST_WEEK, dotenv, c(test_run, key))
-  expect_equal(enabled$status, 1L)
-  expect_match(enabled$stderr, "Test runs cannot contact Garmin")
-  expect_equal(paste0(disabled$stdout, invalid$stdout, enabled$stdout), "")
+  for (settings in list(character(), c(SUPERSET_ENV = "test"), c(SUPERSET_ENV = "test", key))) {
+    live <- run_script(PAST_WEEK, unreadable, settings)
+    expect_equal(live$status, 1L)
+    expect_equal(live$stdout, "")
+    expect_equal(trimws(live$stderr), LIVE_CHECKS_REFUSED)
+  }
 })
 
 # ---- Requests ---------------------------------------------------------------------
@@ -315,7 +300,7 @@ test_that("other failures affect only their own operation", {
 test_that("an unusable key is reported once, without its location", {
   path <- local_key_file(mode = "0644")
   client <- test_client(fake_garmin(), key_file = path)
-  run <- run_garmin_check(WEEK, function() client, TODAY)
+  run <- run_garmin_check(WEEK, function() client, TODAY, permitted = TRUE)
   expect_equal(run$status, 2L)
   expect_match(run$output, "credential_invalid")
   expect_no_match(run$output, "garmin-key|SYNTHETIC")

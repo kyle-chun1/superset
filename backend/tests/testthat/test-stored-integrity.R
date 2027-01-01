@@ -7,7 +7,7 @@ new_validation <- function(store) {
 }
 # Change the text of stored revisions and leave their hashes, as a bad disk or a hand would.
 damage <- function(store, from, to, where = "1") {
-  changed <- run_sql(
+  changed <- tamper(
     store, "UPDATE raw_record_revisions SET payload = replace(payload, '%s', '%s') WHERE %s",
     from, to, where
   )
@@ -45,7 +45,7 @@ test_that("F02 a changed hash and a missing revision are refused as well", {
   store <- local_store()
   save_list(store, 1)
   expect_type(stored_payload(store$con, 1L), "character")
-  run_sql(store, "UPDATE raw_record_revisions SET payload_sha256 = '%s'", strrep("0", 64))
+  tamper(store, "UPDATE raw_record_revisions SET payload_sha256 = '%s'", strrep("0", 64))
   expect_error(stored_payload(store$con, 1L), class = "ingest_payload_damaged")
   expect_error(stored_payload(store$con, 99L), class = "ingest_payload_damaged")
 })
@@ -102,7 +102,7 @@ test_that("F02 the same content, read again, is saved once more and used", {
 test_that("F02 a damaged hash makes the cause unknown as well", {
   store <- local_store()
   save_list(store, 1)
-  run_sql(store, "UPDATE raw_record_revisions SET payload_sha256 = '%s'", strrep("0", 64))
+  tamper(store, "UPDATE raw_record_revisions SET payload_sha256 = '%s'", strrep("0", 64))
   save_list(store, 2)
   expect_equal(history(store)$cause, c("initial", "undetermined"))
   expect_equal(normalize(store)$outcome, "created")
@@ -115,7 +115,7 @@ test_that("F02 damaged or lost samples are replaced when the same file is read a
     save_file(store, "a.zip", 1)
     expect_equal(recordings(store)$outcome, "created")
     samples <- sql(store, "SELECT * FROM core_activity_samples")
-    run_sql(store, damage)
+    tamper(store, damage)
     expect_equal(recordings(store)$reason, "block_damaged")
     expect_equal(save_file(store, "a.zip", 2)$status, "added")
     expect_equal(recordings(store)$outcome, "changed")

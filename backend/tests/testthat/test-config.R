@@ -15,7 +15,9 @@ test_that("valid settings are parsed", {
     SUPERSET_ENV = "test", SUPERSET_HOST = "::1",
     SUPERSET_PORT = "9001", SUPERSET_DB_PATH = path
   )
-  expect_equal(config, list(environment = "test", host = "::1", port = 9001L, db_path = path))
+  expect_equal(config, list(
+    environment = "test", host = "::1", port = 9001L, frontend_port = 5173L, db_path = path
+  ))
 })
 
 test_that("invalid settings are rejected", {
@@ -68,9 +70,9 @@ test_that("the settings of synchronization come from a file, and a bad one chang
   expect_equal(load_sync_config(character()), approved)
   expect_equal(load(""), approved)
 
-  writeLines('{"history_start": "2020-01-01", "run_requests": 50}', path)
+  writeLines('{"history_start": "2020-01-01", "run_requests": 40}', path)
   expect_equal(load(path)$settings[c("history_start", "run_requests", "day_requests")],
-               list(history_start = "2020-01-01", run_requests = 50, day_requests = 500))
+               list(history_start = "2020-01-01", run_requests = 40, day_requests = 250))
   expect_null(load(path)$problem)
 
   # Each falls back to the approved limits and says why, without the value or the path.

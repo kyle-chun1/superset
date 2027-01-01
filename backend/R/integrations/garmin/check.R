@@ -5,7 +5,16 @@
 # Run the command. `open_client` loads settings and creates the client, and is not
 # called until the arguments are accepted. Returns the exit status and the text for
 # standard output or standard error, so a report is printed whole or not at all.
-run_garmin_check <- function(args, open_client, today = Sys.Date()) {
+# The requests here are outside of the stages and of their accounting. So since M2.6 this version
+# refuses them. Garmin is contacted through garmin_sync.R only.
+LIVE_CHECKS_PERMITTED <- FALSE
+LIVE_CHECKS_REFUSED <- paste(
+  "This check is switched off, because it is outside of the approved stages.",
+  "Nothing was requested."
+)
+
+run_garmin_check <- function(args, open_client, today = Sys.Date(),
+                             permitted = LIVE_CHECKS_PERMITTED) {
   failed <- function(text) list(status = 1L, output = NULL, error = text)
   tryCatch(
     {
@@ -13,6 +22,7 @@ run_garmin_check <- function(args, open_client, today = Sys.Date()) {
       if (identical(dates, "help")) {
         return(list(status = 0L, output = GARMIN_CHECK_HELP, error = NULL))
       }
+      if (!permitted) config_error(LIVE_CHECKS_REFUSED)
       report <- garmin_capability_check(open_client(), dates$from, dates$to)
       text <- jsonlite::toJSON(report, auto_unbox = TRUE, pretty = TRUE, na = "null")
       problem <- vapply(report, function(r) {

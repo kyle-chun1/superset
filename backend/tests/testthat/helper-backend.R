@@ -30,12 +30,13 @@ write_migration <- function(dir, name, ...) {
 table_names <- function(con) sort(DBI::dbListTables(con))
 
 # Send a request through the full plumber pipeline without opening a port.
-send_request <- function(api, method, path) {
+send_request <- function(api, method, path, host = "127.0.0.1:8000", ...) {
   request <- new.env()
   request$REQUEST_METHOD <- method
   request$PATH_INFO <- path
   request$QUERY_STRING <- ""
-  request$HTTP_HOST <- "127.0.0.1"
+  request$HTTP_HOST <- host
+  for (header in names(list(...))) request[[header]] <- list(...)[[header]]
   request$rook.input <- list(
     read = function(...) raw(), rewind = function() NULL, read_lines = function() character()
   )

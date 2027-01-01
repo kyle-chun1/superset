@@ -44,7 +44,10 @@ sync_status <- function(con, sync_config, clock = sync_clock()) {
     budgets = budgets_left(con, settings, now),
     cooldown_until = if (cooling) utc_text(owner$cooldown_until) else NA_character_,
     cooldown_reason = if (cooling) owner$cooldown_reason else NA_character_,
-    credential_refused = !is.na(owner$halted_reason)
+    credential_refused = owner$halted_reason %in% "authentication_failed",
+    recovery_unverified = owner$halted_reason %in% "recovery_unverified",
+    excluded_domains = I(as.character(settings$excluded_domains)),
+    outdated_time_zones = outdated_time_zones(con)
   )
 }
 
@@ -83,10 +86,29 @@ domain_coverage <- function(view) {
         AND kind = 'window' AND state IN ('pending', 'running')", view$source_id, operation)$n
     data.frame(
       operation = operation, found, windows_open = open,
-      days_overdue = length(overdue_days(view, operation)), refused = operation %in% refused
+      days_overdue = length(overdue_days(view, operation)), refused = operation %in% refused,
+      availability = availability(view, operation, operation %in% refused)
     )
   })
   do.call(rbind, rows)
+}
+
+# Only the owner excludes. A failure that will be tried again is not a refusal. Whatever it is, what
+# was stored stays.
+availability <- function(view, operation, refused) {
+  if (!operation %in% enabled_operations(view$settings)) {
+    return("excluded")
+  }
+  if (refused) {
+    return("refused")
+  }
+  waiting <- db_query(
+    view$con, "SELECT 1 FROM sync_work WHERE source_id = ? AND operation = ? AND kind = 'window'
+                 AND workload = 'incremental' AND reason IN ('provider_unavailable', 'rate_limited')
+                 AND (state = 'pending' AND attempts > 0 OR state = 'failed') LIMIT 1",
+    view$source_id, operation
+  )
+  if (nrow(waiting) > 0) "temporarily_unavailable" else "available"
 }
 
 backfill_progress <- function(view) {
@@ -95,7 +117,9 @@ backfill_progress <- function(view) {
     return(list(state = "not_configured", history_start = NA_character_, days_total = 0L,
                 days_done = 0L))
   }
-  progress <- vapply(WINDOW_OPERATIONS, function(operation) {
+  wanted <- intersect(WINDOW_OPERATIONS, enabled_operations(view$settings))
+  # Nothing that is wanted is missing if only data without days is wanted.
+  progress <- vapply(wanted, function(operation) {
     last <- add_days(lookback_start(view, operation), -1)
     done <- db_query(
       view$con, "SELECT count(*) AS n FROM sync_coverage WHERE source_id = ? AND operation = ?
@@ -105,6 +129,7 @@ backfill_progress <- function(view) {
     total <- max(0L, as.integer(as.Date(last) - as.Date(start)) + 1L)
     c(total, done, length(missing_days(view, operation)))
   }, c(0, 0, 0))
+  if (length(wanted) == 0) progress <- matrix(0, 3, 1)
   total <- sum(progress[1, ])
   done <- sum(progress[2, ])
   open <- nrow(db_query(

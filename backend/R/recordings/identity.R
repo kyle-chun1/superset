@@ -151,7 +151,9 @@ save_identity_check <- function(con, rules, revision_id, activity, evidence) {
     con, "INSERT INTO core_recording_checks
             (raw_revision_id, observation_version_id, rules, rules_sha256, outcome, evidence,
              checked_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE NOT EXISTS (
+            SELECT 1 FROM core_recording_checks
+            WHERE raw_revision_id = ?1 AND observation_version_id = ?2 AND rules = ?3)",
     revision_id, activity$version_id, rules$version, rules$sha256, check$outcome,
     canonical_json(check$evidence), utc_now()
   )

@@ -1,8 +1,7 @@
-# A consistent, verified copy taken before an existing database is upgraded.
-#
-# This only guards one migration. It is not the backup system, which M2.6 builds:
-# the copy is not encrypted, stays on the same disk, and is never removed
-# automatically. No copy is taken of a database that has no applied migration.
+# A verified copy taken before an existing database is upgraded, for databases without personal
+# data and for tests. It is not encrypted, stays on the same disk, and is removed when the upgrade
+# has succeeded. A database with personal data needs an encrypted backup instead: see
+# migration_checkpoint() and R/maintenance/backup.R.
 
 MIGRATION_COPIES <- "migration-copies"
 
@@ -17,7 +16,7 @@ copy_before_migration <- function(con) {
 
   needed <- 2 * sum(file.size(c(path, paste0(path, "-wal"))), na.rm = TRUE)
   if (free_bytes(dirname(path)) < needed) {
-    stop("There is not enough free disk space to copy the database before migrating")
+    database_abort("There is not enough free disk space to copy the database before migrating")
   }
 
   dir <- file.path(dirname(path), MIGRATION_COPIES)
@@ -43,7 +42,7 @@ copy_before_migration <- function(con) {
         DBI::dbGetQuery(con, sprintf(history, "main"))
       )
       if (!same_rows || !same_history) {
-        stop("The copy made before the migration differs from the database")
+        database_abort("The copy made before the migration differs from the database")
       }
     },
     finally = DBI::dbExecute(con, "DETACH migration_copy")
@@ -56,10 +55,10 @@ copy_before_migration <- function(con) {
 check_integrity <- function(con, schema = "main") {
   problems <- DBI::dbGetQuery(con, sprintf("PRAGMA %s.integrity_check", schema))[[1]]
   if (!identical(problems, "ok")) {
-    stop("The database fails its integrity check")
+    database_abort("The database fails its integrity check")
   }
   if (nrow(DBI::dbGetQuery(con, sprintf("PRAGMA %s.foreign_key_check", schema))) > 0) {
-    stop("The database has foreign key violations")
+    database_abort("The database has foreign key violations")
   }
 }
 
@@ -79,7 +78,7 @@ free_bytes <- function(dir) {
   line <- utils::tail(system2("df", c("-Pk", shQuote(dir)), stdout = TRUE), 1)
   kilobytes <- sub("^.* +([0-9]+) +[0-9]+% .*$", "\\1", line)
   if (!grepl("^[0-9]+$", kilobytes)) {
-    stop("The free disk space could not be determined")
+    database_abort("The free disk space could not be determined")
   }
   as.numeric(kilobytes) * 1024
 }

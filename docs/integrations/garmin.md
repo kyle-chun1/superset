@@ -7,7 +7,7 @@ are in [Garmin capabilities](garmin-capabilities.md).
 
 ## Sources
 
-All read on 2026-12-26.
+All read on 2026-12-26. The Personal API page and its FAQ were read again on 2026-12-31: nothing relevant had changed.
 
 | Source | Used for |
 |---|---|
@@ -44,8 +44,10 @@ The OpenAPI document does not describe the token endpoint or any security scheme
 
 | Topic | Finding |
 |---|---|
-| Rate limits | They exist and can change. No number is published, and 429 is not in the OpenAPI document |
+| Rate limits | They exist and can change. No number is published, and 429 is not in the OpenAPI document. Applications should handle such answers and ask less often |
+| A report of another user | One person wrote [in Garmin's forum](https://forums.garmin.com/developer/fit-sdk/f/discussion/448263/personal-api-request-for-batched-reads-graphql-or-a-multi-metric-daily-endpoint) in late 2026 that the answer 429 came after about 47 requests in one day. **Not official, not confirmed, and no answer from Garmin.** It means that the real limit may be below Superset's own ceiling for a day. The first 429 stops a live stage |
 | `Retry-After` | Unknown. Both standard forms are supported |
+| Suspension of access | The FAQ does not say when Garmin would block a key or for how long |
 | Errors | 400, 401, 403, 404 and 500 are documented for some routes, without a body format |
 | No data | 204 for HRV, an empty list for activities. Unknown elsewhere |
 | Null fields | Almost never marked. Any field except the few required ones may be missing or null |
@@ -201,6 +203,9 @@ A key file is refused if it is a link, is readable by others, belongs to another
 folder others can write to, or is inside this repository.
 
 ## Live check (owner only)
+
+**Switched off since M2.6.** Its requests are outside of the [stages](synchronization.md#stages-of-the-first-live-use), so this
+version refuses `--live`. The rest of this section describes what it did.
 
 An agent, a test or CI must never run this against Garmin. Everything in this section is tested
 with synthetic answers. From `backend/`, in the owner's own terminal:

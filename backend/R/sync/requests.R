@@ -10,7 +10,7 @@ request_gate <- function(sync) {
     force(send)
     function(request) {
       category <- request_category(request)
-      request_id <- authorize_request(sync, category, request$operation)
+      request_id <- authorize_request(sync, category, request$operation, request)
       request$timeout <- min(request$timeout, sync$settings[[paste0(category, "_timeout")]])
       began <- sync$clock$uptime()
       response <- tryCatch(send(request), garmin_error = identity)
@@ -33,11 +33,12 @@ request_category <- function(request) {
 
 # Ownership is checked by the guard of the connection, in the same transaction. Returns the
 # number of the counted attempt, waits if the pace demands it, or stops.
-authorize_request <- function(sync, category, operation) {
+authorize_request <- function(sync, category, operation, request = NULL) {
   repeat {
     decision <- ingest_transaction(sync$con, function() {
       now <- correct_clock(sync$con, sync$clock, sync$settings$lease_seconds)
-      check_permission(sync)
+      check_permission(sync, category)
+      check_stage(sync, category, request)
       cooldown <- cooldown_left(sync, now)
       if (cooldown > sync$settings$longest_backoff) sync_stop("cooldown")
       if (time_left(sync) < seconds_needed(sync, category)) sync_stop("deadline")
@@ -54,10 +55,13 @@ authorize_request <- function(sync, category, operation) {
   }
 }
 
-check_permission <- function(sync) {
+check_permission <- function(sync, category = "json") {
   check_not_cancelled(sync)
-  if (!is.na(db_query(sync$con, "SELECT halted_reason FROM sync_coordinator")$halted_reason)) {
-    sync_stop("authentication_failed")
+  halted <- db_query(sync$con, "SELECT halted_reason FROM sync_coordinator")$halted_reason
+  if (!is.na(halted)) sync_stop(halted)
+  # The stage that only exchanges the key has no item.
+  if (category == "token" && is.null(sync$work) && identical(sync$stage$stage, "G1")) {
+    return(invisible())
   }
   work <- db_query(
     sync$con, "SELECT w.*, p.state AS parent FROM sync_work w
@@ -91,11 +95,11 @@ request_capacity <- function(sync) {
     ))
   }
   total <- left("requests", used)
-  list(
+  stage_capacity(sync, list(
     json = total,
     file = min(total, left("files", used[used$category == "file", ])),
     token = min(total, left("tokens", used[used$category == "token", ]))
-  )
+  ))
 }
 
 requests_used <- function(con, now, run_id = NA_integer_) {
@@ -126,7 +130,8 @@ count_request <- function(sync, category, operation, now) {
     sync$con, "INSERT INTO sync_requests
                  (run_id, work_id, category, operation, workload, dispatched_at, counted_at)
                VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING request_id",
-    sync$run_id, sync$work$work_id, category, operation, sync$work$workload, utc_text(now), now
+    sync$run_id, c(sync$work$work_id, NA_integer_)[1], category, operation,
+    c(sync$work$workload, "incremental")[1], utc_text(now), now
   )$request_id
 }
 

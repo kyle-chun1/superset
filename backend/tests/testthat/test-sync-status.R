@@ -90,8 +90,8 @@ test_that("G10.10 and G10.11 a used up budget and a cooldown are shown with thei
   found <- shown(s)
   expect_equal(found[c("state", "reason")], list(state = "suspended", reason = "budget"))
   expect_equal(found$budgets[[1]],
-               list(category = "requests", hour_left = 0L, hour_limit = 4L, day_left = 496L,
-                    day_limit = 500L))
+               list(category = "requests", hour_left = 0L, hour_limit = 4L, day_left = 246L,
+                    day_limit = 250L))
   expect_null(found$last_success_at)
   expect_gt(found$work$ready, 0)
 

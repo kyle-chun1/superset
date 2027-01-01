@@ -62,7 +62,7 @@ the definition. The protocol does not, and two of the public sample files do not
 stopped at 320 to 374 MiB. On macOS the usual limits of the operating system (`RLIMIT_AS`, `RLIMIT_DATA`, `RLIMIT_RSS`) had no
 effect in a trial, so the design does not rely on them.
 
-The network protection guards against mistakes and a compromised file. It is not a sandbox of the operating system.
+The network protection guards against mistakes and a compromised file. It is not a sandbox of the operating system. Since M2.6 there is one: [decision 11](0011-real-data-readiness.md).
 
 ## Dependencies
 

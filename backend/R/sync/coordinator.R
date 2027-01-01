@@ -23,13 +23,20 @@ SYNC_SUSPENDED <- c("budget", "cooldown", "deadline", "provider_unavailable")
 # Take ownership, clean up after an earlier owner, and run `fn(sync)`. `sync` is an environment
 # with everything an execution needs. Returns list(state, reason, run_id).
 with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
-                             base = dirname(tempdir()), source_root = "..") {
+                             base = dirname(tempdir()), source_root = "..", stage = NULL) {
   release <- take_process_lock(paste0(path, ".sync-lock"))
   if (is.null(release)) {
     return(list(state = "refused", reason = "already_running"))
   }
   on.exit(release())
+  if (!is.null(read_suspension(path))) {
+    return(list(state = "refused", reason = "suspended"))
+  }
   with_database(path, function(con) {
+    # What is being deleted must not come back, and nothing may be added in the middle of it.
+    if (nrow(open_deletions(con)) > 0) {
+      return(list(state = "refused", reason = "privacy_pending"))
+    }
     # Without this, macOS may lose the last commits in a power failure, and with them requests
     # that were already sent. No effect on Linux.
     DBI::dbExecute(con, "PRAGMA fullfsync = ON")
@@ -47,8 +54,10 @@ with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
     sync$up_to_date <- FALSE
     limit <- if (mode == "backfill") settings$backfill_seconds else settings$incremental_seconds
     sync$seconds <- limit - settings$shutdown_seconds
-    if (!take_lease(sync, con)) {
-      return(list(state = "refused", reason = "lease_held"))
+    if (!is.null(stage)) sync$code <- code_fingerprint(source_root)
+    refused <- take_lease(sync, con, stage)
+    if (!is.null(refused)) {
+      return(list(state = "refused", reason = refused))
     }
     sync$con <- fenced(con, sync)
     outcome <- tryCatch(
@@ -64,6 +73,7 @@ with_coordinator <- function(path, settings, mode, fn, clock = sync_clock(),
       # The library's text could quote data, so it is not kept.
       error = function(e) stopped("internal_error")
     )
+    if (!is.null(sync$stage)) outcome <- settle_stage(sync, outcome)
     finish_run(sync, outcome)
     c(outcome, run_id = sync$run_id)
   })
@@ -80,14 +90,19 @@ stopped <- function(reason) {
   list(state = state, reason = reason)
 }
 
-# TRUE if this process is the owner now. The run is recorded in the same step.
-take_lease <- function(sync, con) {
+# NULL if this process is the owner now, or else the reason. The run is recorded in the same step,
+# and with it that one execution of the stage is used.
+take_lease <- function(sync, con, stage = NULL) {
   settings <- sync$settings
   ingest_transaction(con, function() {
     now <- correct_clock(con, sync$clock, settings$lease_seconds)
     lease <- db_query(con, "SELECT held, expires_at, fence FROM sync_coordinator")
     if (lease$held == 1 && lease$expires_at > now) {
-      return(FALSE)
+      return("lease_held")
+    }
+    refused <- if (!is.null(stage)) claim_stage(sync, con, stage, now)
+    if (!is.null(refused)) {
+      return(refused)
     }
     sync$fence <- lease$fence + 1L
     db_execute(
@@ -100,12 +115,15 @@ take_lease <- function(sync, con) {
             WHERE state = 'running'", utc_text(now)
     )
     sync$run_id <- db_query(
-      con, "INSERT INTO sync_runs (fence, mode, state, started_at, open_work_before)
-            VALUES (?, ?, 'running', ?, (SELECT count(*) FROM sync_work WHERE state = 'pending'))
-            RETURNING run_id", sync$fence, sync$mode, utc_text(now)
+      con, "INSERT INTO sync_runs (fence, mode, state, started_at, authorization_id,
+                                   open_work_before)
+            VALUES (?, ?, 'running', ?, ?,
+                    (SELECT count(*) FROM sync_work WHERE state = 'pending'))
+            RETURNING run_id", sync$fence, sync$mode, utc_text(now),
+      c(sync$stage$authorization_id, NA_character_)[1]
     )$run_id
     sync$bytes_before <- database_bytes(con)
-    TRUE
+    NULL
   })
 }
 
@@ -172,6 +190,11 @@ recover <- function(sync) {
       # It counts as an attempt, so that work that ends the process cannot do so forever.
       postpone_work(sync, as.list(stopped[row, ]), "restart", wait = FALSE)
     }
+    # One that nobody used to its end. Its requests are then ordinary history.
+    db_execute(
+      con, "UPDATE meta_stage_authorizations SET ended_at = ?, end_reason = 'expired'
+            WHERE ended_at IS NULL AND expires_at <= ?", utc_now(), sync$clock$now()
+    )
   })
   clean_workspaces(sync$base, sync$source_root)
   remove_old_logs(sync)
@@ -196,7 +219,11 @@ remove_old_logs <- function(sync) {
   con <- sync$con
   before <- utc_text(sync$clock$now() - SYNC_LOG_DAYS * 86400)
   ingest_transaction(con, function() {
-    db_execute(con, "DELETE FROM sync_requests WHERE dispatched_at < ? AND counted_at < ?",
+    db_execute(con, "
+      DELETE FROM sync_requests WHERE dispatched_at < ? AND counted_at < ?
+        -- They count for as long as the owner's authorization is open, whatever the clock says.
+        AND run_id NOT IN (SELECT run_id FROM sync_runs JOIN meta_stage_authorizations
+                             USING (authorization_id) WHERE ended_at IS NULL)",
                before, sync$clock$now() - 86400)
     db_execute(
       con, "DELETE FROM sync_work WHERE state IN ('completed', 'cancelled') AND updated_at < ?",

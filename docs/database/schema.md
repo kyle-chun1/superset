@@ -21,6 +21,7 @@ The SQL is illustrative. It was run once in an in-memory database to check that 
 | `meta_sync_checkpoints` | Six `sync_` tables instead | One range for each kind of data cannot show gaps, empty or partial days, nor hold a queue, limits and ownership |
 | - | `core_recording_checks` and the view `core_recording_states` | Whether a file belongs to its activity, decided in M2.5 |
 | `meta_ingestion_batches` | Also `sync_work_id` | Which item of the queue a batch belongs to |
+| - | In migration 0006: `meta_timezone_rules`, `meta_ledger_generations`, `meta_redactions`, `meta_redacted_revisions`, `meta_backups`, `meta_restore_tests`, `meta_integrity_checks`, `meta_stage_authorizations`, `meta_history_exception`, and triggers on history | [Readiness for real data](../decisions/0011-real-data-readiness.md) |
 | `raw_sample_blocks` | Also the kind `timer_events` and `uncompressed_bytes` | Pauses cannot be told from gaps otherwise. The size bounds unpacking |
 
 ## Conventions

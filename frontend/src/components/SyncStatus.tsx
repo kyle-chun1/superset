@@ -35,6 +35,21 @@ const words = (code: string) => code.replaceAll('_', ' ')
 const count = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`
 
+const excludable: Record<Status['excluded_domains'][number], string> = {
+  activities: 'Activities',
+  recordings: 'Recordings',
+  daily: 'Daily health',
+  sleep: 'Sleep',
+  hrv: 'HRV',
+  body: 'Body',
+}
+const availability: Record<Status['domains'][number]['availability'], string> = {
+  available: 'In use',
+  temporarily_unavailable: 'Not available for now',
+  refused: 'Refused by Garmin',
+  excluded: 'Excluded by you',
+}
+
 /** What is not in order, in the words of the owner. */
 function attention(status: Status): string[] {
   const { activities, recordings, work } = status
@@ -58,6 +73,10 @@ function attention(status: Status): string[] {
       `${count(status.outdated_interpretations, 'value set')} out of date, because new data could not be used`,
     ],
     [
+      status.outdated_time_zones,
+      `${count(status.outdated_time_zones, 'activity', 'activities')} with local times from other time zone tables`,
+    ],
+    [
       status.absent_records,
       `${count(status.absent_records, 'record')} not found at Garmin in the last checks. Nothing was deleted here`,
     ],
@@ -70,6 +89,9 @@ function attention(status: Status): string[] {
   return [
     ...(status.settings_valid ? [] : ['The settings file is not valid. Check the server log']),
     ...(status.credential_refused ? ['Garmin refused the API key'] : []),
+    ...(status.recovery_unverified
+      ? ['Stopped after a restoration, because earlier requests are unknown']
+      : []),
     ...refused.map((kind) => `${kind}: Garmin refuses the requests. Nothing is read`),
     ...found.filter(([n]) => n > 0).map(([, text]) => text),
   ]
@@ -144,6 +166,15 @@ function Details({ status }: { status: Status }) {
             ))}
           </dd>
         </div>
+        {status.excluded_domains.length > 0 && (
+          <div>
+            <dt>Excluded</dt>
+            <dd>
+              {status.excluded_domains.map((domain) => excludable[domain]).join(', ')}{' '}
+              <span className="muted">A success says nothing about these</span>
+            </dd>
+          </div>
+        )}
         {status.cooldown_until && (
           <div>
             <dt>Pause</dt>
@@ -177,6 +208,7 @@ function Details({ status }: { status: Status }) {
               <th scope="col">Of these empty</th>
               <th scope="col">Partial</th>
               <th scope="col">Failed</th>
+              <th scope="col">State</th>
             </tr>
           </thead>
           <tbody>
@@ -188,6 +220,7 @@ function Details({ status }: { status: Status }) {
                 <td>{domain.days_empty.toLocaleString()}</td>
                 <td>{domain.days_partial.toLocaleString()}</td>
                 <td>{domain.days_failed.toLocaleString()}</td>
+                <td>{availability[domain.availability]}</td>
               </tr>
             ))}
           </tbody>

@@ -19,7 +19,7 @@ main <- function(args) {
   init_only <- "--init-db" %in% args
   # Production upgrades must be a deliberate step taken after a backup.
   if (init_only || config$environment != "production") {
-    applied <- initialize_database(config, "migrations")
+    applied <- initialize_database(config, "migrations", load_backup_config())
     log_event("info", "database_ready", migrations_applied = length(applied))
   }
   if (init_only) {
@@ -36,12 +36,18 @@ main <- function(args) {
     log_event("warn", "sync_config_invalid", reason = sync$problem)
   }
 
+  overdue <- overdue_work(config$db_path)
+  if (length(overdue) > 0) {
+    log_event("warn", "owner_attention", reason = paste(overdue, collapse = ","))
+  }
+
   migrations_dir <- normalizePath("migrations")
   source_root <- normalizePath("..")
   api <- build_api(
     function() database_is_healthy(config, migrations_dir),
     function() garmin_status(garmin, source_root),
-    function() with_database(config$db_path, function(con) sync_status(con, sync))
+    function() with_database(config$db_path, function(con) sync_status(con, sync)),
+    allowed_hosts(c(config$port, config$frontend_port))
   )
   api <- plumber::pr_hook(api, "exit", function() log_event("info", "server_stopped"))
   log_event(
@@ -55,7 +61,7 @@ tryCatch(
   main(commandArgs(trailingOnly = TRUE)),
   interrupt = function(i) invisible(),
   error = function(e) {
-    log_event("error", "startup_failed", reason = conditionMessage(e))
+    log_event("error", "startup_failed", reason = safe_reason(e))
     quit(status = 1)
   }
 )

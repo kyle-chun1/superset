@@ -18,7 +18,7 @@ FILE_CHECK_STOP <- c(
 # standard output or standard error, so a report is printed whole or not at all.
 run_file_check <- function(args, open_client, decode = run_decoder, base = dirname(tempdir()),
                            source_root = "..", seconds = FILE_CHECK_SECONDS,
-                           requests = FILE_CHECK_REQUESTS) {
+                           requests = FILE_CHECK_REQUESTS, permitted = LIVE_CHECKS_PERMITTED) {
   failed <- function(text) list(status = 1L, output = NULL, error = text)
   budget <- file_check_budget(seconds - FILE_CHECK_RESERVE_SECONDS, requests)
   tryCatch(
@@ -27,6 +27,7 @@ run_file_check <- function(args, open_client, decode = run_decoder, base = dirna
       if (identical(options, "help")) {
         return(list(status = 0L, output = FILE_CHECK_HELP, error = NULL))
       }
+      if (options$live && !permitted) config_error(LIVE_CHECKS_REFUSED)
       ids <- if (!is.null(options$list_file)) {
         read_activity_list(options$list_file, source_root, requests[["files"]])
       }

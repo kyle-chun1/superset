@@ -142,7 +142,8 @@ test_that("checks that fall due together are spread over several executions", {
   before <- s$provider$count("activity_detail")
   expect_equal(before, 28)
   s$time$pass(95 * DAY)
-  s$run()
+  # Only the activities, so that the limit of requests is not what spreads them.
+  s$run("reconciliation", domains = "activities")
   expect_equal(s$provider$count("activity_detail") - before, RECONCILE_PER_RUN[["activity_detail"]])
   expect_equal(
     sync_state(s)$activities$details_overdue, 28 - RECONCILE_PER_RUN[["activity_detail"]]

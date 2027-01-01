@@ -7,7 +7,7 @@ dashboard, with statistics that are documented and reproducible.
 It is a personal project and is unrelated to Apache Superset.
 
 **Latest milestone: M2.5, synchronization**, [complete](docs/milestones/m2.5-report.md) with synthetic data and merged. The findings of an
-[outside audit](docs/milestones/duet-audit-reconciliation.md) were checked after it. No real record is stored, and synchronization refuses to contact Garmin. See the [roadmap](docs/roadmap.md).
+[outside audit](docs/milestones/duet-audit-reconciliation.md) were checked after it. **M2.6, readiness for real data, is in progress:** the part without real data is built. No real record is stored, and synchronization refuses to contact Garmin. See the [roadmap](docs/roadmap.md).
 
 ## What works today
 
@@ -24,7 +24,8 @@ It is a personal project and is unrelated to Apache Superset.
 | Original activity files (FIT) | Bounded check for the owner, used by the owner in two runs on real files. Storage of samples and laps tested with **synthetic files only** |
 | [Synchronization](docs/integrations/synchronization.md) | History, recent days and later checks with limits and recovery. Tested with **synthetic data only. Contacting Garmin is refused** |
 | Google Calendar | Not connected |
-| Login, HTTPS, deployment, backups | Not built |
+| Encrypted backups, restoration, permanent deletion | Built, tested with synthetic data, not set up |
+| Login, HTTPS, deployment | Not built |
 
 ## Stack
 
@@ -37,6 +38,7 @@ RSQLite) and SQLite. `contracts/openapi.yaml` defines the API between them.
 |---|---|---|
 | R | 4.4.x | 4.4.1 |
 | Node.js, also used by the backend's file decoder | 24 LTS or newer | 24.24.0 |
+| [age](https://age-encryption.org) | 1.1, for backups and the backend tests. On Linux also `bubblewrap` | 1.4.0 |
 | npm | 11, included with Node.js 24 | 11.21.3 |
 | make, bash, git | any recent version | macOS |
 
@@ -77,7 +79,7 @@ See [docs/integrations/garmin.md](docs/integrations/garmin.md). Settings does no
 that check, because nothing is saved.
 
 Settings and `Rscript garmin_sync.R --status` show the state of [synchronization](docs/integrations/synchronization.md).
-There is nothing to synchronize before M2.6.
+There is nothing to synchronize before the owner permits the first live stage of M2.6.
 
 ## Test it
 

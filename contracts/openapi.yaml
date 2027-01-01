@@ -80,7 +80,8 @@ components:
       required:
         [state, reason, settings_valid, last_run, last_success_at, domains, backfill, activities,
          recordings, work, outdated_interpretations, absent_records, budgets, cooldown_until,
-         cooldown_reason, credential_refused]
+         cooldown_reason, credential_refused, recovery_unverified, excluded_domains,
+         outdated_time_zones]
       properties:
         state:
           type: string
@@ -138,6 +139,24 @@ components:
         credential_refused:
           type: boolean
           description: Garmin refused the API key. Nothing is requested until the owner retries.
+        recovery_unverified:
+          type: boolean
+          description: >
+            A restoration replaced a database that could not be read, so earlier requests and
+            pauses are unknown. Nothing is requested until the owner releases it.
+        excluded_domains:
+          type: array
+          description: >
+            Kinds of data that the owner has left out in the settings. A success says nothing
+            about them.
+          items:
+            type: string
+            enum: [activities, recordings, daily, sleep, hrv, body]
+        outdated_time_zones:
+          type: integer
+          description: >
+            Activities whose local times come from other time zone tables than the present ones.
+            They are interpreted again only when the owner asks for it.
     SyncRun:
       type: object
       additionalProperties: false
@@ -166,7 +185,7 @@ components:
       description: Coverage of one kind of daily data. Days in no count were never asked for.
       required:
         [operation, last_read_at, newest_day_read, days_complete, days_empty, days_partial,
-         days_failed, windows_open, days_overdue, refused]
+         days_failed, windows_open, days_overdue, refused, availability]
       properties:
         operation:
           type: string
@@ -203,6 +222,13 @@ components:
           description: >
             Garmin does not allow this kind of data. It is not asked for again until the owner
             retries.
+        availability:
+          type: string
+          description: >
+            excluded: by the owner, in the settings. temporarily_unavailable: the latest days
+            failed and are tried again. available: no problem is known, which does not say that
+            there is data.
+          enum: [available, temporarily_unavailable, refused, excluded]
     SyncBackfill:
       type: object
       additionalProperties: false

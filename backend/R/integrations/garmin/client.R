@@ -73,6 +73,8 @@ garmin_client <- function(config, source_root = "..", send = NULL, clock = Sys.t
 
   structure(class = "garmin_client", list(
     get = get, once = once, download = download, clock = clock,
+    # Only the exchange of the key for a token. The token is not returned.
+    authenticate = function() invisible(nzchar(tokens$get())),
     renew_token = tokens$invalidate, refuse_key = tokens$refuse_key,
     # HTTP status of the latest successful read: 200, or 204 for "no data".
     last_status = function() state$last_status

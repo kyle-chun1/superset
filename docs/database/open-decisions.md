@@ -20,7 +20,7 @@ December 2026.
 
 ### OD-02
 
-**Deleted data in backups.** Policy. Before M2.6.
+**Decided and built in M2.6.** Deleted data in backups: the proposal below.
 
 - **Why:** 90 days of backups and immediate permanent deletion [cannot both hold](privacy-and-retention.md#backups-and-deletion-owner).
 - **Proposal:** normally let backups expire, never restore deleted items, and offer "purge now", which destroys older backups.
@@ -38,7 +38,7 @@ December 2026.
 
 ### OD-04
 
-**Removing a field from history when the policy becomes stricter.** Policy. Before M2.6.
+**Decided and built in M2.6.** Removing a field from history when the policy becomes stricter: the proposal below. No field is authorized for removal now.
 
 - **Why:** it alters revision history, which is otherwise permanent.
 - **Proposal:** [redact](privacy-and-retention.md#removing-a-field) stored copies, with the owner's confirmation each time.
@@ -47,7 +47,8 @@ December 2026.
 
 ### OD-05
 
-**Backup encryption, keys and place.** Policy. Before M2.6.
+**Decided and built in M2.6.** Backup encryption, keys and place: `age` with two keys of the owner, **none of them on the computer**, and a separate
+physical disk. The owner still has to name the disk and make the keys.
 
 - **Why:** a lost key loses every backup. The second disk must be the owner's choice.
 - **Proposal:** [`age` with two keys](operations-and-recovery.md#keys-owner), and a second physical disk that the owner names.
@@ -87,7 +88,7 @@ authorization of M2.3.
 
 ### OD-33
 
-**How often to synchronize.** Policy. In M2.6.
+**Decided and built in M2.6.** How often to synchronize: **every 6 hours**, four times a day, with lower limits for the first live use. Nothing is scheduled yet.
 
 - **Why:** the plan was every 60 minutes. The approved 8 access tokens in 24 hours allow 8 executions with requests.
 - **Proposal:** every 4 hours, which leaves two for the owner's own use.
@@ -95,7 +96,8 @@ authorization of M2.3.
 
 ### OD-34
 
-**An activity shortened in Garmin Connect.** Policy. In M2.6, if real cases appear.
+**Direction decided in M2.6:** both forms are kept apart, and the rule stays as it is until there is evidence of real edits.
+An activity shortened in Garmin Connect.
 
 - **Why:** its original file is longer than the activity, so the [approved rule](../integrations/synchronization.md#does-a-file-belong-to-its-activity) quarantines it.
 - **Proposal:** look at real cases first. Then perhaps a reviewed release of one file, with a record of who decided and why.
@@ -103,7 +105,7 @@ authorization of M2.3.
 
 ### OD-35
 
-**Which time zone tables were used.** Policy. Before M2.6. From the audit of December 2026 (F04).
+**Decided and built in M2.6.** Which time zone tables were used: version and a fingerprint are recorded, and changes are shown. From the audit of December 2026 (F04).
 
 - **Why:** local times are checked and converted with the tables of this R installation. After an update, the same source could give another
   result, and nothing would say why.
@@ -112,7 +114,7 @@ authorization of M2.3.
 
 ### OD-36
 
-**Protecting history in the database itself.** Policy. Before M2.6, together with [OD-04](#od-04). From the audit (F05).
+**Decided and built in M2.6.** Protecting history in the database itself, with triggers. From the audit (F05).
 
 - **Why:** the application only adds revisions, but any program that opens the file can change one. The [hash](identity-and-revisions.md#hashing)
   notices a changed payload and nothing else.
@@ -154,7 +156,7 @@ Proposals of the same audit. **None is approved or built.** Each needs the owner
 | OD-19 | Unknown fields | Count only. The owner's check shows documented names | Saving names could save private text | M2.2 |
 | OD-20 | Ordinary absence | `NULL` without a row | A row for each absent field hides the exceptions | M2.3 |
 | OD-21 | Names of existing tables | Keep them | Renaming for uniformity risks the migration history | M2.2 |
-| OD-22 | Performance measure | p95 of warm queries, 200 repetitions | Median hides slow cases | M2.6 |
+| OD-22 | Performance measure | p95 of warm queries, 200 repetitions. **Used in M2.6**, [all targets met](../milestones/m2.6-benchmark-report.md) | Median hides slow cases | M2.6 |
 
 ## Waiting for evidence
 
@@ -188,4 +190,4 @@ its units and precedence stay `documented`, not `verified`, until the owner auth
 | E2 delete files, B3 reprocessing | A better parser needs the file again | Accepted by E2. Stated in the design |
 | A3 raw to canonical, manual entries | No outside source | **OD-08** |
 
-None of them blocks the design. The approved order of priorities and OD-03 decide all but OD-02, OD-04, OD-05 and OD-08.
+None of them blocks the design. All are decided but OD-08.

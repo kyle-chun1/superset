@@ -65,7 +65,9 @@ local_store <- function(env = parent.frame(), rules = load_rules(definitions_dir
   config <- test_config(local_dir(env))
   copy_empty_database(config)
   con <- open_database(config$db_path)
-  do.call(on.exit, list(bquote(DBI::dbDisconnect(.(con))), add = TRUE, after = FALSE), envir = env)
+  # A test that exchanges the file has closed it already.
+  do.call(on.exit, list(bquote(if (DBI::dbIsValid(.(con))) DBI::dbDisconnect(.(con))),
+                        add = TRUE, after = FALSE), envir = env)
   list(con = con, path = config$db_path, rules = rules, source_id = ensure_source(con, "garmin"))
 }
 
@@ -85,7 +87,8 @@ count_rows <- function(store, table) sql(store, "SELECT count(*) AS n FROM %s", 
 suppress <- function(store, domain, identity_key, source_id = store$source_id) {
   id <- "00000000-0000-4000-8000-000000000001"
   run_sql(
-    store, "INSERT INTO meta_deletions VALUES ('%s', 'owner_request', '%s', NULL)
+    store, "INSERT INTO meta_deletions (deletion_id, cause, requested_at, completed_at)
+              VALUES ('%1$s', 'owner_request', '%2$s', '%2$s')
             ON CONFLICT DO NOTHING", id, at(0)
   )
   run_sql(
@@ -95,7 +98,8 @@ suppress <- function(store, domain, identity_key, source_id = store$source_id) {
 }
 
 # What the schema alone cannot guarantee, checked with plain SQL.
-expect_sound_raw_layer <- function(store) {
+# The counts of a batch stay as they were when some of its records are deleted later.
+expect_sound_raw_layer <- function(store, deleted = FALSE) {
   none <- function(query) testthat::expect_equal(nrow(sql(store, query)), 0, info = query)
   testthat::expect_equal(sql(store, "PRAGMA integrity_check")[[1]], "ok")
   none("PRAGMA foreign_key_check")
@@ -110,7 +114,8 @@ expect_sound_raw_layer <- function(store) {
           (SELECT raw_revision_id FROM raw_retrievals)")
   none("SELECT * FROM raw_record_revisions WHERE raw_revision_id NOT IN
           (SELECT raw_revision_id FROM raw_validations)")
-  none("SELECT batch_id FROM meta_ingestion_batches b WHERE revisions_added + records_unchanged <>
+  if (!deleted) none("
+    SELECT batch_id FROM meta_ingestion_batches b WHERE revisions_added + records_unchanged <>
           (SELECT count(*) FROM raw_retrievals t WHERE t.batch_id = b.batch_id)")
   stored <- sql(store, "SELECT payload, payload_sha256 FROM raw_record_revisions")
   actual <- vapply(stored$payload, function(p) {
@@ -139,3 +144,13 @@ in_background <- function(path, work, ..., env = parent.frame()) {
   stopifnot(file.exists(ready))
   process
 }
+
+# Protected history, changed by another program: `code` runs without the triggers that would refuse
+# it, and they are there again afterwards. Superset has to notice such a change by other means.
+unprotected <- function(store, code) {
+  triggers <- sql(store, "SELECT name, sql FROM sqlite_schema WHERE type = 'trigger'")
+  for (name in triggers$name) run_sql(store, "DROP TRIGGER %s", name)
+  on.exit(for (text in triggers$sql) DBI::dbExecute(store$con, text))
+  force(code)
+}
+tamper <- function(store, text, ...) unprotected(store, run_sql(store, text, ...))

@@ -24,8 +24,15 @@ test_that("G3.1 to G3.7 every kind of attempt is counted, and nothing goes aroun
     found$outcome[found$operation == "sleep_daily"][1:2], c("provider_unavailable", "ok")
   )
   expect_equal(found$category[1], "token")
-  expect_equal(sum(found$category == "file"), 20)
+  expect_equal(nrow(found), 50)
   expect_equal(sql(s, "SELECT count(*) AS n FROM sync_requests WHERE run_id = 1")$n, nrow(found))
+  # The next execution has enough requests left to reach the limit for files.
+  s$time$pass(2 * 3600)
+  s$run()
+  expect_accounted(s)
+  expect_equal(
+    sql(s, "SELECT count(*) AS n FROM sync_requests WHERE run_id = 2 AND category = 'file'")$n, 10
+  )
   # Without the gate there is no client: it is the only place where one is made.
   code <- unlist(
     lapply(list.files(file.path(backend_root, "R", "sync"), full.names = TRUE), readLines)
@@ -51,7 +58,7 @@ test_that("G3.8 the limits of one execution are exact, and include tokens and fi
 test_that("G3.8 the approved ceilings are the defaults", {
   settings <- sync_settings()
   expect_equal(
-    unlist(settings[1:9], use.names = FALSE), c(100, 150, 500, 20, 30, 100, 2, 4, 8)
+    unlist(settings[1:9], use.names = FALSE), c(50, 75, 250, 10, 15, 50, 2, 4, 8)
   )
   expect_equal(
     unlist(settings[c("json_interval", "file_interval", "token_interval")], use.names = FALSE), c(
@@ -199,14 +206,18 @@ test_that("G3.17 the time a computer sleeps counts as time", {
 
 test_that("G3.18 limits that are missing their meaning or above the ceiling are refused", {
   refused <- function(...) expect_error(sync_settings(list(...)), class = "superset_config_error")
-  refused(run_requests = 101)
-  refused(day_requests = 501)
+  refused(run_requests = 51)
+  refused(hour_requests = 76)
+  refused(day_requests = 251)
+  refused(run_files = 11)
+  refused(hour_files = 16)
+  refused(day_files = 51)
   refused(run_requests = 0)
   refused(run_requests = -5)
   refused(run_requests = 1.5)
   refused(run_requests = "50")
   refused(run_requests = NULL, unknown = 1)
-  refused(hour_requests = 50) # below the 100 of one run
+  refused(hour_requests = 40) # below the 50 of one run
   refused(json_interval = 0)
   refused(lease_seconds = 100)
   refused(json_attempts = 4)

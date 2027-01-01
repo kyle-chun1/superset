@@ -56,3 +56,6 @@ token*.json
 .vscode/
 *.log
 /screenshots/
+
+# Written by testthat for failed tests
+backend/tests/testthat/_problems/

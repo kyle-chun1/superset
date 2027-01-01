@@ -100,11 +100,13 @@ checksums, refusal of changed or unknown files, a foreign key check and no downg
 | Successful but wrong | Restore the copy. No reverse migration |
 | Destructive step | Needs the owner's review of that file |
 
-The copies are in `migration-copies/` beside the database, readable only by the owner. **They are not encrypted and
-not a backup**, and nothing deletes them yet. Before real data is stored, M2.6 must decide how long they stay, because
-a deleted record survives in them.
+**Since M2.6 a database with real data is upgraded only after a verified encrypted backup.** Plain copies in `migration-copies/` are made only for test
+databases. Older ones are listed and removed by `remove-leftovers`, after a confirmation.
 
 ## Backup
+
+**This was the design of M2.1. What is built, and how to use it, is in [backup and recovery](../backup-and-recovery.md).** Different from the proposal below:
+there is no key on the computer, so the daily check compares hashes, and both identities belong to the owner.
 
 ```mermaid
 flowchart LR
@@ -163,7 +165,7 @@ backups, and the old one is kept until the last backup made with it expires. No 
 The monthly test does all this on a private copy and records the time. Target: at most 24 hours of data lost, and
 provisionally 30 minutes to restore.
 
-**These replace the older targets** in [recovery](../recovery.md): 1 hour, and 14 daily, 8 weekly and 12 monthly copies.
+**These replace the older targets** in [recovery](../backup-and-recovery.md): 1 hour, and 14 daily, 8 weekly and 12 monthly copies.
 
 ## Security backlog
 
@@ -176,10 +178,10 @@ provisionally 30 minutes to restore.
 | Repeated JSON names refused | **M2.2** |
 | Changes in Garmin's schema noticed by counting unlisted fields | M2.2 |
 | Production database never opened by development | Exists. Keep the test |
-| Archive and parser safety | M2.4. Built. The decoder is not isolated by the operating system, which production should add |
+| Archive and parser safety | M2.4. Built. The decoder is isolated by the operating system since M2.6 |
 | Deadline for a whole run, and a request budget | M2.5. **Built** |
 | Saved client object would hold key and token. The worker must never save its workspace | M2.5. **Built:** nothing saves an object, and a test searches the database and every file for invented credentials |
-| Encrypted backups, ledger, restore and deletion | **M2.6, before real data is kept** |
+| Encrypted backups, ledger, restore and deletion | M2.6. **Built** |
 | Proxy settings from the environment | M2.5. **Built:** they are ignored, with a test |
 | R packages not checked for known vulnerabilities | M7 |
 | Service account, permissions on the server, key renewal | M7 |

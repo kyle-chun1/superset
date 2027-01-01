@@ -290,11 +290,12 @@ If a later policy no longer allows a field that is already stored:
 
 1. New reads stop keeping it at once.
 2. Stored copies are **redacted** in every place: revisions, snapshots, canonical columns, statuses and
-   dependent results. Redaction makes a replacement revision with the cause `redaction` and deletes the old one.
+   dependent results. As built in M2.6, the revision keeps its number and times and is marked as redacted, so it does not look like a change at Garmin.
 3. Old results that used the field become `invalidated`.
 
 This is the one case, with deletion, in which history is deliberately lost, because privacy ranks above
-reproducibility. Step 2 needs the owner's confirmation each time.
+reproducibility. Step 2 needs the owner's confirmation each time. It refuses damaged records, and fields that identity, time or another
+result depends on. Sample blocks of recordings are not supported.
 
 ## Original files and FIT
 
@@ -361,7 +362,8 @@ flowchart TD
 ```
 
 The order matters: the database refuses to delete a source revision that something canonical still uses. If a
-process stops after B, the request is found in the ledger and completed at the next start.
+process stops after B, `superset_admin.R resume` completes it, and until then no backup or synchronization begins. Built in M2.6. Use it as
+described in [backup and recovery](../backup-and-recovery.md#deleting-and-removing-fields).
 
 Deleting a run's results also removes an aggregate that contained the deleted value. The run remains as a
 marked shell without results.
@@ -377,7 +379,7 @@ Without a trace, the next synchronization would bring the item back. `meta_delet
 | Why is it needed? | To recognize the item before saving it |
 | How is it protected? | Like the rest of the database: private file, encrypted backups |
 | How long? | Until the owner removes it |
-| Can the owner remove it? | Yes. Then the next read may import the item again. This is said before removal |
+| Can the owner remove it? | Not built yet. Then the next read may import the item again. This is said before removal |
 
 **So deletion does not leave no trace.** The interface must say so.
 
@@ -392,13 +394,15 @@ Weight has a weak identity, so an edited time at Garmin could bring a deleted me
 | Level | Meaning |
 |---|---|
 | Logical | Rows are gone and no query finds them. Immediate |
-| File | Freed pages are overwritten and the WAL file is emptied. `PRAGMA secure_delete` is **off** by default in the installed version, so the procedure must turn it on, then run `wal_checkpoint(TRUNCATE)` and, for large deletions, `VACUUM` |
+| File | Freed pages are overwritten and the WAL file is emptied. Every connection turns `PRAGMA secure_delete` on, and each deletion ends with `VACUUM` and `wal_checkpoint(TRUNCATE)` |
 | Device | **Not promised.** SSDs, file system snapshots and system backups such as Time Machine can keep old blocks |
 | Backups | Gone when the last backup containing it expires, at most 90 days later |
 
 Open readers can delay emptying the WAL file, so the procedure checks the result and tries again.
 
 ### Backups and deletion (**Owner**)
+
+**Decided: A, and B on request.** Built in M2.6.
 
 Ninety days of backups and immediate permanent deletion cannot both hold. This is the one real tension
 between approved rules.

@@ -7,6 +7,8 @@ INGEST_ERRORS <- list(
   invalid_argument = "An argument is not valid.",
   definition_invalid = "A definition file is missing or invalid.",
   definition_changed = "A definition that was already used has changed. Add a new version.",
+  policy_revoked = "The storage policy allows a field that was removed from history.",
+  time_zones_missing = "R has no usable time zone tables on this computer.",
   unsupported_value = "A value cannot be written without loss.",
   recording_invalid = "The decoder returned something that is not allowed.",
   payload_damaged = "A stored record does not match its hash.",
@@ -43,7 +45,7 @@ ingest_transaction <- function(con, fn) {
   tryCatch(
     with_transaction(con, guarded, attempts = 3L),
     error = function(e) {
-      if (inherits(e, c("ingest_error", "sync_stop"))) stop(e)
+      if (inherits(e, c("ingest_error", "sync_stop", "maintenance_error"))) stop(e)
       ingest_abort(if (is_database_busy(e)) "database_busy" else "database_failure")
     }
   )

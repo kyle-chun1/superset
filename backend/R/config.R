@@ -63,14 +63,16 @@ load_config <- function(env = Sys.getenv()) {
     environment = environment,
     host = host,
     port = parse_port(read("SUPERSET_PORT", "8000")),
+    # Only to recognize requests that come from Superset's own pages.
+    frontend_port = parse_port(read("SUPERSET_FRONTEND_PORT", "5173"), "SUPERSET_FRONTEND_PORT"),
     db_path = resolve_db_path(read("SUPERSET_DB_PATH"), environment)
   )
 }
 
-parse_port <- function(value) {
+parse_port <- function(value, name = "SUPERSET_PORT") {
   port <- if (grepl("^[0-9]{1,5}$", value)) as.integer(value) else NA_integer_
   if (is.na(port) || port < 1024L || port > 65535L) {
-    config_error("SUPERSET_PORT must be a whole number from 1024 to 65535")
+    config_error(name, " must be a whole number from 1024 to 65535")
   }
   port
 }
@@ -181,4 +183,42 @@ load_sync_config <- function(env = Sys.getenv()) {
       list(settings = sync_settings(), problem = conditionMessage(e))
     }
   )
+}
+
+# Where encrypted backups go, and the file with the two public keys they are made for. Neither is
+# needed to run the application. There is no setting for a private identity, on purpose. As for
+# Garmin, a mistake becomes a `problem`, and every command that needs a backup refuses.
+load_backup_config <- function(env = Sys.getenv()) {
+  read <- function(key) if (key %in% names(env)) path.expand(trimws(env[[key]])) else ""
+  config <- list(dir = NULL, recipients = character(), problem = NULL)
+  dir <- read("SUPERSET_BACKUP_DIR")
+  file <- read("SUPERSET_BACKUP_RECIPIENTS_FILE")
+  if (any(nzchar(c(dir, file)) & !startsWith(c(dir, file), "/"))) {
+    config$problem <- paste(
+      "SUPERSET_BACKUP_DIR and SUPERSET_BACKUP_RECIPIENTS_FILE must be absolute paths"
+    )
+    return(config)
+  }
+  if (nzchar(dir)) config$dir <- dir
+  if (nzchar(file)) {
+    lines <- tryCatch(
+      trimws(readLines(file, warn = FALSE)), error = function(e) NULL, warning = function(w) NULL
+    )
+    keys <- lines[nzchar(lines) & !startsWith(lines, "#")]
+    if (any(grepl("SECRET", lines, ignore.case = TRUE))) {
+      config$problem <- paste(
+        "SUPERSET_BACKUP_RECIPIENTS_FILE holds a private identity. It must hold only public keys.",
+        "Create new identities, because this one was readable here"
+      )
+    } else if (length(keys) != 2 || keys[1] == keys[2] || !all(is_age_recipient(keys)) ||
+                 length(unique(nchar(keys) > 100)) != 1) {
+      config$problem <- paste(
+        "SUPERSET_BACKUP_RECIPIENTS_FILE must hold two different public keys of the same kind,",
+        "one in a line"
+      )
+    } else {
+      config$recipients <- keys
+    }
+  }
+  config
 }

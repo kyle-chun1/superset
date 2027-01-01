@@ -335,7 +335,7 @@ test_that("deleting an activity or a revision leaves nothing behind", {
   run_sql(store, "PRAGMA foreign_keys = ON")
   # The revision in use cannot disappear under its recording.
   delete_raw <- function() {
-    run_sql(store, "DELETE FROM raw_records WHERE operation = 'original_file'")
+    tamper(store, "DELETE FROM raw_records WHERE operation = 'original_file'")
   }
   expect_error(delete_raw(), "FOREIGN KEY")
   run_sql(store, "DELETE FROM core_activity_recordings")
@@ -400,14 +400,14 @@ test_that("damage in the database is noticed and the current recording stays", {
     params = list(saved$revision_id)
   )
   # A sound block that belongs to another revision.
-  DBI::dbExecute(
+  unprotected(store, DBI::dbExecute(
     store$con, "UPDATE raw_sample_blocks SET content = ?, content_sha256 = ?, uncompressed_bytes = ?
       WHERE raw_revision_id = ? AND block_kind = 'samples'",
     params = list(other$content, other$content_sha256, other$uncompressed_bytes, saved$revision_id)
-  )
+  ))
   done <- recordings(store)
   expect_equal(c(done$outcome, done$reason), c("failed", "block_damaged"))
-  run_sql(store, "DELETE FROM raw_sample_blocks WHERE raw_revision_id = %d
+  tamper(store, "DELETE FROM raw_sample_blocks WHERE raw_revision_id = %d
     AND block_kind = 'timer_events'", saved$revision_id)
   expect_equal(recordings(store)$reason, "block_damaged")
   expect_equal(canonical(store), before)
@@ -431,10 +431,10 @@ test_that("damage in one recording does not stop the others", {
     bad <- save_file(store, "b.zip", 1)$revision_id
     save_file(store, "a.zip", 1, id = "6")
     hash <- if (text == payload) strrep("0", 64) else sha256_text(text)
-    DBI::dbExecute(
+    unprotected(store, DBI::dbExecute(
       store$con, "UPDATE raw_record_revisions SET payload = ?, payload_sha256 = ?
         WHERE raw_revision_id = ?", params = list(text, hash, bad)
-    )
+    ))
     done <- recordings(store)
     expect_equal(done$outcome, c("failed", "created"), info = text)
     expect_equal(done$reason, c("block_damaged", NA), info = text)
@@ -534,7 +534,10 @@ test_that("a record deleted during the work does not stop the others", {
   normalize(store)
   save_file(store, "a.zip", 1)
   save_file(store, "b.zip", 1, id = "6")
-  # The first recording that is saved takes the other one away.
+  # The first recording that is saved takes the other one away, as only another program could.
+  for (name in sql(store, "SELECT name FROM sqlite_schema WHERE type = 'trigger'")$name) {
+    run_sql(store, "DROP TRIGGER %s", name)
+  }
   DBI::dbExecute(store$con, "CREATE TRIGGER gone AFTER INSERT ON core_activity_recordings BEGIN
     DELETE FROM raw_records WHERE operation = 'original_file' AND identity_key = 'id:6'; END")
   done <- recordings(store)

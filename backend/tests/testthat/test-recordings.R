@@ -102,7 +102,7 @@ test_that("the heap limit stops a file that needs too much memory", {
 misbehaving <- function(code, env = parent.frame()) {
   root <- file.path(local_dir(env), "decoder")
   dir.create(file.path(root, "node_modules", "fit-file-parser"), recursive = TRUE)
-  file.copy(file.path(decoder_root, "guard.mjs"), root)
+  file.copy(file.path(decoder_root, c("guard.mjs", "probe.mjs")), root)
   writeLines(code, file.path(root, "main.mjs"))
   root
 }

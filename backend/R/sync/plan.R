@@ -18,6 +18,10 @@ plan_execution <- function(sync) {
   sync$today <- local_day(sync$clock)
   sync$planned_windows <- integer()
   sync$nothing_due <- character()
+  # A stage reads its days, and what follows from them, but takes up nothing else again.
+  if (!is.null(sync$stage)) {
+    return(invisible())
+  }
   if ("incremental" %in% sync$workloads) {
     # What was read longest ago first, in case the budget does not cover all.
     last_read <- db_query(
@@ -39,7 +43,8 @@ plan_execution <- function(sync) {
 
 # Before each choice: the next window of history and of reconciliation, unless one is waiting.
 plan_next <- function(sync) {
-  for (workload in intersect(c("backfill", "reconciliation"), sync$workloads)) {
+  planned_here <- c("backfill", if (is.null(sync$stage)) "reconciliation")
+  for (workload in intersect(planned_here, sync$workloads)) {
     for (operation in plannable(sync)) {
       key <- paste(workload, operation)
       if (key %in% sync$nothing_due || window_waits(sync, workload, operation)) next
@@ -125,8 +130,9 @@ add_window <- function(sync, operation, range, workload, reopen = FALSE) {
 
 window_waits <- function(sync, workload, operation) {
   nrow(db_query(
-    sync$con, "SELECT 1 FROM sync_work WHERE source_id = ? AND workload = ? AND operation = ?
-                 AND kind = 'window' AND state IN ('pending', 'running') LIMIT 1",
+    sync$con, paste("SELECT 1 FROM sync_work w
+                     WHERE source_id = ? AND workload = ? AND operation = ? AND kind = 'window'
+                       AND state IN ('pending', 'running')", stage_condition(sync), "LIMIT 1"),
     sync$source_id, workload, operation
   )) > 0
 }
@@ -147,6 +153,9 @@ first_run <- function(days, longest) {
 # earliest day is the end. Empty windows are not. Without that setting, only gaps after the
 # first day that was read are filled. A day that was read before it was over counts as missing.
 missing_days <- function(sync, operation) {
+  if (!is.null(sync$stage)) {
+    return(stage_days(sync, operation))
+  }
   covered <- db_query(
     sync$con, "SELECT local_date, coalesce(completed_on > local_date, 0) AS settled
                FROM sync_coverage WHERE source_id = ? AND operation = ?", sync$source_id, operation

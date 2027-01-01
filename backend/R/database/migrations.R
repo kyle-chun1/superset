@@ -10,14 +10,14 @@ STATEMENT_SEPARATOR <- "--> statement"
 read_migrations <- function(dir) {
   files <- sort(list.files(dir, pattern = "\\.sql$"))
   if (length(files) == 0) {
-    stop("No migrations found")
+    database_abort("No migrations found")
   }
   if (!all(grepl("^[0-9]{4}_[a-z0-9_]+\\.sql$", files))) {
-    stop("Migration files must be named NNNN_description.sql")
+    database_abort("Migration files must be named NNNN_description.sql")
   }
   versions <- as.integer(substr(files, 1, 4))
   if (!identical(versions, seq_along(files))) {
-    stop("Migration versions must run from 0001 without gaps or duplicates")
+    database_abort("Migration versions must run from 0001 without gaps or duplicates")
   }
   data.frame(
     version = versions,
@@ -51,15 +51,17 @@ pending_migrations <- function(con, migrations) {
   applied <- applied_migrations(con)
   known <- match(applied$version, migrations$version)
   if (anyNA(known)) {
-    stop("Database has migrations that this version of Superset does not know")
+    database_abort("Database has migrations that this version of Superset does not know")
   }
   if (!identical(applied$checksum, migrations$checksum[known])) {
-    stop("An applied migration file has changed since it was applied")
+    database_abort("An applied migration file has changed since it was applied")
   }
   migrations[!migrations$version %in% applied$version, ]
 }
 
-migrate_database <- function(con, dir) {
+# `checkpoint(con)` must leave a verified copy before the first change, and returns its file if it
+# may go once all migrations have succeeded. NULL is only for a database that is a copy itself.
+migrate_database <- function(con, dir, checkpoint = copy_before_migration) {
   migrations <- read_migrations(dir)
   DBI::dbExecute(con, "
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -70,11 +72,16 @@ migrate_database <- function(con, dir) {
     ) STRICT")
 
   pending <- pending_migrations(con, migrations)
-  if (nrow(pending) > 0 && nrow(applied_migrations(con)) > 0) {
-    copy_before_migration(con)
+  copy <- if (nrow(pending) > 0 && nrow(applied_migrations(con)) > 0 && !is.null(checkpoint)) {
+    checkpoint(con)
   }
   for (i in seq_len(nrow(pending))) {
     apply_migration(con, pending[i, ])
+  }
+  if (is.character(copy)) {
+    unlink(copy)
+    # Only if it is empty. Older copies are for the owner to look at.
+    suppressWarnings(file.remove(dirname(copy)[length(list.files(dirname(copy))) == 0]))
   }
   invisible(pending$name)
 }
@@ -93,7 +100,7 @@ apply_migration <- function(con, migration) {
       # A migration that removes or moves rows needs its own review, and then a
       # way to say so here. None does yet.
       if (!identical(table_row_counts(con)[names(before)], before)) {
-        stop("Migration changes the number of rows in an existing table")
+        database_abort("Migration changes the number of rows in an existing table")
       }
       check_integrity(con)
       DBI::dbExecute(
@@ -104,7 +111,7 @@ apply_migration <- function(con, migration) {
       )
     }),
     error = function(e) {
-      stop("Migration ", migration$name, " failed: ", conditionMessage(e), call. = FALSE)
+      database_abort("Migration ", migration$name, " failed: ", conditionMessage(e))
     }
   )
 }
@@ -118,6 +125,6 @@ execute_statement <- function(con, statement) {
     warning = function(w) stop(conditionMessage(w), call. = FALSE)
   )
   if (!RSQLite::sqliteIsTransacting(con)) {
-    stop("Migrations must not contain transaction control statements")
+    database_abort("Migrations must not contain transaction control statements")
   }
 }

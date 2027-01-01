@@ -2,7 +2,8 @@
 # touch the database directly. `check_database` is a function returning
 # TRUE or FALSE. The other two return the body of a status response.
 build_api <- function(check_database, read_garmin_status = garmin_disabled,
-                      read_sync_status = function() stop("No synchronization status")) {
+                      read_sync_status = function() stop("No synchronization status"),
+                      hosts = allowed_hosts()) {
   api <- plumber::pr()
   api <- plumber::pr_set_serializer(
     api, plumber::serializer_unboxed_json(null = "null", na = "null")
@@ -16,6 +17,7 @@ build_api <- function(check_database, read_garmin_status = garmin_disabled,
     res$setHeader("X-Content-Type-Options", "nosniff")
     plumber::forward()
   })
+  api <- plumber::pr_filter(api, "access", access_filter(hosts))
   api <- add_get(api, "/api/v1/health", health_handler(check_database))
   api <- add_get(api, "/api/v1/integrations/garmin/status", function(req, res) read_garmin_status())
   add_get(api, "/api/v1/sync/status", function(req, res) read_sync_status())

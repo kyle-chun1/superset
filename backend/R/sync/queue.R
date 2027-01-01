@@ -129,7 +129,9 @@ postpone_work <- function(sync, work, reason, wait = TRUE) {
 retry_failed <- function(sync) {
   con <- sync$con
   ingest_transaction(con, function() {
-    db_execute(con, "UPDATE sync_coordinator SET halted_reason = NULL")
+    # A stop after a restoration is another matter: see release_recovery().
+    db_execute(con, "UPDATE sync_coordinator SET halted_reason = NULL
+                     WHERE halted_reason = 'authentication_failed'")
     # Parents first, so that children find them open.
     failed <- db_query(
       con, "SELECT work_id, operation, identity_key FROM sync_work
@@ -214,6 +216,7 @@ ready_work <- function(sync, operations) {
     "SELECT w.*", READY, "AND w.kind <> 'interpret' AND w.workload = ?
        AND w.operation IN (", among(c(operations, "none")), ")",
     if (!is.null(sync$targets)) paste("AND w.work_id IN (", among(sync$targets), ")"),
+    stage_condition(sync),
     "ORDER BY w.work_id > ?, w.period_end DESC,
        CASE w.kind WHEN 'window' THEN 0 WHEN 'detail' THEN 1 ELSE 2 END, w.work_id LIMIT 1"
   )
