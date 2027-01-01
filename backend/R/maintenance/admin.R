@@ -137,7 +137,8 @@ run_admin_command <- function(args, load, migrations_dir = "migrations",
 }
 
 ADMIN_REPAIRS <- list(
-  redact = "privacy_violated", resume = c("privacy_violated", "ledger_inconsistent", "references_broken"),
+  redact = "privacy_violated",
+  resume = c("privacy_violated", "ledger_inconsistent", "references_broken"),
   backup = "ledger_inconsistent"
 )
 
