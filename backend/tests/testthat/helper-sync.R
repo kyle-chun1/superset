@@ -403,3 +403,33 @@ add_story <- function(s) {
   s$provider$days$daily_summary <- "2030-06-14"
   s$provider$days$weight <- "2030-06-13"
 }
+
+# ---- For the tests of what reviews found -------------------------------------------------
+
+answer_with <- function(s, operation, status, when = function(request) TRUE, ...) {
+  s$provider$answer <- function(request, number) {
+    if (request$operation == operation && when(request)) respond("", status, ...)
+  }
+}
+# The first and the last day of a request. Some operations have them in the path.
+days_of <- function(request) {
+  days <- regmatches(request$path, gregexpr("[0-9]{4}-[0-9]{2}-[0-9]{2}", request$path))[[1]]
+  if (length(days) == 2) days else c(request$query$startDate, request$query$endDate)
+}
+first_day <- function(request) days_of(request)[1]
+activity_of <- function(request) sub(".*/", "", request$path)
+activities_every <- function(s, days, n, ...) {
+  for (i in seq_len(n)) {
+    s$provider$add(invented_activity(i, garmin_clock(SYNC_NOW - i * days * DAY), ...))
+  }
+}
+
+# Executions two hours apart, until one is not stopped by the limit of requests. The last result.
+run_to_end <- function(s, ...) {
+  for (i in 1:5) {
+    result <- s$run(...)
+    if (!identical(result$reason, "budget")) break
+    s$time$pass(2 * 3600)
+  }
+  result
+}

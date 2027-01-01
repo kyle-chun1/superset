@@ -163,9 +163,9 @@ list_backups <- function(dir) {
     )
     one <- function(x, kind) length(x) == 1 && !is.na(x) && kind(x)
     sound <- is.list(about) && identical(about$format, BACKUP_FORMAT) &&
-      one(about$backup_id, is.character) && startsWith(sub(".*-", "", name), substr(
-        about$backup_id, 1, 8
-      )) && one(about$created_at, is.character) && one(about$sha256, is.character) &&
+      one(about$backup_id, is.character) &&
+      startsWith(sub(".*-", "", name), substr(about$backup_id, 1, 8)) &&
+      one(about$created_at, is.character) && one(about$sha256, is.character) &&
       one(about$kind, is.character) && one(about$ledger_generation, is_count) &&
       one(about$bytes, is_count) &&
       identical(as.numeric(about$bytes), file.size(file.path(dir, paste0(name, ".age"))))

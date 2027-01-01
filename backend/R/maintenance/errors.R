@@ -1,12 +1,12 @@
 # Every failure of backup, restoration, deletion, redaction and checks has one of these codes
 # and a fixed text. A message never holds a path, an identifier, a key or a library's text.
 MAINTENANCE_ERRORS <- list(
-  busy = "A synchronization or another maintenance command is running. Try again when it has ended.",
+  busy = "A synchronization or another maintenance command is running. Try again later.",
   lease_held = "The last synchronization ended without cleaning up. Try again in a few minutes.",
   suspended = "The database is suspended after a failed check. See --status.",
   not_ready = "The database is not ready. Run: make db-init",
   age_missing = "The program age is not installed.",
-  recipients_invalid = "The public keys for backups are missing or not usable. Two different ones are needed.",
+  recipients_invalid = "Two different, usable public keys are needed for backups.",
   encryption_failed = "The encryption failed. Nothing was published.",
   decryption_failed = "The file cannot be decrypted with this identity, or it is damaged.",
   identity_unsafe = "The identity file must be yours alone (chmod 600) and outside the repository.",
@@ -27,13 +27,14 @@ MAINTENANCE_ERRORS <- list(
   environment_differs = "The backup belongs to another environment.",
   ledger_missing = "The newest deletion ledger cannot be found. Nothing is restored without it.",
   ledger_inconsistent = "The deletion ledger does not match the database or has gaps.",
-  ledger_expected = "Without a readable database, state the number of the newest ledger that you know.",
+  ledger_expected =
+    "The database is not readable. State the number of the newest ledger that you know.",
   privacy_pending = "A deletion or redaction has begun and is not finished. Run --resume first.",
   privacy_failed = "Something that should be deleted is still there. The operation stays open.",
   nothing_selected = "The list selects nothing that is stored.",
   redaction_unsupported = "This field cannot be removed safely with this version.",
   redaction_none = "Nothing that is stored has a field that the present policy does not allow.",
-  confirmation_differs = "The confirmation does not match what is there now. Look at a new preview.",
+  confirmation_differs = "The confirmation does not fit what is there now. Look at a new preview.",
   no_replacement = "There is no newer verified backup, so nothing is removed.",
   backup_held = "One of these backups is still needed for something that is not finished.",
   restore_unprepared = "No restoration is prepared, or it has changed. Prepare it again.",

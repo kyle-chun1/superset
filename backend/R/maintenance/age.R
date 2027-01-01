@@ -103,12 +103,13 @@ decrypt_stream <- function(identity, file, read) {
   result$value
 }
 identity_error <- function(e) {
-  if (inherits(e, "maintenance_error")) e else {
-    structure(
-      class = c("maintenance_decryption_failed", "maintenance_error", "error", "condition"),
-      list(message = MAINTENANCE_ERRORS$decryption_failed, call = NULL, code = "decryption_failed")
-    )
+  if (inherits(e, "maintenance_error")) {
+    return(e)
   }
+  structure(
+    class = c("maintenance_decryption_failed", "maintenance_error", "error", "condition"),
+    list(message = MAINTENANCE_ERRORS$decryption_failed, call = NULL, code = "decryption_failed")
+  )
 }
 
 # The identity file is never read here. Returns its public key, or NA if age-keygen cannot tell,

@@ -9,7 +9,7 @@ test_that("G5.1, G5.4 and G5.5 history is read from new to old, in windows that 
   s <- local_sync(settings = list(history_start = "2029-01-10"))
   s$provider$latency <- 0
   s$provider$add(invented_activity(1, "2029-01-09 12:00:00"))
-  expect_equal(s$run()$state, "finished")
+  expect_equal(run_to_end(s)$state, "finished")
   for (operation in c("activity_list", "daily_summary", "sleep_daily")) {
     windows <- windows_of(s, operation)
     history <- windows[windows$to != "2030-06-15", ]
@@ -106,7 +106,7 @@ test_that("G5.8 a window with too many records is divided until it can be read",
   local_constant("SYNC_WINDOW_RECORDS", 40L)
   s <- local_sync()
   for (day in 1:5) crowded_day(s, sprintf("2030-06-0%d", day + 2), day * 100 + 1:15)
-  s$run("incremental", domains = "activities")
+  run_to_end(s, "incremental", domains = "activities")
   expect_equal(count_rows(s, "core_activities"), 75)
   days <- sql(s, "SELECT outcome, completed_at IS NOT NULL AS done, records FROM sync_coverage
     WHERE operation = 'activity_list' ORDER BY local_date")
@@ -123,7 +123,7 @@ test_that("G5.9 a single day that is too much stays incomplete, and the others d
   s <- local_sync(settings = list(history_start = "2030-05-20"))
   crowded_day(s, "2030-06-10", 1:25)
   crowded_day(s, "2030-05-25", 101:125)
-  s$run()
+  run_to_end(s)
   for (day in c("2030-06-10", "2030-05-25")) {
     found <- coverage(s, "activity_list", day)
     expect_equal(found[c("outcome", "reason", "completed_at")],
@@ -245,12 +245,15 @@ shares_of <- function(chosen) {
 
 test_that("G5.13 to G5.17 and G5.20 the shares hold, also over many small executions", {
   s <- local_sync()
-  first <- NULL
-  s$own(function(sync) {
-    sync$left_over <- 0
-    fill_queue(sync, c("incremental", "backfill", "reconciliation"), 100)
-    first <<- choose(sync, 100) # nolint: assignment_linter.
-  })
+  first <- character()
+  for (i in 1:2) {
+    s$own(function(sync) {
+      sync$left_over <- 0
+      if (i == 1) fill_queue(sync, c("incremental", "backfill", "reconciliation"), 100)
+      first <<- c(first, choose(sync, 50)) # nolint: assignment_linter.
+    })
+    s$time$pass(2 * 3600)
+  }
   expect_equal(first[1], "incremental")
   expect_equal(shares_of(first), c(70, 20, 10))
   # Nobody waits long: in every 10 requests there is history, and in every 20 a check.
@@ -266,18 +269,21 @@ test_that("G5.13 to G5.17 and G5.20 the shares hold, also over many small execut
       if (i == 1) fill_queue(sync, c("incremental", "backfill", "reconciliation"), 100)
       chosen <<- c(chosen, choose(sync, 4)) # nolint: assignment_linter.
     })
-    t$time$pass(60)
+    t$time$pass(600)
   }
   expect_equal(shares_of(chosen), c(70, 20, 10))
 
   # Without history the shares change, and an unused share is not wasted.
   u <- local_sync()
-  u$own(function(sync) {
-    sync$left_over <- 0
-    fill_queue(sync, c("incremental", "reconciliation"), 100)
-    expect_equal(shares_of(choose(sync, 70)), c(49, 0, 21))
-    expect_equal(shares_of(choose(sync, 30)), c(21, 0, 9))
-  })
+  for (i in 1:2) {
+    u$own(function(sync) {
+      sync$left_over <- 0
+      if (i == 1) fill_queue(sync, c("incremental", "reconciliation"), 100)
+      expect_equal(shares_of(choose(sync, 30)), c(21, 0, 9))
+      expect_equal(shares_of(choose(sync, 20)), c(14, 0, 6))
+    })
+    u$time$pass(2 * 3600)
+  }
   v <- local_sync()
   v$own(function(sync) {
     sync$left_over <- 0

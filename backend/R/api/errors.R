@@ -7,7 +7,7 @@ error_body <- function(code, message) {
 handle_error <- function(req, res, err) {
   log_event(
     "error", "unhandled_error",
-    method = req$REQUEST_METHOD, path = req$PATH_INFO, reason = conditionMessage(err)
+    method = req$REQUEST_METHOD, path = req$PATH_INFO, reason = safe_reason(err)
   )
   res$status <- 500L
   error_body("internal_error", "An unexpected error occurred.")

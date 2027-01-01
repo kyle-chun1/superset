@@ -1,6 +1,7 @@
 # Runs the decoder, which reads one untrusted file in a process of its own. The process
 # can read that file and its own code. It cannot write, start programs or reach the
-# network (see backend/decoder/guard.mjs).
+# network: the operating system sees to that (isolation.R), and Node itself once more
+# (backend/decoder/guard.mjs).
 
 # The approved ceiling. It is kept in two ways. Node's own limit on its heap stops the
 # process at once. What lies outside the heap is bounded by the sizes that the decoder
@@ -14,24 +15,29 @@ DECODER_MAX_RECORDING_BYTES <- 32 * 1024^2
 DECODER_POLL_MS <- 20
 
 # Returns list(error, seconds, peak_memory_mib, report). `error` is NULL or one of:
-# decoder_unavailable, decoder_failed, memory_limit, output_limit, timeout. With `policy`, the
-# file of a storage policy, the report holds the approved fields instead of a description.
+# decoder_unavailable, isolation_unavailable, decoder_failed, memory_limit, output_limit, timeout.
+# With `policy`, the file of a storage policy, the report holds the approved fields instead of a
+# description.
 run_decoder <- function(file, timeout_seconds, root = "decoder", script = "main.mjs",
                         heap_mib = DECODER_HEAP_MIB, memory_mib = DECODER_MEMORY_MIB,
                         policy = NULL) {
   if (!decoder_available(root)) {
     return(list(error = "decoder_unavailable"))
   }
+  if (!isolation_works(root)) {
+    return(list(error = "isolation_unavailable"))
+  }
   root <- normalizePath(root)
   files <- normalizePath(c(file, policy))
   max_output <- if (is.null(policy)) DECODER_MAX_OUTPUT_BYTES else DECODER_MAX_RECORDING_BYTES
+  node <- normalizePath(Sys.which("node")[[1]])
   started <- proc.time()[["elapsed"]]
   elapsed <- function() proc.time()[["elapsed"]] - started
   # The shell only makes sure that a crash cannot write the memory to a file.
   process <- processx::process$new(
     "/bin/sh",
     c(
-      "-c", 'ulimit -c 0; exec "$0" "$@"', Sys.which("node")[[1]],
+      "-c", 'ulimit -c 0; exec "$0" "$@"', isolation_command(node, c(root, files)), node,
       sprintf("--max-old-space-size=%d", as.integer(heap_mib)), "--max-semi-space-size=16",
       "--disallow-code-generation-from-strings", "--permission",
       paste0("--allow-fs-read=", c(paste0(root, "/"), files)),
@@ -39,7 +45,7 @@ run_decoder <- function(file, timeout_seconds, root = "decoder", script = "main.
       file.path(root, script), files
     ),
     # Nothing is inherited, so neither settings nor NODE_OPTIONS reach the process.
-    env = c(LANG = "C"), wd = dirname(files[1]),
+    env = DECODER_ENVIRONMENT, wd = dirname(files[1]),
     # Error output could quote the file. It is discarded.
     stdout = "|", stderr = NULL, stdin = NULL,
     # Ends the decoder even if this process is killed.
@@ -86,10 +92,17 @@ run_decoder <- function(file, timeout_seconds, root = "decoder", script = "main.
   result
 }
 
-# Zero once the process has ended.
+# With its children, because on Linux the decoder is a child of the program that isolates it. Zero
+# once the process has ended.
 process_memory_mib <- function(process) {
+  memory <- function(handle) {
+    tryCatch(ps::ps_memory_info(handle)[["rss"]] / 1024^2, error = function(e) 0)
+  }
   tryCatch(
-    ps::ps_memory_info(process$as_ps_handle())[["rss"]] / 1024^2,
+    {
+      handle <- process$as_ps_handle()
+      sum(vapply(c(list(handle), ps::ps_children(handle, recursive = TRUE)), memory, 0))
+    },
     error = function(e) 0
   )
 }

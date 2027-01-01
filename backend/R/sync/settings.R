@@ -1,12 +1,13 @@
-# Every number that limits a synchronization. The defaults are the owner's decisions for M2.5.
+# Every number that limits a synchronization. The defaults are the owner's decisions for the first
+# live use (M2.6), half of what was approved for M2.5. Raising one needs evidence and the owner.
 # They are Superset's own ceilings and not limits that Garmin has published. A setting can make a
 # synchronization more careful than the default and never less: that needs a change here.
 
 # default, smallest and largest allowed value. All are whole numbers.
 SYNC_LIMITS <- list(
   # Physical attempts. Files and tokens are included in the total, so one alone could never read.
-  run_requests = c(100, 2, 100), hour_requests = c(150, 2, 150), day_requests = c(500, 2, 500),
-  run_files = c(20, 0, 20), hour_files = c(30, 0, 30), day_files = c(100, 0, 100),
+  run_requests = c(50, 2, 50), hour_requests = c(75, 2, 75), day_requests = c(250, 2, 250),
+  run_files = c(10, 0, 10), hour_files = c(15, 0, 15), day_files = c(50, 0, 50),
   run_tokens = c(2, 1, 2), hour_tokens = c(4, 1, 4), day_tokens = c(8, 1, 8),
   # Seconds between two attempts.
   json_interval = c(1, 1, 3600), file_interval = c(3, 3, 3600), token_interval = c(10, 10, 3600),

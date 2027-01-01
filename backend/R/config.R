@@ -194,7 +194,9 @@ load_backup_config <- function(env = Sys.getenv()) {
   dir <- read("SUPERSET_BACKUP_DIR")
   file <- read("SUPERSET_BACKUP_RECIPIENTS_FILE")
   if (any(nzchar(c(dir, file)) & !startsWith(c(dir, file), "/"))) {
-    config$problem <- "SUPERSET_BACKUP_DIR and SUPERSET_BACKUP_RECIPIENTS_FILE must be absolute paths"
+    config$problem <- paste(
+      "SUPERSET_BACKUP_DIR and SUPERSET_BACKUP_RECIPIENTS_FILE must be absolute paths"
+    )
     return(config)
   }
   if (nzchar(dir)) config$dir <- dir

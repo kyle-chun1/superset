@@ -45,7 +45,9 @@ check_content <- function(con, rules, seconds = 900, dir = NULL,
   state <- data_state(con)
   check <- start_content_check(con, state)
   findings <- jsonlite::fromJSON(check$findings, simplifyVector = FALSE)
-  add <- function(name, n) findings[[name]] <<- sum(unlist(findings[[name]]), n)
+  add <- function(name, n) {
+    findings[[name]] <<- sum(unlist(findings[[name]]), n) # nolint: assignment_linter.
+  }
   save <- function(state, progress) {
     ingest_transaction(con, function() {
       db_execute(
@@ -59,7 +61,8 @@ check_content <- function(con, rules, seconds = 900, dir = NULL,
   finished <- FALSE
   progress <- check$progress
   on.exit(if (!finished) save("interrupted", progress))
-  # Revisions first, then versions, in one row of numbers: -1 is the first version, -2 what follows version 1.
+  # Revisions first, then versions, in one row of numbers: -1 is the first version, and -2 what
+  # follows version 1.
   for (part in c("revisions", "versions")) {
     if (part == "revisions" && progress < 0) next
     repeat {

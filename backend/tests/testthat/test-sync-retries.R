@@ -230,13 +230,14 @@ test_that("G4.16, G4.17 and G4.20 nothing starts that could not end in time", {
   expect_lte(sql(s, "SELECT elapsed_s FROM sync_runs")$elapsed_s, 570)
   expect_sound_sync(s)
 
-  # Only a backfill gets 30 minutes.
-  t <- local_sync(settings = list(history_start = "2020-01-01"))
+  # Only a backfill gets 30 minutes. Shorter here, so that the limit of requests is not first.
+  expect_equal(sync_settings()$backfill_seconds, 1800)
+  t <- local_sync(settings = list(history_start = "2020-01-01", backfill_seconds = 1300))
   t$provider$latency <- 28
   expect_equal(t$run("backfill")$reason, "deadline")
   last <- max(t$provider$log$at) - SYNC_NOW
-  expect_lte(last, 1740)
-  expect_gt(last, 1700)
+  expect_lte(last, 1240)
+  expect_gt(last, 1200)
 })
 
 test_that("G4.16 waits count, and a file needs time for its decoding too", {
